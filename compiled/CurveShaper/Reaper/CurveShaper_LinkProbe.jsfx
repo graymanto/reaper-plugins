@@ -1,0 +1,18 @@
+desc:CurveShaper Link Probe (diagnostic only)
+tags:utility modulation
+slider1:1<0,1,0.0001>Modulation Output
+slider2:0<0,1,1{Manual,Transport ramp}>Probe mode
+slider3:0<0,1,0.001>Manual value
+
+@init
+ext_noinit=1;
+
+@block
+slider2 == 1 ? (
+  phase=beat_position/4;
+  value=(play_state & 1) ? phase-floor(phase) : 1;
+) : value=slider3;
+abs(slider1-value)>0.00001 ? (
+  slider1=value;
+  sliderchange(slider1);
+);

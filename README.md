@@ -1,0 +1,10 @@
+# REAPER plugins
+
+This repository is a growing collection of plugins designed for [REAPER](https://www.reaper.fm/). It includes JSFX with companion ReaScripts and compiled VST3 effects.
+
+| Plugin | Format | What it does |
+| --- | --- | --- |
+| [ModHub](docs/ModHub.md) | JSFX and Lua ReaScript | Routes LFOs, curves, steps and other sources through eight modulation lanes. Includes rhythmic gates, FX switching and 16 scenes for arranging changes across a project. |
+| [CurveShaper](compiled/CurveShaper/README.md) | VST3 | Draw a modulation curve and map it to an FX parameter, including on another track, or use it for audio-rate volume shaping. |
+
+Each guide covers installation, a first setup and how the plugin works. For JSFX and ReaScripts, open **Options → Show REAPER resource path** to locate the `Effects` and `Scripts` folders. Install VST3 bundles in a VST scan path configured in REAPER.

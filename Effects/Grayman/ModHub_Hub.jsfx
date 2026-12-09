@@ -1,0 +1,907 @@
+desc:ModHub Hub v1.2 (scenes + modulation + FX sequencer)
+tags:modulation utility
+options:no_meter
+in_pin:Left input (pass through)
+in_pin:Right input (pass through)
+out_pin:Left output (pass through)
+out_pin:Right output (pass through)
+
+// v1.2 PARAMETER CONTRACT; a fresh instance/project is required.
+// Modulation sources: 0=Off, 1..4=LFOs, 5=XY X, 6=XY Y, 7=Random, 8=Envelope, 9=Curve, 10=Steps.
+// Each lane: source A, amount A, source B, amount B, bias, span.
+// Destination = clamp(bias + span * (amountA*(sourceA-.5) + amountB*(sourceB-.5))).
+// Output sliders are HIDDEN but available as parameter-link sources.
+
+slider1:0.5<0.01,20,0.01:log=1>-LFO 1 Rate Hz
+slider2:1<0,1,1{Free,Tempo}>-LFO 1 Sync
+slider3:4<0.125,32,0.125>-LFO 1 Period beats
+slider4:0<0,4,1{Sine,Triangle,Rising saw,Falling saw,Square}>-LFO 1 Shape
+slider5:0<0,360,1>-LFO 1 Phase degrees
+
+slider6:0.25<0.01,20,0.01:log=1>-LFO 2 Rate Hz
+slider7:1<0,1,1{Free,Tempo}>-LFO 2 Sync
+slider8:8<0.125,32,0.125>-LFO 2 Period beats
+slider9:1<0,4,1{Sine,Triangle,Rising saw,Falling saw,Square}>-LFO 2 Shape
+slider10:0<0,360,1>-LFO 2 Phase degrees
+
+slider11:0.125<0.01,20,0.01:log=1>-LFO 3 Rate Hz
+slider12:1<0,1,1{Free,Tempo}>-LFO 3 Sync
+slider13:16<0.125,32,0.125>-LFO 3 Period beats
+slider14:2<0,4,1{Sine,Triangle,Rising saw,Falling saw,Square}>-LFO 3 Shape
+slider15:0<0,360,1>-LFO 3 Phase degrees
+
+slider16:1<0.01,20,0.01:log=1>-LFO 4 Rate Hz
+slider17:1<0,1,1{Free,Tempo}>-LFO 4 Sync
+slider18:2<0.125,32,0.125>-LFO 4 Period beats
+slider19:3<0,4,1{Sine,Triangle,Rising saw,Falling saw,Square}>-LFO 4 Shape
+slider20:0<0,360,1>-LFO 4 Phase degrees
+
+slider21:0.5<0,1,0.001>-XY X
+slider22:0.5<0,1,0.001>-XY Y
+slider23:1<0.01,20,0.01:log=1>-Random Rate Hz
+slider24:1<0,1,1{Free,Tempo}>-Random Sync
+slider25:1<0.125,32,0.125>-Random Period beats
+slider26:10<1,2000,1>-Follower Attack ms
+slider27:130<1,4000,1>-Follower Release ms
+slider28:2<0,12,0.05>-Follower Gain
+
+// LANE 1
+slider29:1<0,10,1{Off,LFO 1,LFO 2,LFO 3,LFO 4,XY X,XY Y,Random,Follower,Curve,Steps}>-Lane 1 Source A
+slider30:1<-1,1,0.01>-Lane 1 Amount A
+slider31:0<0,10,1{Off,LFO 1,LFO 2,LFO 3,LFO 4,XY X,XY Y,Random,Follower,Curve,Steps}>-Lane 1 Source B
+slider32:0<-1,1,0.01>-Lane 1 Amount B
+slider33:0.5<0,1,0.001>-Lane 1 Bias
+slider34:1<0,1,0.001>-Lane 1 Span
+
+// LANE 2
+slider35:2<0,10,1{Off,LFO 1,LFO 2,LFO 3,LFO 4,XY X,XY Y,Random,Follower,Curve,Steps}>-Lane 2 Source A
+slider36:1<-1,1,0.01>-Lane 2 Amount A
+slider37:0<0,10,1{Off,LFO 1,LFO 2,LFO 3,LFO 4,XY X,XY Y,Random,Follower,Curve,Steps}>-Lane 2 Source B
+slider38:0<-1,1,0.01>-Lane 2 Amount B
+slider39:0.5<0,1,0.001>-Lane 2 Bias
+slider40:1<0,1,0.001>-Lane 2 Span
+
+// LANE 3
+slider41:3<0,10,1{Off,LFO 1,LFO 2,LFO 3,LFO 4,XY X,XY Y,Random,Follower,Curve,Steps}>-Lane 3 Source A
+slider42:1<-1,1,0.01>-Lane 3 Amount A
+slider43:0<0,10,1{Off,LFO 1,LFO 2,LFO 3,LFO 4,XY X,XY Y,Random,Follower,Curve,Steps}>-Lane 3 Source B
+slider44:0<-1,1,0.01>-Lane 3 Amount B
+slider45:0.5<0,1,0.001>-Lane 3 Bias
+slider46:1<0,1,0.001>-Lane 3 Span
+
+// LANE 4
+slider47:4<0,10,1{Off,LFO 1,LFO 2,LFO 3,LFO 4,XY X,XY Y,Random,Follower,Curve,Steps}>-Lane 4 Source A
+slider48:1<-1,1,0.01>-Lane 4 Amount A
+slider49:0<0,10,1{Off,LFO 1,LFO 2,LFO 3,LFO 4,XY X,XY Y,Random,Follower,Curve,Steps}>-Lane 4 Source B
+slider50:0<-1,1,0.01>-Lane 4 Amount B
+slider51:0.5<0,1,0.001>-Lane 4 Bias
+slider52:1<0,1,0.001>-Lane 4 Span
+
+// LANE 5
+slider53:0<0,10,1{Off,LFO 1,LFO 2,LFO 3,LFO 4,XY X,XY Y,Random,Follower,Curve,Steps}>-Lane 5 Source A
+slider54:0<-1,1,0.01>-Lane 5 Amount A
+slider55:0<0,10,1{Off,LFO 1,LFO 2,LFO 3,LFO 4,XY X,XY Y,Random,Follower,Curve,Steps}>-Lane 5 Source B
+slider56:0<-1,1,0.01>-Lane 5 Amount B
+slider57:0.5<0,1,0.001>-Lane 5 Bias
+slider58:1<0,1,0.001>-Lane 5 Span
+
+// LANE 6
+slider59:0<0,10,1{Off,LFO 1,LFO 2,LFO 3,LFO 4,XY X,XY Y,Random,Follower,Curve,Steps}>-Lane 6 Source A
+slider60:0<-1,1,0.01>-Lane 6 Amount A
+slider61:0<0,10,1{Off,LFO 1,LFO 2,LFO 3,LFO 4,XY X,XY Y,Random,Follower,Curve,Steps}>-Lane 6 Source B
+slider62:0<-1,1,0.01>-Lane 6 Amount B
+slider63:0.5<0,1,0.001>-Lane 6 Bias
+slider64:1<0,1,0.001>-Lane 6 Span
+
+// LANE 7
+slider65:0<0,10,1{Off,LFO 1,LFO 2,LFO 3,LFO 4,XY X,XY Y,Random,Follower,Curve,Steps}>-Lane 7 Source A
+slider66:0<-1,1,0.01>-Lane 7 Amount A
+slider67:0<0,10,1{Off,LFO 1,LFO 2,LFO 3,LFO 4,XY X,XY Y,Random,Follower,Curve,Steps}>-Lane 7 Source B
+slider68:0<-1,1,0.01>-Lane 7 Amount B
+slider69:0.5<0,1,0.001>-Lane 7 Bias
+slider70:1<0,1,0.001>-Lane 7 Span
+
+// LANE 8
+slider71:0<0,10,1{Off,LFO 1,LFO 2,LFO 3,LFO 4,XY X,XY Y,Random,Follower,Curve,Steps}>-Lane 8 Source A
+slider72:0<-1,1,0.01>-Lane 8 Amount A
+slider73:0<0,10,1{Off,LFO 1,LFO 2,LFO 3,LFO 4,XY X,XY Y,Random,Follower,Curve,Steps}>-Lane 8 Source B
+slider74:0<-1,1,0.01>-Lane 8 Amount B
+slider75:0.5<0,1,0.001>-Lane 8 Bias
+slider76:1<0,1,0.001>-Lane 8 Span
+
+slider77:0.5<0,1,0.0001>-Lane 1 Output (link source)
+slider78:0.5<0,1,0.0001>-Lane 2 Output (link source)
+slider79:0.5<0,1,0.0001>-Lane 3 Output (link source)
+slider80:0.5<0,1,0.0001>-Lane 4 Output (link source)
+slider81:0.5<0,1,0.0001>-Lane 5 Output (link source)
+slider82:0.5<0,1,0.0001>-Lane 6 Output (link source)
+slider83:0.5<0,1,0.0001>-Lane 7 Output (link source)
+slider84:0.5<0,1,0.0001>-Lane 8 Output (link source)
+
+
+// v0.5 APPEND-ONLY SLIDERS: keep 1..84 indices untouched for old links.
+// Freely drawable 64-point cyclic waveform. Every point is a project-saved slider.
+slider85:0.5<0.01,20,0.01:log=1>-Curve Rate Hz
+slider86:1<0,1,1{Free,Tempo}>-Curve Sync
+slider87:4<0.125,32,0.125>-Curve Period beats
+slider88:0<0,360,1>-Curve Phase degrees
+slider89:2<0,2,1{Hold,Linear,Smooth}>-Curve Interpolation
+slider90:0.500000<0,1,0.001>-Curve point 01
+slider91:0.549009<0,1,0.001>-Curve point 02
+slider92:0.597545<0,1,0.001>-Curve point 03
+slider93:0.645142<0,1,0.001>-Curve point 04
+slider94:0.691342<0,1,0.001>-Curve point 05
+slider95:0.735698<0,1,0.001>-Curve point 06
+slider96:0.777785<0,1,0.001>-Curve point 07
+slider97:0.817197<0,1,0.001>-Curve point 08
+slider98:0.853553<0,1,0.001>-Curve point 09
+slider99:0.886505<0,1,0.001>-Curve point 10
+slider100:0.915735<0,1,0.001>-Curve point 11
+slider101:0.940961<0,1,0.001>-Curve point 12
+slider102:0.961940<0,1,0.001>-Curve point 13
+slider103:0.978470<0,1,0.001>-Curve point 14
+slider104:0.990393<0,1,0.001>-Curve point 15
+slider105:0.997592<0,1,0.001>-Curve point 16
+slider106:1.000000<0,1,0.001>-Curve point 17
+slider107:0.997592<0,1,0.001>-Curve point 18
+slider108:0.990393<0,1,0.001>-Curve point 19
+slider109:0.978470<0,1,0.001>-Curve point 20
+slider110:0.961940<0,1,0.001>-Curve point 21
+slider111:0.940961<0,1,0.001>-Curve point 22
+slider112:0.915735<0,1,0.001>-Curve point 23
+slider113:0.886505<0,1,0.001>-Curve point 24
+slider114:0.853553<0,1,0.001>-Curve point 25
+slider115:0.817197<0,1,0.001>-Curve point 26
+slider116:0.777785<0,1,0.001>-Curve point 27
+slider117:0.735698<0,1,0.001>-Curve point 28
+slider118:0.691342<0,1,0.001>-Curve point 29
+slider119:0.645142<0,1,0.001>-Curve point 30
+slider120:0.597545<0,1,0.001>-Curve point 31
+slider121:0.549009<0,1,0.001>-Curve point 32
+slider122:0.500000<0,1,0.001>-Curve point 33
+slider123:0.450991<0,1,0.001>-Curve point 34
+slider124:0.402455<0,1,0.001>-Curve point 35
+slider125:0.354858<0,1,0.001>-Curve point 36
+slider126:0.308658<0,1,0.001>-Curve point 37
+slider127:0.264302<0,1,0.001>-Curve point 38
+slider128:0.222215<0,1,0.001>-Curve point 39
+slider129:0.182803<0,1,0.001>-Curve point 40
+slider130:0.146447<0,1,0.001>-Curve point 41
+slider131:0.113495<0,1,0.001>-Curve point 42
+slider132:0.084265<0,1,0.001>-Curve point 43
+slider133:0.059039<0,1,0.001>-Curve point 44
+slider134:0.038060<0,1,0.001>-Curve point 45
+slider135:0.021530<0,1,0.001>-Curve point 46
+slider136:0.009607<0,1,0.001>-Curve point 47
+slider137:0.002408<0,1,0.001>-Curve point 48
+slider138:0.000000<0,1,0.001>-Curve point 49
+slider139:0.002408<0,1,0.001>-Curve point 50
+slider140:0.009607<0,1,0.001>-Curve point 51
+slider141:0.021530<0,1,0.001>-Curve point 52
+slider142:0.038060<0,1,0.001>-Curve point 53
+slider143:0.059039<0,1,0.001>-Curve point 54
+slider144:0.084265<0,1,0.001>-Curve point 55
+slider145:0.113495<0,1,0.001>-Curve point 56
+slider146:0.146447<0,1,0.001>-Curve point 57
+slider147:0.182803<0,1,0.001>-Curve point 58
+slider148:0.222215<0,1,0.001>-Curve point 59
+slider149:0.264302<0,1,0.001>-Curve point 60
+slider150:0.308658<0,1,0.001>-Curve point 61
+slider151:0.354858<0,1,0.001>-Curve point 62
+slider152:0.402455<0,1,0.001>-Curve point 63
+slider153:0.450991<0,1,0.001>-Curve point 64
+
+// 16-step pattern: an entire pattern loops each period (not one step per period).
+slider154:1<0.01,20,0.01:log=1>-Steps Rate Hz
+slider155:1<0,1,1{Free,Tempo}>-Steps Sync
+slider156:4<0.125,32,0.125>-Steps Period beats
+slider157:0<0,360,1>-Steps Phase degrees
+slider158:0<0,1,0.01>-Steps Glide
+slider159:0.000<0,1,0.001>-Step 01
+slider160:0.250<0,1,0.001>-Step 02
+slider161:0.500<0,1,0.001>-Step 03
+slider162:0.750<0,1,0.001>-Step 04
+slider163:1.000<0,1,0.001>-Step 05
+slider164:0.750<0,1,0.001>-Step 06
+slider165:0.500<0,1,0.001>-Step 07
+slider166:0.250<0,1,0.001>-Step 08
+slider167:0.000<0,1,0.001>-Step 09
+slider168:0.750<0,1,0.001>-Step 10
+slider169:0.250<0,1,0.001>-Step 11
+slider170:1.000<0,1,0.001>-Step 12
+slider171:0.500<0,1,0.001>-Step 13
+slider172:0.250<0,1,0.001>-Step 14
+slider173:0.750<0,1,0.001>-Step 15
+slider174:0.500<0,1,0.001>-Step 16
+
+// Modulation-of-modulation: SOURCE alters DEPTH of a generator about midpoint.
+// Depth modulation is evaluated against UNMODULATED generators; no feedback loops.
+// A target may be LFO 1..4, Curve, Steps. Rates/phases are never changed.
+slider175:0<0,10,1{Off,LFO 1,LFO 2,LFO 3,LFO 4,XY X,XY Y,Random,Follower,Curve,Steps}>-Depth Mod 1 Source
+slider176:0<0,6,1{Off,LFO 1,LFO 2,LFO 3,LFO 4,Curve,Steps}>-Depth Mod 1 Target
+slider177:0<-1,1,0.01>-Depth Mod 1 Amount
+slider178:0<0,10,1{Off,LFO 1,LFO 2,LFO 3,LFO 4,XY X,XY Y,Random,Follower,Curve,Steps}>-Depth Mod 2 Source
+slider179:0<0,6,1{Off,LFO 1,LFO 2,LFO 3,LFO 4,Curve,Steps}>-Depth Mod 2 Target
+slider180:0<-1,1,0.01>-Depth Mod 2 Amount
+
+
+// v0.6 APPEND-ONLY GENERAL MATRIX. Existing sliders 1..180 are untouched.
+// Routes are evaluated from frozen RAW sources and target modulation controls,
+// not other matrix outputs. Cyclic routing is therefore non-recursive.
+// Matrix route 01: zero-based params 180..183
+slider181:0<0,10,1{Off,LFO 1,LFO 2,LFO 3,LFO 4,XY X,XY Y,Random,Follower,Curve,Steps}>-Matrix 01 Source
+slider182:0<0,62,1{Off,LFO 1 rate,LFO 2 rate,LFO 3 rate,LFO 4 rate,LFO 1 phase,LFO 2 phase,LFO 3 phase,LFO 4 phase,LFO 1 depth,LFO 2 depth,LFO 3 depth,LFO 4 depth,Curve rate,Curve phase,Curve depth,Steps rate,Steps phase,Steps depth,Lane 1 Amount A,Lane 2 Amount A,Lane 3 Amount A,Lane 4 Amount A,Lane 5 Amount A,Lane 6 Amount A,Lane 7 Amount A,Lane 8 Amount A,Lane 1 Amount B,Lane 2 Amount B,Lane 3 Amount B,Lane 4 Amount B,Lane 5 Amount B,Lane 6 Amount B,Lane 7 Amount B,Lane 8 Amount B,Lane 1 Bias,Lane 2 Bias,Lane 3 Bias,Lane 4 Bias,Lane 5 Bias,Lane 6 Bias,Lane 7 Bias,Lane 8 Bias,Lane 1 Span,Lane 2 Span,Lane 3 Span,Lane 4 Span,Lane 5 Span,Lane 6 Span,Lane 7 Span,Lane 8 Span,Route 01 amount,Route 02 amount,Route 03 amount,Route 04 amount,Route 05 amount,Route 06 amount,Route 07 amount,Route 08 amount,Route 09 amount,Route 10 amount,Route 11 amount,Route 12 amount}>-Matrix 01 Target
+slider183:0<-1,1,0.01>-Matrix 01 Amount
+slider184:0<0,1,1{Bipolar,Unipolar}>-Matrix 01 Source Mode
+
+// Matrix route 02: zero-based params 184..187
+slider185:0<0,10,1{Off,LFO 1,LFO 2,LFO 3,LFO 4,XY X,XY Y,Random,Follower,Curve,Steps}>-Matrix 02 Source
+slider186:0<0,62,1{Off,LFO 1 rate,LFO 2 rate,LFO 3 rate,LFO 4 rate,LFO 1 phase,LFO 2 phase,LFO 3 phase,LFO 4 phase,LFO 1 depth,LFO 2 depth,LFO 3 depth,LFO 4 depth,Curve rate,Curve phase,Curve depth,Steps rate,Steps phase,Steps depth,Lane 1 Amount A,Lane 2 Amount A,Lane 3 Amount A,Lane 4 Amount A,Lane 5 Amount A,Lane 6 Amount A,Lane 7 Amount A,Lane 8 Amount A,Lane 1 Amount B,Lane 2 Amount B,Lane 3 Amount B,Lane 4 Amount B,Lane 5 Amount B,Lane 6 Amount B,Lane 7 Amount B,Lane 8 Amount B,Lane 1 Bias,Lane 2 Bias,Lane 3 Bias,Lane 4 Bias,Lane 5 Bias,Lane 6 Bias,Lane 7 Bias,Lane 8 Bias,Lane 1 Span,Lane 2 Span,Lane 3 Span,Lane 4 Span,Lane 5 Span,Lane 6 Span,Lane 7 Span,Lane 8 Span,Route 01 amount,Route 02 amount,Route 03 amount,Route 04 amount,Route 05 amount,Route 06 amount,Route 07 amount,Route 08 amount,Route 09 amount,Route 10 amount,Route 11 amount,Route 12 amount}>-Matrix 02 Target
+slider187:0<-1,1,0.01>-Matrix 02 Amount
+slider188:0<0,1,1{Bipolar,Unipolar}>-Matrix 02 Source Mode
+
+// Matrix route 03: zero-based params 188..191
+slider189:0<0,10,1{Off,LFO 1,LFO 2,LFO 3,LFO 4,XY X,XY Y,Random,Follower,Curve,Steps}>-Matrix 03 Source
+slider190:0<0,62,1{Off,LFO 1 rate,LFO 2 rate,LFO 3 rate,LFO 4 rate,LFO 1 phase,LFO 2 phase,LFO 3 phase,LFO 4 phase,LFO 1 depth,LFO 2 depth,LFO 3 depth,LFO 4 depth,Curve rate,Curve phase,Curve depth,Steps rate,Steps phase,Steps depth,Lane 1 Amount A,Lane 2 Amount A,Lane 3 Amount A,Lane 4 Amount A,Lane 5 Amount A,Lane 6 Amount A,Lane 7 Amount A,Lane 8 Amount A,Lane 1 Amount B,Lane 2 Amount B,Lane 3 Amount B,Lane 4 Amount B,Lane 5 Amount B,Lane 6 Amount B,Lane 7 Amount B,Lane 8 Amount B,Lane 1 Bias,Lane 2 Bias,Lane 3 Bias,Lane 4 Bias,Lane 5 Bias,Lane 6 Bias,Lane 7 Bias,Lane 8 Bias,Lane 1 Span,Lane 2 Span,Lane 3 Span,Lane 4 Span,Lane 5 Span,Lane 6 Span,Lane 7 Span,Lane 8 Span,Route 01 amount,Route 02 amount,Route 03 amount,Route 04 amount,Route 05 amount,Route 06 amount,Route 07 amount,Route 08 amount,Route 09 amount,Route 10 amount,Route 11 amount,Route 12 amount}>-Matrix 03 Target
+slider191:0<-1,1,0.01>-Matrix 03 Amount
+slider192:0<0,1,1{Bipolar,Unipolar}>-Matrix 03 Source Mode
+
+// Matrix route 04: zero-based params 192..195
+slider193:0<0,10,1{Off,LFO 1,LFO 2,LFO 3,LFO 4,XY X,XY Y,Random,Follower,Curve,Steps}>-Matrix 04 Source
+slider194:0<0,62,1{Off,LFO 1 rate,LFO 2 rate,LFO 3 rate,LFO 4 rate,LFO 1 phase,LFO 2 phase,LFO 3 phase,LFO 4 phase,LFO 1 depth,LFO 2 depth,LFO 3 depth,LFO 4 depth,Curve rate,Curve phase,Curve depth,Steps rate,Steps phase,Steps depth,Lane 1 Amount A,Lane 2 Amount A,Lane 3 Amount A,Lane 4 Amount A,Lane 5 Amount A,Lane 6 Amount A,Lane 7 Amount A,Lane 8 Amount A,Lane 1 Amount B,Lane 2 Amount B,Lane 3 Amount B,Lane 4 Amount B,Lane 5 Amount B,Lane 6 Amount B,Lane 7 Amount B,Lane 8 Amount B,Lane 1 Bias,Lane 2 Bias,Lane 3 Bias,Lane 4 Bias,Lane 5 Bias,Lane 6 Bias,Lane 7 Bias,Lane 8 Bias,Lane 1 Span,Lane 2 Span,Lane 3 Span,Lane 4 Span,Lane 5 Span,Lane 6 Span,Lane 7 Span,Lane 8 Span,Route 01 amount,Route 02 amount,Route 03 amount,Route 04 amount,Route 05 amount,Route 06 amount,Route 07 amount,Route 08 amount,Route 09 amount,Route 10 amount,Route 11 amount,Route 12 amount}>-Matrix 04 Target
+slider195:0<-1,1,0.01>-Matrix 04 Amount
+slider196:0<0,1,1{Bipolar,Unipolar}>-Matrix 04 Source Mode
+
+// Matrix route 05: zero-based params 196..199
+slider197:0<0,10,1{Off,LFO 1,LFO 2,LFO 3,LFO 4,XY X,XY Y,Random,Follower,Curve,Steps}>-Matrix 05 Source
+slider198:0<0,62,1{Off,LFO 1 rate,LFO 2 rate,LFO 3 rate,LFO 4 rate,LFO 1 phase,LFO 2 phase,LFO 3 phase,LFO 4 phase,LFO 1 depth,LFO 2 depth,LFO 3 depth,LFO 4 depth,Curve rate,Curve phase,Curve depth,Steps rate,Steps phase,Steps depth,Lane 1 Amount A,Lane 2 Amount A,Lane 3 Amount A,Lane 4 Amount A,Lane 5 Amount A,Lane 6 Amount A,Lane 7 Amount A,Lane 8 Amount A,Lane 1 Amount B,Lane 2 Amount B,Lane 3 Amount B,Lane 4 Amount B,Lane 5 Amount B,Lane 6 Amount B,Lane 7 Amount B,Lane 8 Amount B,Lane 1 Bias,Lane 2 Bias,Lane 3 Bias,Lane 4 Bias,Lane 5 Bias,Lane 6 Bias,Lane 7 Bias,Lane 8 Bias,Lane 1 Span,Lane 2 Span,Lane 3 Span,Lane 4 Span,Lane 5 Span,Lane 6 Span,Lane 7 Span,Lane 8 Span,Route 01 amount,Route 02 amount,Route 03 amount,Route 04 amount,Route 05 amount,Route 06 amount,Route 07 amount,Route 08 amount,Route 09 amount,Route 10 amount,Route 11 amount,Route 12 amount}>-Matrix 05 Target
+slider199:0<-1,1,0.01>-Matrix 05 Amount
+slider200:0<0,1,1{Bipolar,Unipolar}>-Matrix 05 Source Mode
+
+// Matrix route 06: zero-based params 200..203
+slider201:0<0,10,1{Off,LFO 1,LFO 2,LFO 3,LFO 4,XY X,XY Y,Random,Follower,Curve,Steps}>-Matrix 06 Source
+slider202:0<0,62,1{Off,LFO 1 rate,LFO 2 rate,LFO 3 rate,LFO 4 rate,LFO 1 phase,LFO 2 phase,LFO 3 phase,LFO 4 phase,LFO 1 depth,LFO 2 depth,LFO 3 depth,LFO 4 depth,Curve rate,Curve phase,Curve depth,Steps rate,Steps phase,Steps depth,Lane 1 Amount A,Lane 2 Amount A,Lane 3 Amount A,Lane 4 Amount A,Lane 5 Amount A,Lane 6 Amount A,Lane 7 Amount A,Lane 8 Amount A,Lane 1 Amount B,Lane 2 Amount B,Lane 3 Amount B,Lane 4 Amount B,Lane 5 Amount B,Lane 6 Amount B,Lane 7 Amount B,Lane 8 Amount B,Lane 1 Bias,Lane 2 Bias,Lane 3 Bias,Lane 4 Bias,Lane 5 Bias,Lane 6 Bias,Lane 7 Bias,Lane 8 Bias,Lane 1 Span,Lane 2 Span,Lane 3 Span,Lane 4 Span,Lane 5 Span,Lane 6 Span,Lane 7 Span,Lane 8 Span,Route 01 amount,Route 02 amount,Route 03 amount,Route 04 amount,Route 05 amount,Route 06 amount,Route 07 amount,Route 08 amount,Route 09 amount,Route 10 amount,Route 11 amount,Route 12 amount}>-Matrix 06 Target
+slider203:0<-1,1,0.01>-Matrix 06 Amount
+slider204:0<0,1,1{Bipolar,Unipolar}>-Matrix 06 Source Mode
+
+// Matrix route 07: zero-based params 204..207
+slider205:0<0,10,1{Off,LFO 1,LFO 2,LFO 3,LFO 4,XY X,XY Y,Random,Follower,Curve,Steps}>-Matrix 07 Source
+slider206:0<0,62,1{Off,LFO 1 rate,LFO 2 rate,LFO 3 rate,LFO 4 rate,LFO 1 phase,LFO 2 phase,LFO 3 phase,LFO 4 phase,LFO 1 depth,LFO 2 depth,LFO 3 depth,LFO 4 depth,Curve rate,Curve phase,Curve depth,Steps rate,Steps phase,Steps depth,Lane 1 Amount A,Lane 2 Amount A,Lane 3 Amount A,Lane 4 Amount A,Lane 5 Amount A,Lane 6 Amount A,Lane 7 Amount A,Lane 8 Amount A,Lane 1 Amount B,Lane 2 Amount B,Lane 3 Amount B,Lane 4 Amount B,Lane 5 Amount B,Lane 6 Amount B,Lane 7 Amount B,Lane 8 Amount B,Lane 1 Bias,Lane 2 Bias,Lane 3 Bias,Lane 4 Bias,Lane 5 Bias,Lane 6 Bias,Lane 7 Bias,Lane 8 Bias,Lane 1 Span,Lane 2 Span,Lane 3 Span,Lane 4 Span,Lane 5 Span,Lane 6 Span,Lane 7 Span,Lane 8 Span,Route 01 amount,Route 02 amount,Route 03 amount,Route 04 amount,Route 05 amount,Route 06 amount,Route 07 amount,Route 08 amount,Route 09 amount,Route 10 amount,Route 11 amount,Route 12 amount}>-Matrix 07 Target
+slider207:0<-1,1,0.01>-Matrix 07 Amount
+slider208:0<0,1,1{Bipolar,Unipolar}>-Matrix 07 Source Mode
+
+// Matrix route 08: zero-based params 208..211
+slider209:0<0,10,1{Off,LFO 1,LFO 2,LFO 3,LFO 4,XY X,XY Y,Random,Follower,Curve,Steps}>-Matrix 08 Source
+slider210:0<0,62,1{Off,LFO 1 rate,LFO 2 rate,LFO 3 rate,LFO 4 rate,LFO 1 phase,LFO 2 phase,LFO 3 phase,LFO 4 phase,LFO 1 depth,LFO 2 depth,LFO 3 depth,LFO 4 depth,Curve rate,Curve phase,Curve depth,Steps rate,Steps phase,Steps depth,Lane 1 Amount A,Lane 2 Amount A,Lane 3 Amount A,Lane 4 Amount A,Lane 5 Amount A,Lane 6 Amount A,Lane 7 Amount A,Lane 8 Amount A,Lane 1 Amount B,Lane 2 Amount B,Lane 3 Amount B,Lane 4 Amount B,Lane 5 Amount B,Lane 6 Amount B,Lane 7 Amount B,Lane 8 Amount B,Lane 1 Bias,Lane 2 Bias,Lane 3 Bias,Lane 4 Bias,Lane 5 Bias,Lane 6 Bias,Lane 7 Bias,Lane 8 Bias,Lane 1 Span,Lane 2 Span,Lane 3 Span,Lane 4 Span,Lane 5 Span,Lane 6 Span,Lane 7 Span,Lane 8 Span,Route 01 amount,Route 02 amount,Route 03 amount,Route 04 amount,Route 05 amount,Route 06 amount,Route 07 amount,Route 08 amount,Route 09 amount,Route 10 amount,Route 11 amount,Route 12 amount}>-Matrix 08 Target
+slider211:0<-1,1,0.01>-Matrix 08 Amount
+slider212:0<0,1,1{Bipolar,Unipolar}>-Matrix 08 Source Mode
+
+// Matrix route 09: zero-based params 212..215
+slider213:0<0,10,1{Off,LFO 1,LFO 2,LFO 3,LFO 4,XY X,XY Y,Random,Follower,Curve,Steps}>-Matrix 09 Source
+slider214:0<0,62,1{Off,LFO 1 rate,LFO 2 rate,LFO 3 rate,LFO 4 rate,LFO 1 phase,LFO 2 phase,LFO 3 phase,LFO 4 phase,LFO 1 depth,LFO 2 depth,LFO 3 depth,LFO 4 depth,Curve rate,Curve phase,Curve depth,Steps rate,Steps phase,Steps depth,Lane 1 Amount A,Lane 2 Amount A,Lane 3 Amount A,Lane 4 Amount A,Lane 5 Amount A,Lane 6 Amount A,Lane 7 Amount A,Lane 8 Amount A,Lane 1 Amount B,Lane 2 Amount B,Lane 3 Amount B,Lane 4 Amount B,Lane 5 Amount B,Lane 6 Amount B,Lane 7 Amount B,Lane 8 Amount B,Lane 1 Bias,Lane 2 Bias,Lane 3 Bias,Lane 4 Bias,Lane 5 Bias,Lane 6 Bias,Lane 7 Bias,Lane 8 Bias,Lane 1 Span,Lane 2 Span,Lane 3 Span,Lane 4 Span,Lane 5 Span,Lane 6 Span,Lane 7 Span,Lane 8 Span,Route 01 amount,Route 02 amount,Route 03 amount,Route 04 amount,Route 05 amount,Route 06 amount,Route 07 amount,Route 08 amount,Route 09 amount,Route 10 amount,Route 11 amount,Route 12 amount}>-Matrix 09 Target
+slider215:0<-1,1,0.01>-Matrix 09 Amount
+slider216:0<0,1,1{Bipolar,Unipolar}>-Matrix 09 Source Mode
+
+// Matrix route 10: zero-based params 216..219
+slider217:0<0,10,1{Off,LFO 1,LFO 2,LFO 3,LFO 4,XY X,XY Y,Random,Follower,Curve,Steps}>-Matrix 10 Source
+slider218:0<0,62,1{Off,LFO 1 rate,LFO 2 rate,LFO 3 rate,LFO 4 rate,LFO 1 phase,LFO 2 phase,LFO 3 phase,LFO 4 phase,LFO 1 depth,LFO 2 depth,LFO 3 depth,LFO 4 depth,Curve rate,Curve phase,Curve depth,Steps rate,Steps phase,Steps depth,Lane 1 Amount A,Lane 2 Amount A,Lane 3 Amount A,Lane 4 Amount A,Lane 5 Amount A,Lane 6 Amount A,Lane 7 Amount A,Lane 8 Amount A,Lane 1 Amount B,Lane 2 Amount B,Lane 3 Amount B,Lane 4 Amount B,Lane 5 Amount B,Lane 6 Amount B,Lane 7 Amount B,Lane 8 Amount B,Lane 1 Bias,Lane 2 Bias,Lane 3 Bias,Lane 4 Bias,Lane 5 Bias,Lane 6 Bias,Lane 7 Bias,Lane 8 Bias,Lane 1 Span,Lane 2 Span,Lane 3 Span,Lane 4 Span,Lane 5 Span,Lane 6 Span,Lane 7 Span,Lane 8 Span,Route 01 amount,Route 02 amount,Route 03 amount,Route 04 amount,Route 05 amount,Route 06 amount,Route 07 amount,Route 08 amount,Route 09 amount,Route 10 amount,Route 11 amount,Route 12 amount}>-Matrix 10 Target
+slider219:0<-1,1,0.01>-Matrix 10 Amount
+slider220:0<0,1,1{Bipolar,Unipolar}>-Matrix 10 Source Mode
+
+// Matrix route 11: zero-based params 220..223
+slider221:0<0,10,1{Off,LFO 1,LFO 2,LFO 3,LFO 4,XY X,XY Y,Random,Follower,Curve,Steps}>-Matrix 11 Source
+slider222:0<0,62,1{Off,LFO 1 rate,LFO 2 rate,LFO 3 rate,LFO 4 rate,LFO 1 phase,LFO 2 phase,LFO 3 phase,LFO 4 phase,LFO 1 depth,LFO 2 depth,LFO 3 depth,LFO 4 depth,Curve rate,Curve phase,Curve depth,Steps rate,Steps phase,Steps depth,Lane 1 Amount A,Lane 2 Amount A,Lane 3 Amount A,Lane 4 Amount A,Lane 5 Amount A,Lane 6 Amount A,Lane 7 Amount A,Lane 8 Amount A,Lane 1 Amount B,Lane 2 Amount B,Lane 3 Amount B,Lane 4 Amount B,Lane 5 Amount B,Lane 6 Amount B,Lane 7 Amount B,Lane 8 Amount B,Lane 1 Bias,Lane 2 Bias,Lane 3 Bias,Lane 4 Bias,Lane 5 Bias,Lane 6 Bias,Lane 7 Bias,Lane 8 Bias,Lane 1 Span,Lane 2 Span,Lane 3 Span,Lane 4 Span,Lane 5 Span,Lane 6 Span,Lane 7 Span,Lane 8 Span,Route 01 amount,Route 02 amount,Route 03 amount,Route 04 amount,Route 05 amount,Route 06 amount,Route 07 amount,Route 08 amount,Route 09 amount,Route 10 amount,Route 11 amount,Route 12 amount}>-Matrix 11 Target
+slider223:0<-1,1,0.01>-Matrix 11 Amount
+slider224:0<0,1,1{Bipolar,Unipolar}>-Matrix 11 Source Mode
+
+// Matrix route 12: zero-based params 224..227
+slider225:0<0,10,1{Off,LFO 1,LFO 2,LFO 3,LFO 4,XY X,XY Y,Random,Follower,Curve,Steps}>-Matrix 12 Source
+slider226:0<0,62,1{Off,LFO 1 rate,LFO 2 rate,LFO 3 rate,LFO 4 rate,LFO 1 phase,LFO 2 phase,LFO 3 phase,LFO 4 phase,LFO 1 depth,LFO 2 depth,LFO 3 depth,LFO 4 depth,Curve rate,Curve phase,Curve depth,Steps rate,Steps phase,Steps depth,Lane 1 Amount A,Lane 2 Amount A,Lane 3 Amount A,Lane 4 Amount A,Lane 5 Amount A,Lane 6 Amount A,Lane 7 Amount A,Lane 8 Amount A,Lane 1 Amount B,Lane 2 Amount B,Lane 3 Amount B,Lane 4 Amount B,Lane 5 Amount B,Lane 6 Amount B,Lane 7 Amount B,Lane 8 Amount B,Lane 1 Bias,Lane 2 Bias,Lane 3 Bias,Lane 4 Bias,Lane 5 Bias,Lane 6 Bias,Lane 7 Bias,Lane 8 Bias,Lane 1 Span,Lane 2 Span,Lane 3 Span,Lane 4 Span,Lane 5 Span,Lane 6 Span,Lane 7 Span,Lane 8 Span,Route 01 amount,Route 02 amount,Route 03 amount,Route 04 amount,Route 05 amount,Route 06 amount,Route 07 amount,Route 08 amount,Route 09 amount,Route 10 amount,Route 11 amount,Route 12 amount}>-Matrix 12 Target
+slider227:0<-1,1,0.01>-Matrix 12 Amount
+slider228:0<0,1,1{Bipolar,Unipolar}>-Matrix 12 Source Mode
+
+
+// v0.8: Project-stored 32-step ON/OFF gate per output lane.
+// Two exact 16-bit masks per lane; all-ones means no gating.
+slider229:65535<0,4294967295,1>-Gate Lane 1 steps 01-16
+slider230:65535<0,1099511627775,1>-Gate Lane 1 steps 17-32
+slider231:65535<0,4294967295,1>-Gate Lane 2 steps 01-16
+slider232:65535<0,1099511627775,1>-Gate Lane 2 steps 17-32
+slider233:65535<0,4294967295,1>-Gate Lane 3 steps 01-16
+slider234:65535<0,1099511627775,1>-Gate Lane 3 steps 17-32
+slider235:65535<0,4294967295,1>-Gate Lane 4 steps 01-16
+slider236:65535<0,1099511627775,1>-Gate Lane 4 steps 17-32
+slider237:65535<0,4294967295,1>-Gate Lane 5 steps 01-16
+slider238:65535<0,1099511627775,1>-Gate Lane 5 steps 17-32
+slider239:65535<0,4294967295,1>-Gate Lane 6 steps 01-16
+slider240:65535<0,1099511627775,1>-Gate Lane 6 steps 17-32
+slider241:65535<0,4294967295,1>-Gate Lane 7 steps 01-16
+slider242:65535<0,1099511627775,1>-Gate Lane 7 steps 17-32
+slider243:65535<0,4294967295,1>-Gate Lane 8 steps 01-16
+slider244:65535<0,1099511627775,1>-Gate Lane 8 steps 17-32
+slider245:0<0,15,1>-Grid Master Enable + FX independent state
+slider246:3<0,47,1>-Grid Mod Length + FX Length
+slider247:12<0,250,1>-Grid Gate Fade ms
+slider248:0<0,15,1>-Scene select (automatable; MIDI ch16)
+
+// v1.0: 8 FX wrapper link sources, now smooth-capable. Output zero means
+// grid ON (FX engaged or fully wet), output one means grid OFF (bypassed or dry).
+// Two masks per lane, stored exactly as integers (<2^40):
+// low mask:  bits 0..15 modulation steps 1..16; bits 16..31 FX steps 1..16
+// high mask: bits 0..15 modulation steps 17..32; bits 16..23 wet fade ms;
+//            bits 24..39 FX steps 17..32.
+// slider245 flags: bit 0 = modulation gate enabled, bit 1 = independent FX
+// gate enabled, bit 2 = FX patterns initialized, bit 3 = FX grid OFF.
+// slider246: low 3 bits modulation loop exponent; next 3 FX loop exponent.
+// slider248 now selects one of 16 serialized scenes, suitable for timeline automation.
+// Zero upper bits in old projects mean SHARED mode: no behavior changes.
+// All 256 slider IDs and original lower-bit data remain unchanged.
+slider249:0<0,1,0.0001>-FX Switch 01 bypass output
+slider250:0<0,1,0.0001>-FX Switch 02 bypass output
+slider251:0<0,1,0.0001>-FX Switch 03 bypass output
+slider252:0<0,1,0.0001>-FX Switch 04 bypass output
+slider253:0<0,1,0.0001>-FX Switch 05 bypass output
+slider254:0<0,1,0.0001>-FX Switch 06 bypass output
+slider255:0<0,1,0.0001>-FX Switch 07 bypass output
+slider256:0<0,1,0.0001>-FX Switch 08 bypass output
+
+@init
+ext_noinit = 1;
+// v1.2 scene bank: 16 configurations, project-saved in @serialize.
+// file_mem uses 32-bit values. Packed 40-bit grid masks MUST be split into
+// 16-bit words for lossless project save/load.
+scene_bank = 8192;
+scene_stride = 248;
+scene_mask_bank = 16384;
+scene_mask_stride = 32;
+scene_count = 16;
+
+function scene_capture(s) local(p,base,v,mb,offset) (
+  base=scene_bank+s*scene_stride;
+  mb=scene_mask_bank+s*scene_mask_stride;
+  p=1;
+  loop(247,
+    (p<77 || p>84) ? (
+      v=slider(p);
+      p>=229 && p<=244 ? (
+        v=floor(v+0.5);
+        offset=(p-229)*2;
+        base[p]=v%65536;
+        mb[offset]=floor(v/65536)%65536;
+        mb[offset+1]=floor(v/4294967296)%65536;
+      ) : base[p]=v;
+    );
+    p+=1;
+  );
+);
+function scene_restore(s) local(p,base,v,mb,offset) (
+  base=scene_bank+s*scene_stride;
+  mb=scene_mask_bank+s*scene_mask_stride;
+  p=1;
+  loop(247,
+    (p<77 || p>84) ? (
+      v=base[p];
+      p>=229 && p<=244 ? (
+        offset=(p-229)*2;
+        v += mb[offset]*65536+mb[offset+1]*4294967296;
+      );
+      abs(v-slider(p))>0.0000001 ? (
+        slider(p)=v;
+        sliderchange(slider(p));
+      );
+    );
+    p+=1;
+  );
+);
+function scene_switch() local(wanted) (
+  wanted=max(0,min(15,floor(slider248+0.5)));
+  wanted != scene_active ? (
+    scene_capture(scene_active);
+    scene_active=wanted;
+    scene_restore(scene_active);
+  );
+);
+
+
+// Arrays held in JSFX's local memory. No global shared state or network/MIDI needed.
+phases = 100;
+sources = 150;
+random_clock = 0;
+follower = 0;
+// Ring buffer for scope preview only; does not alter modulation outputs.
+history = 512;
+history_pos = 0;
+history_count = 0;
+history_time = 0;
+rawsources = 220; // independent snapshot of original generators before depth modulation
+curve_clock = 0;
+steps_clock = 0;
+// Matrix 50 targets + phase-accumulation corrections for six generators.
+matrix_delta = 320;
+route_amount_delta = 380;
+free_correction = 400;
+sync_correction = 420;
+last_beat = 0;
+beat_valid = 0;
+// Separate modulation gate (480..487) and FX wet smoother (488..495).
+// Both stay below scope history at 512.
+gate_state = 480;
+fx_switch_state = 488;
+i=0;
+loop(8,gate_state[i]=1;fx_switch_state[i]=0;i+=1;);
+
+// This initialization only runs for fresh instances. @serialize restores
+// a saved bank for existing instances; never erase it on transport start.
+scene_bank = 8192;
+scene_stride = 248;
+scene_count = 16;
+scene_magic_expected = 12012;
+scene_mask_bank = 16384;
+scene_mask_stride = 32;
+scene_ready != 12012 ? (
+  scene_active = 0;
+  s=0;
+  loop(16,
+    scene_capture(s);
+    s+=1;
+  );
+  scene_active=max(0,min(15,floor(slider248+0.5)));
+  scene_ready=12012;
+);
+
+
+
+function clamp01(v) (
+  max(0, min(1, v));
+);
+
+function frac(v) (
+  v - floor(v);
+);
+
+function wave(ph, sh) local(t) (
+  t = frac(ph);
+  sh < 0.5 ? (0.5 + 0.5*sin(2*$pi*t)) :
+  sh < 1.5 ? (t < 0.5 ? 2*t : 2-2*t) :
+  sh < 2.5 ? t :
+  sh < 3.5 ? 1-t :
+  (t < 0.5 ? 1 : 0);
+);
+
+// Stable pseudo-random 0..1 for each step index, including when seeking timeline.
+function step_random(n) (
+  frac(sin(n*12.9898+78.233)*43758.5453123);
+);
+
+
+@slider
+scene_switch();
+att_coef = exp(-1 / (max(1, slider26)*0.001*srate));
+rel_coef = exp(-1 / (max(1, slider27)*0.001*srate));
+
+@block
+// MIDI channel 16 note-on numbers 36..51 select scenes 1..16.
+// MIDI channel 16 CC20 values 0..127 also select scenes 1..16.
+// All received MIDI is passed downstream unchanged.
+while(midirecv(midi_off,midi_status,midi_d1,midi_d2)) (
+  midi_chan=midi_status&15;
+  midi_kind=midi_status&240;
+  midi_chan==15 && midi_kind==144 && midi_d2>0 && midi_d1>=36 && midi_d1<=51 ? (
+    slider248=midi_d1-36;
+    sliderchange(slider248);
+  );
+  midi_chan==15 && midi_kind==176 && midi_d1==20 ? (
+    slider248=min(15,floor(midi_d2/8));
+    sliderchange(slider248);
+  );
+  midisend(midi_off,midi_status,midi_d1,midi_d2);
+);
+scene_switch();
+// One JSFX processing block; source snapshots prevent modulation feedback.
+history_time += samplesblock/srate;
+history_tick = history_time >= 0.0333333;
+history_tick ? (
+  history_time = history_time - 0.0333333;
+  history_pos = (history_pos+1)%64;
+  history_count = min(64, history_count+1);
+);
+
+// Detect seek / timeline jumps. Reset only the tempo correction accumulators;
+// unmodulated tempo clocks remain timeline-aligned as in v0.5.
+beat_delta = beat_valid ? beat_position-last_beat : 0;
+expected_beats = (play_state & 1) ? (samplesblock/srate)*(tempo/60) : 0;
+beat_seek = !beat_valid || abs(beat_delta-expected_beats) > max(0.08,expected_beats*4);
+beat_seek ? (
+  beat_delta = 0;
+  ii=0;
+  loop(6,
+    sync_correction[ii]=0;
+    ii+=1;
+  );
+);
+beat_valid=1;
+last_beat=beat_position;
+
+// RAW unmodulated sources -- preserved independently for cross-modulator routes.
+sources[0]=0.5;
+i=0;
+loop(4,
+  j=1+i*5;
+  rate=slider(j);
+  synced=slider(j+1) > 0.5;
+  period=max(0.125,slider(j+2));
+  phases[i]=frac(phases[i]+rate*samplesblock/srate);
+  rawphase=(synced ? beat_position/period : phases[i])+slider(j+4)/360;
+  sources[i+1]=wave(rawphase,slider(j+3));
+  i+=1;
+);
+sources[5]=slider21;
+sources[6]=slider22;
+random_clock += slider23*samplesblock/srate;
+random_index=slider24 > 0.5 ? floor(beat_position/max(0.125,slider25)) : floor(random_clock);
+sources[7]=step_random(random_index);
+sources[8]=clamp01(follower*slider28);
+
+curve_clock=frac(curve_clock+slider85*samplesblock/srate);
+curve_phase=frac((slider86>0.5 ? beat_position/max(0.125,slider87) : curve_clock)+slider88/360);
+curve_loc=curve_phase*64;
+curve_i=floor(curve_loc);
+curve_t=frac(curve_loc);
+slider89 < 0.5 ? curve_t=0 : (slider89>1.5 ? curve_t=curve_t*curve_t*(3-2*curve_t));
+curve_v0=slider(90+curve_i);
+curve_v1=slider(90+(curve_i+1)%64);
+sources[9]=clamp01(curve_v0+(curve_v1-curve_v0)*curve_t);
+
+steps_clock=frac(steps_clock+slider154*samplesblock/srate);
+steps_phase=frac((slider155>0.5 ? beat_position/max(0.125,slider156) : steps_clock)+slider157/360);
+steps_loc=steps_phase*16;
+steps_i=floor(steps_loc);
+steps_t=frac(steps_loc);
+steps_glide=clamp01(slider158);
+steps_t=steps_glide>0.00001 ? clamp01((steps_t-(1-steps_glide))/steps_glide) : 0;
+steps_v0=slider(159+steps_i);
+steps_v1=slider(159+(steps_i+1)%16);
+sources[10]=clamp01(steps_v0+(steps_v1-steps_v0)*steps_t);
+
+i=0;
+loop(11,
+  rawsources[i]=sources[i];
+  i+=1;
+);
+
+// GENERAL 12x62 MATRIX. All routes read only RAW sources.
+// Pass one: routes targeting another ROUTE AMOUNT (51..62) are evaluated from
+// the saved BASE amount, not another modulated amount, so cycles stay bounded.
+i=0;
+loop(51,
+  matrix_delta[i]=0;
+  i+=1;
+);
+i=0;
+loop(12,
+  route_amount_delta[i]=0;
+  i+=1;
+);
+i=0;
+loop(12,
+  j=181+i*4;
+  matrix_src=floor(slider(j)+0.5);
+  matrix_target=floor(slider(j+1)+0.5);
+  matrix_amount=slider(j+2);
+  matrix_src>0 && matrix_src<=10 && matrix_target>=51 && matrix_target<=62 && abs(matrix_amount)>0.00001 ? (
+    v=rawsources[matrix_src];
+    control=slider(j+3)>0.5 ? v : (2*v-1);
+    route_amount_delta[matrix_target-51] += matrix_amount*control;
+  );
+  i+=1;
+);
+
+// Pass two: ordinary targets see dynamically controlled route amounts, clamped
+// to [-2,+2]. A route-amount modulator itself always uses its BASE amount.
+i=0;
+loop(12,
+  j=181+i*4;
+  matrix_src=floor(slider(j)+0.5);
+  matrix_target=floor(slider(j+1)+0.5);
+  matrix_amount=max(-2,min(2,slider(j+2)+route_amount_delta[i]));
+  matrix_src>0 && matrix_src<=10 && matrix_target>0 && matrix_target<=50 && abs(matrix_amount)>0.00001 ? (
+    v=rawsources[matrix_src];
+    control=slider(j+3)>0.5 ? v : (2*v-1);
+    matrix_delta[matrix_target] += matrix_amount*control;
+  );
+  i+=1;
+);
+
+// LFO speed modulation is integrated as a phase CORRECTION. This avoids
+// jumping to beat_position/(changing period), and preserves the exact v0.5
+// waveform when no rate route has ever been active.
+i=0;
+loop(4,
+  j=1+i*5;
+  rate=max(0.01,slider(j));
+  period=max(0.125,slider(j+2));
+  synced=slider(j+1)>0.5;
+  rate_factor=2^(max(-4,min(4,2*matrix_delta[i+1])));
+  !synced ? (free_correction[i]=frac(free_correction[i]+(rate_factor-1)*rate*samplesblock/srate););
+  synced && !beat_seek ? (
+    sync_correction[i]=frac(sync_correction[i]+beat_delta/period*(rate_factor-1));
+  );
+  livephase=(synced ? beat_position/period+sync_correction[i] : phases[i]+free_correction[i])
+    +slider(j+4)/360+0.5*matrix_delta[i+5];
+  gain=max(0,min(3,1+matrix_delta[i+9]));
+  sources[i+1]=clamp01(0.5+(wave(livephase,slider(j+3))-0.5)*gain);
+  i+=1;
+);
+
+// Curve speed / phase / amplitude.
+rate_factor=2^(max(-4,min(4,2*matrix_delta[13])));
+slider86<=0.5 ? (free_correction[4]=frac(free_correction[4]+(rate_factor-1)*slider85*samplesblock/srate););
+slider86>0.5 && !beat_seek ? (
+  sync_correction[4]=frac(sync_correction[4]+beat_delta/max(.125,slider87)*(rate_factor-1));
+);
+curve_phase=frac((slider86>0.5 ? beat_position/max(.125,slider87)+sync_correction[4] : curve_clock+free_correction[4])
+  +slider88/360+0.5*matrix_delta[14]);
+curve_loc=curve_phase*64;
+curve_i=floor(curve_loc);
+curve_t=frac(curve_loc);
+slider89<0.5 ? curve_t=0 : (slider89>1.5 ? curve_t=curve_t*curve_t*(3-2*curve_t));
+curve_v0=slider(90+curve_i);
+curve_v1=slider(90+(curve_i+1)%64);
+curve_result=curve_v0+(curve_v1-curve_v0)*curve_t;
+sources[9]=clamp01(0.5+(curve_result-0.5)*max(0,min(3,1+matrix_delta[15])));
+
+// Step speed / phase / amplitude, preserving hold/glide behavior.
+rate_factor=2^(max(-4,min(4,2*matrix_delta[16])));
+slider155<=0.5 ? (free_correction[5]=frac(free_correction[5]+(rate_factor-1)*slider154*samplesblock/srate););
+slider155>0.5 && !beat_seek ? (
+  sync_correction[5]=frac(sync_correction[5]+beat_delta/max(.125,slider156)*(rate_factor-1));
+);
+steps_phase=frac((slider155>0.5 ? beat_position/max(.125,slider156)+sync_correction[5] : steps_clock+free_correction[5])
+  +slider157/360+0.5*matrix_delta[17]);
+steps_loc=steps_phase*16;
+steps_i=floor(steps_loc);
+steps_t=frac(steps_loc);
+steps_glide=clamp01(slider158);
+steps_t=steps_glide>0.00001 ? clamp01((steps_t-(1-steps_glide))/steps_glide) : 0;
+steps_v0=slider(159+steps_i);
+steps_v1=slider(159+(steps_i+1)%16);
+steps_result=steps_v0+(steps_v1-steps_v0)*steps_t;
+sources[10]=clamp01(0.5+(steps_result-0.5)*max(0,min(3,1+matrix_delta[18])));
+
+// Preserve both original v0.5 depth routes, including their sequential gain
+// clipping behavior. These also read the raw, unmodulated source snapshot.
+i=0;
+loop(2,
+  j=175+i*3;
+  cross_source=floor(slider(j)+0.5);
+  cross_target=floor(slider(j+1)+0.5);
+  cross_amount=slider(j+2);
+  cross_source>0 && cross_source<=10 && cross_target>0 && cross_target<=6 ? (
+    target_source=cross_target<=4 ? cross_target : cross_target+4;
+    amp=clamp01(.5+cross_amount*(rawsources[cross_source]-.5))*2;
+    sources[target_source]=clamp01(.5+(sources[target_source]-.5)*amp);
+  );
+  i+=1;
+);
+
+// v0.8: 32-step project-anchored gate. Beat position is quarter-note based;
+// ts_num*4/ts_denom converts current measure length into quarter notes.
+// 32 steps span the selected number of bars. Seeks jump deterministically.
+grid_flags=floor(slider245+0.5);
+mod_grid_enabled=grid_flags%2;
+fx_grid_independent=floor(grid_flags/2)%2;
+fx_grid_off=floor(grid_flags/8)%2;
+length_packed=floor(slider246+0.5);
+mod_bars=2^(length_packed%8);
+fx_bars=2^(floor(length_packed/8)%8);
+beats_per_bar=max(0.125,ts_num*4/max(1,ts_denom));
+grid_phase=frac(beat_position/max(0.125,mod_bars*beats_per_bar));
+fx_phase=frac(beat_position/max(0.125,fx_bars*beats_per_bar));
+grid_step=max(0,min(31,floor(grid_phase*32)));
+fx_grid_step=max(0,min(31,floor(fx_phase*32)));
+// Playheads are internal; slider248 now holds the active scene.
+gate_alpha=slider247<=0 ? 1 : 1-exp(-samplesblock/(srate*slider247*0.001));
+
+// Eight saved native-link outputs; their param IDs (76..83) never change.
+i=0;
+loop(8,
+  j=29+i*6;
+  a_idx=floor(slider(j)+0.5);
+  b_idx=floor(slider(j+2)+0.5);
+  amount_a=max(-2,min(2,slider(j+1)+matrix_delta[19+i]));
+  amount_b=max(-2,min(2,slider(j+3)+matrix_delta[27+i]));
+  bias=clamp01(slider(j+4)+0.5*matrix_delta[35+i]);
+  span=max(0,min(2,slider(j+5)+0.5*matrix_delta[43+i]));
+  // Both packed masks stay under 2^40, exactly representable as JSFX doubles.
+  mask_half=floor(grid_step/16);
+  mask_bit=grid_step%16;
+  gate_mask=floor(slider(229+i*2+mask_half)+0.5)%65536;
+  fx_mask_half=floor(fx_grid_step/16);
+  fx_mask_bit=fx_grid_step%16;
+  fx_mask=floor(slider(229+i*2+fx_mask_half)+0.5);
+  // Fade uses ONLY bits 16..23: later packed FX bits cannot corrupt it.
+  fx_fade_ms=floor(floor(slider(230+i*2)+0.5)/65536)%256;
+  gate_on=mod_grid_enabled<0.5 ? 1 : floor(gate_mask/(2^mask_bit))%2;
+  fx_pattern_on=fx_mask_half<0.5 ?
+    floor(fx_mask/65536/(2^fx_mask_bit))%2 :
+    floor(fx_mask/16777216/(2^fx_mask_bit))%2;
+  // Shared mode preserves v1.0 FX behavior even for old projects.
+  fx_gate_pattern=fx_grid_independent>0.5 ? (fx_grid_off>0.5 ? 1 : fx_pattern_on) : gate_on;
+  gate_state[i]+=gate_alpha*(gate_on-gate_state[i]);
+  target=clamp01(bias+gate_state[i]*span*(amount_a*(sources[a_idx]-.5)+amount_b*(sources[b_idx]-.5)));
+  // Output meaning is the same in both row modes: 0=grid ON, 1=OFF.
+  // Hard rows toggle immediately. Wet rows ramp this output and link it
+  // to :wet through a negative scale. The FX is kept enabled, allowing its
+  // internal processing and tails to continue while mixed dry.
+  // Stopped/paused means ON. The engine still needs a processing block.
+  fx_gate_on = (play_state == 1 || play_state == 5) ? fx_gate_pattern : 1;
+  fx_target=fx_gate_on>=0.5 ? 0 : 1;
+  fx_fade_ms > 0 ? (
+    // Linear fade duration, not an exponential time constant.
+    fx_step=samplesblock/(srate*fx_fade_ms*0.001);
+    fx_switch_state[i]+=max(-fx_step,min(fx_step,fx_target-fx_switch_state[i]));
+  ) : fx_switch_state[i]=fx_target;
+  switch_value=max(0,min(1,fx_switch_state[i]));
+  bypass_slider=249+i;
+  abs(switch_value-slider(bypass_slider))>0.00001 ? (
+    slider(bypass_slider)=switch_value;
+    sliderchange(slider(bypass_slider));
+  );
+  out_idx=77+i;
+  history_tick ? (history[i*64+history_pos]=target;);
+  abs(target-slider(out_idx))>0.00001 ? (
+    slider(out_idx)=target;
+    sliderchange(slider(out_idx));
+  );
+  i+=1;
+);
+
+@sample
+// Read the incoming audio but leave ALL samples exactly unchanged.
+// Because the hub sits before destinations, this follows PRE-FX audio.
+input_level = max(abs(spl0), abs(spl1));
+coeff = input_level > follower ? att_coef : rel_coef;
+follower = coeff*follower + (1-coeff)*input_level;
+
+
+@serialize
+// Versioned binary JSFX-local bank. Slider state is stored by REAPER;
+// we additionally persist the other 15 scenes across REAPER sessions.
+file_avail(0)<0 ? (
+  scene_capture(scene_active);
+  scene_version=12013;
+  file_var(0,scene_version);
+  file_var(0,scene_active);
+  file_mem(0,scene_bank,16*248);
+  file_mem(0,scene_mask_bank,16*32);
+) : (
+  file_avail(0)>=2 ? (
+    file_var(0,scene_version);
+    scene_version==12013 ? (
+      file_var(0,scene_active);
+      scene_active=max(0,min(15,floor(scene_active+0.5)));
+      file_mem(0,scene_bank,16*248);
+      file_mem(0,scene_mask_bank,16*32);
+      scene_ready=12012;
+    );
+  );
+);
+
+@gfx 930 700
+// Compact MONITOR UI. All parameters remain present/automatable, but the
+// redundant native slider stack is hidden. Detailed editing lives in Lua.
+gfx_set(0.055,0.075,0.102,1); gfx_rect(0,0,gfx_w,gfx_h);
+gfx_setfont(1,"Arial",22);
+gfx_set(0.93,0.97,1,1); gfx_x=20; gfx_y=15;
+gfx_drawstr("MODHUB  /  MODULATION MONITOR");
+gfx_setfont(1,"Arial",13);
+gfx_set(0.52,0.66,0.76,1); gfx_x=21; gfx_y=49;
+gfx_drawstr("16 project scenes, song automation + MIDI ch16. Manager: routing and grids.");
+gfx_x=740;gfx_y=16; gfx_set(0.92,0.88,0.57,1);gfx_printf("SCENE %d / 16",scene_active+1);
+
+// Four compact wave previews (shape reflects current generator settings).
+li=0;
+loop(4,
+  x=20+li*227; y=83; w=211; h=116;
+  gfx_set(0.115,0.15,0.20,1);gfx_rect(x,y,w,h);
+  gfx_setfont(1,"Arial",14);
+  gfx_set(0.88,0.93,0.99,1); gfx_x=x+10;gfx_y=y+8;
+  gfx_printf("LFO %d",li+1);
+  gfx_setfont(1,"Arial",12);
+  gfx_set(0.53,0.71,0.79,1);gfx_x=x+79;gfx_y=y+10;
+  slider(2+li*5)>0.5 ? gfx_printf("%g beats",slider(3+li*5)) : gfx_printf("%.2f Hz",slider(1+li*5));
+  gfx_set(0.2,0.3,0.37,1);gfx_line(x+11,y+77,x+w-11,y+77);
+  gfx_set(0.35,0.82,0.83,1);
+  k=0;
+  loop(180,
+    xx=x+16+k;
+    yy=y+77-31*(wave(k/179,slider(4+li*5))-0.5)*2;
+    k>0 ? gfx_line(prevx,prevy,xx,yy,1);
+    prevx=xx;prevy=yy;k+=1;
+  );
+  li+=1;
+);
+
+// Interactive X/Y controller. XY control automation ends on mouse release.
+px=20; py=240; ps=194;
+gfx_setfont(1,"Arial",15);gfx_set(0.9,0.95,1,1);
+gfx_x=20;gfx_y=214;gfx_drawstr("XY PAD");
+gfx_set(0.105,0.145,0.19,1);gfx_rect(px,py,ps,ps);
+gfx_set(0.24,0.33,0.41,1);
+i=1;loop(3,
+  gfx_line(px+ps*i/4,py,px+ps*i/4,py+ps);
+  gfx_line(px,py+ps*i/4,px+ps,py+ps*i/4);i+=1;
+);
+gfx_set(0.34,0.82,0.83,1);
+gfx_circle(px+slider21*ps,py+(1-slider22)*ps,8,1,1);
+gfx_set(0.85,0.91,0.96,1);gfx_setfont(1,"Arial",12);
+gfx_x=20;gfx_y=443;gfx_printf("X %.3f     Y %.3f",slider21,slider22);
+
+pressed=(mouse_cap & 1)!=0;
+pressed && (xy_grab || (mouse_x>=px && mouse_x<=px+ps && mouse_y>=py && mouse_y<=py+ps)) ? (
+  xy_grab=1;
+  nx=clamp01((mouse_x-px)/ps);
+  ny=clamp01(1-(mouse_y-py)/ps);
+  abs(nx-slider21)>0.0001 ? (slider21=nx;slider_automate(slider21));
+  abs(ny-slider22)>0.0001 ? (slider22=ny;slider_automate(slider22));
+);
+!pressed && xy_grab ? (
+  slider_automate(slider21,1);
+  slider_automate(slider22,1);
+  xy_grab=0;
+);
+
+// Four auxiliary sources, in two columns, with live level bars.
+gfx_set(0.115,0.15,0.20,1);gfx_rect(237,240,673,195);
+gfx_setfont(1,"Arial",15);
+gfx_set(0.88,0.93,0.99,1);gfx_x=254;gfx_y=253;
+gfx_drawstr("ADDITIONAL SOURCES");
+aux=0;
+loop(4,
+  aux_x=254+(aux%2)*331;
+  aux_y=287+floor(aux/2)*70;
+  aux_src=aux==0?7:aux==1?8:aux==2?9:10;
+  gfx_setfont(1,"Arial",13);
+  gfx_set(0.63,0.78,0.86,1);gfx_x=aux_x;gfx_y=aux_y;
+  aux==0?gfx_printf("Random   %.3f",sources[aux_src]):
+  aux==1?gfx_printf("Follower   %.3f",sources[aux_src]):
+  aux==2?gfx_printf("Curve   %.3f",sources[aux_src]):gfx_printf("Steps   %.3f",sources[aux_src]);
+  gfx_set(0.19,0.26,0.33,1);gfx_rect(aux_x,aux_y+25,278,13);
+  gfx_set(0.36,0.80,0.79,1);gfx_rect(aux_x,aux_y+25,278*clamp01(sources[aux_src]),13);
+  aux+=1;
+);
+
+// Eight output history scopes, two columns x four rows. History is UI-only.
+// Each graph shows approximately the last 2 seconds (not sample accurate).
+gfx_setfont(1,"Arial",15);gfx_set(0.9,0.95,1,1);
+gfx_x=20;gfx_y=475;gfx_drawstr("MODULATION OUTPUTS");
+gfx_setfont(1,"Arial",12);
+i=0;
+loop(8,
+  col=floor(i/4);
+  row=i%4;
+  x=20+col*455;
+  y=509+row*42;
+  gfx_set(0.115,0.15,0.2,1);gfx_rect(x,y,438,37);
+  gfx_set(0.82,0.9,0.96,1);gfx_x=x+8;gfx_y=y+10;
+  gfx_printf("Lane %d",i+1);
+  gfx_set(0.12,0.20,0.27,1);gfx_rect(x+80,y+5,274,27);
+  gfx_set(0.23,0.33,0.40,1);gfx_line(x+80,y+18,x+354,y+18);
+  gfx_set(0.36,0.83,0.79,1);
+  k=1;
+  loop(63,
+    (history_count>k) ? (
+      history_start=history_count<64 ? 0 : history_pos;
+      p0=(history_start+k)%64;
+      p1=(p0+1)%64;
+      v0=clamp01(history[i*64+p0]);
+      v1=clamp01(history[i*64+p1]);
+      gfx_line(x+80+(k-1)*274/63,y+29-v0*22,
+               x+80+k*274/63,y+29-v1*22,1);
+    );
+    k+=1;
+  );
+  gfx_set(0.88,0.94,1,1);gfx_x=x+365;gfx_y=y+10;
+  gfx_printf("%.3f",slider(77+i));
+  i+=1;
+);
