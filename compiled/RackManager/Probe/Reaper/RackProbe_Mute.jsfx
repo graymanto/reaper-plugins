@@ -1,0 +1,12 @@
+desc:RackProbe Mute (diagnostic only)
+tags:utility diagnostic
+// Silences everything while enabled. Link its bypass to a probe's Gate Out:
+// gate 1 bypasses it, so the test tone passes; gate 0 enables it, so the output is silent.
+in_pin:left input
+in_pin:right input
+out_pin:left output
+out_pin:right output
+
+@sample
+spl0 = 0;
+spl1 = 0;

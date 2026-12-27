@@ -1,0 +1,33 @@
+desc:RackProbe Gate (JSFX baseline, diagnostic only)
+tags:utility diagnostic
+// The JSFX baseline for the RackProbe VST3: the same tempo-synced gate and test tone.
+// Gate Out is set without sliderchange(), the way ModHub drives its FX switch links.
+slider1:0<0,1,1>Gate Out
+slider2:2<0,3,1{1/4,1/8,1/16,1/32}>Step length
+slider3:1<0,1,1{Off,On}>Test tone
+in_pin:left input
+in_pin:right input
+out_pin:left output
+out_pin:right output
+
+@init
+ext_noinit = 1;
+tone_phase = 0;
+
+@block
+length = slider2 == 0 ? 1 : slider2 == 1 ? 0.5 : slider2 == 2 ? 0.25 : 0.125;
+// Read the position at the start of this block, as the VST3 probe does.
+(play_state & 1) ? (
+  step = floor(beat_position / length + 0.000000001);
+  slider1 = (step & 1) == 0 ? 1 : 0;
+) : slider1 = 0;
+tone_step = 2 * $pi * 1000 / srate;
+
+@sample
+slider3 ? (
+  s = 0.125 * sin(tone_phase);
+  tone_phase += tone_step;
+  tone_phase >= 2 * $pi ? tone_phase -= 2 * $pi;
+  spl0 = s;
+  spl1 = s;
+);
