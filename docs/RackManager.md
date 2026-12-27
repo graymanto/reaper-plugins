@@ -1,6 +1,6 @@
 # Rack Manager design
 
-**Status:** the design and timing tests are done, and Rack Manager will be a single VST3. The plugin itself hasn't been started.
+**Status:** the design and REAPER tests are done, and the sequencing engine is built and tested outside REAPER. The plugin and its interface come next. Rack Manager will be a single VST3.
 
 Rack Manager is the REAPER equivalent of an Ableton Rack or a Bitwig container. It sits in a REAPER 7 FX container and gives you macros for the effects inside, plus a step sequencer that switches those effects on and off in the style of Infiltrator 2. Turning effects on and off in REAPER is fiddly, and the sequencer is the main reason for building this first.
 
@@ -159,20 +159,38 @@ Rack Manager must not write its own switching into the project, because the reco
 - Expose those outputs as **read-only** parameters. In JUCE, give them the `outputMeter` category. Not-automatable outputs also passed, but read-only describes what these are: values the plugin sends out.
 - Keep the macro knobs and pattern selector automatable, so they can be recorded and drawn as normal.
 
-## Host checks before building the interface
+## Host checks
 
-The handoff's test plan raises cases RackProbe hasn't covered. Each could change how links are managed:
+Run with RackProbe on 27 December 2026, on the same setup as the timing test. RackProbe Check, a small JSFX, compared the sound with the beat position inside the audio engine.
 
-1. Reorder, insert and delete effects in the chain. Links refer to the source by position, so does REAPER keep them pointing at Rack Manager?
-2. Bypass or remove Rack Manager while a lane is holding an effect off. Does the effect stay stuck off?
-3. Stop, pause, seek and loop during playback.
-4. Duplicate the track, and save while playing, then reopen.
-5. Buffer sizes of 64, 256 and 1024, and a render that starts mid-loop.
+| Check | Result |
+| --- | --- |
+| Playback, seeking, a loop that starts and ends off the grid | Every block right |
+| Rack Manager placed **after** the effect it controls | Every switch one block late |
+| Insert, delete or reorder effects | REAPER keeps the links pointing at the right plugin |
+| Duplicate the track | The copy's links point at the copy's own plugin |
+| Save while playing, then reopen | Links work. The effect opens in the state it was saved in, then corrects itself within a second |
+| Stop | The effect returns to the plugin's stopped output |
+| Pause | The plugin isn't run while paused, so the effect stays as it was |
+| Bypass the plugin | The effect stays as it was. Setting the output from the main thread still moves it |
+| Take the plugin offline | The output reads 0 |
+| Remove the plugin | REAPER switches the link off, and **the effect stays as it was, even if that was off** |
+| Switch a link off | The effect keeps the last linked value, for both bypass and wet |
+| Offline render at 64, 256 and 1024 samples, starting mid-loop | All switches present, each less than one block after the grid |
+
+What this means for the plugin:
+
+- **An output of 0 must mean "leave the effect as it was"**, because that's what an offline or newly loaded plugin sends.
+- **Put Rack Manager before the effects it controls.** Show a hint on any lane whose effect comes first.
+- **Restore effects from the main thread** when paused, disabled or bypassed, because the audio thread may not be running.
+- **Releasing a lane has two steps:** switch the link off, then set the effect's bypass or wet back to its own value.
+- **Removing the plugin can leave an effect off.** Cleaning up during removal hasn't been tested. Until it has, the menu needs a "Release all effects" action to use first.
+
+Not tested: live playback at other buffer sizes, undoing a removal, and effects that add latency.
 
 ## Next steps
 
-1. Run the host checks above with RackProbe.
-2. Build the sequencing engine, with tests that run outside REAPER.
-3. Build the loop editor.
-4. Add the macros, then the "Build rack" button.
-5. Add patterns, then the song timeline.
+1. Build the plugin around the engine: outputs, links, saving and releasing effects.
+2. Build the loop editor.
+3. Add the macros, then the "Build rack" button.
+4. Add patterns, then the song timeline.

@@ -19,6 +19,7 @@ The test answers four questions:
 | `Reaper/RackProbe_Gate.jsfx` | JSFX baseline with the same gate and tone, set the way ModHub sets its switch outputs |
 | `Reaper/RackProbe_Mute.jsfx` | Silences audio while enabled. Its bypass is linked to Gate Out, so the tone is heard on even steps |
 | `Reaper/RackProbe_Setup.lua` | Builds the nine test tracks and their links in an empty project |
+| `Reaper/RackProbe_Check.jsfx` | Goes after RackProbe Mute and counts audio blocks that don't match the expected gate during live playback |
 | `analyze_render.py` | Measures every on/off edge in the rendered stems against the grid |
 
 ## Build

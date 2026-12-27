@@ -1,0 +1,48 @@
+desc:RackProbe Check (diagnostic only)
+tags:utility diagnostic
+// Put this after RackProbe Mute. It compares each audio block with the gate RackProbe
+// should have sent for that block's beat position. A script polling the playhead can't
+// do this, because REAPER may process a track ahead of what is being heard.
+slider1:0<0,1000000000,1>Playing blocks checked
+slider2:0<0,1000000000,1>Playing blocks wrong
+slider3:0<0,1000000000,1>Gate changes
+slider4:0<0,1000000000,1>Stopped blocks checked
+slider5:0<0,1000000000,1>Stopped blocks with sound
+slider6:0<0,1000000000,1>Longest run of wrong blocks
+slider7:0<0,3,1{1/4,1/8,1/16,1/32}>Step length
+slider8:0<0,1,1>Reset
+in_pin:left input
+in_pin:right input
+out_pin:left output
+out_pin:right output
+
+@init
+ext_noinit = 1;
+have_block = 0;
+last_want = -1;
+
+@block
+have_block ? (
+  heard = peak > 0.000001; // same threshold as analyze_render.py
+  was_playing ? (
+    slider1 += 1;
+    heard != want ? ( slider2 += 1; run += 1; slider6 = max(slider6, run); ) : run = 0;
+  ) : (
+    slider4 += 1;
+    heard ? slider5 += 1;
+  );
+);
+slider8 ? (
+  slider1 = slider2 = slider3 = slider4 = slider5 = slider6 = slider8 = run = 0;
+  last_want = -1;
+);
+length = slider7 == 0 ? 1 : slider7 == 1 ? 0.5 : slider7 == 2 ? 0.25 : 0.125;
+was_playing = play_state & 1;
+want = was_playing ? (floor(beat_position / length + 0.000000001) & 1) == 0 : 0;
+was_playing && last_want >= 0 && want != last_want ? slider3 += 1;
+last_want = was_playing ? want : -1;
+peak = 0;
+have_block = 1;
+
+@sample
+peak = max(peak, abs(spl0));

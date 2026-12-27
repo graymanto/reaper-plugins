@@ -1,0 +1,10 @@
+cmake_minimum_required(VERSION 3.22)
+project(RackManager VERSION 0.1.0 LANGUAGES C CXX)
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+find_package(Threads REQUIRED)
+# The plugin target follows with the loop editor. The core needs neither JUCE nor REAPER.
+add_executable(rack_tests Tests/CoreTests.cpp)
+target_link_libraries(rack_tests PRIVATE Threads::Threads)
+enable_testing()
+add_test(NAME rack_core COMMAND rack_tests)
