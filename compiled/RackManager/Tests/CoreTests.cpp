@@ -95,8 +95,7 @@ static void playback() {
 
     s.lanes[1].solo = true; Snapshot::compile(s, snap); CHECK(snap.stateAt(0, 960) == State::off); CHECK(snap.stateAt(1, 0) == State::on);
     s.lanes[1].mute = true; Snapshot::compile(s, snap); CHECK(snap.stateAt(1, 0) == State::off); CHECK(snap.stateAt(0, 960) == State::on);
-    s.enabled = false; Snapshot::compile(s, snap); CHECK(snap.stateAt(1, 0) == State::resting);
-    s.enabled = true; s.lanes[1].mute = s.lanes[1].solo = false;
+    s.lanes[1].mute = s.lanes[1].solo = false;
 
     // Shortening the loop hides later blocks without deleting them.
     s.length = 1920; Snapshot::compile(s, snap); CHECK(snap.outputs[0].count == 1); CHECK(s.lanes[0].blocks.all().size() == 2);
@@ -121,7 +120,7 @@ static void playback() {
     CHECK(e.process(snap, 0.0, true, 480)[0] == 1);              // no fade as playback starts
     CHECK(std::abs(e.process(snap, 1.0, true, 480)[0] - .5f) < 1e-6f); CHECK(e.process(snap, 1.0, true, 480)[0] == 0);
     CHECK(std::abs(e.process(snap, 0.0, true, 480)[0] - .5f) < 1e-6f);
-    CHECK(e.process(snap, 0.0, false, 480)[0] == 0); CHECK(e.process(snap, 0.0, false, 480)[1] == 0); // back to its own wet level
+    CHECK(e.process(snap, 0.0, false, 480)[0] == 0); CHECK(e.process(snap, 0.0, false, 480)[1] == 1); // back to how each effect was
     s.lanes[0].fadeMs = std::numeric_limits<double>::infinity(); Snapshot::compile(s, snap);
     CHECK(snap.outputs[0].fadeMs == 0);
 

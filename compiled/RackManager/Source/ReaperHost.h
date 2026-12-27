@@ -1,0 +1,60 @@
+#pragma once
+#include "../Core/Sequence.h"
+#include <juce_audio_processors/juce_audio_processors.h>
+
+// Everything that talks to REAPER. Use it from the message thread only.
+//
+// Lanes are driven by REAPER parameter links from this plugin's output parameters, so the
+// link itself records which effect belongs to which lane, and it survives reordering.
+class ReaperHost final : public juce::VST3ClientExtensions {
+public:
+    struct Fx {
+        int address = -1, index = -1; // address is REAPER's id for API calls; index is the place in this chain
+        juce::String guid, name, kind;
+        bool self = false, rack = false, instrument = false, enabled = true;
+    };
+    enum class Link { ok, late, released, missing, conflict, lost };
+    struct Transport {
+        bool valid = false, playing = false;
+        double quarters = 0, bpm = 120;
+        int numerator = 4, denominator = 4;
+        juce::String position;
+    };
+
+    ReaperHost();
+    ~ReaperHost() override;
+    void setIHostApplication(Steinberg::FUnknown*) override;
+
+    // Finds this instance by the tag shown by its Instance parameter, then lists its chain.
+    // False if it isn't in a normal track FX chain or a container within one.
+    bool scan(const juce::String& tag, int tagParameter);
+    bool connected() const noexcept { return selfIndex >= 0; }
+    const std::vector<Fx>& chain() const noexcept { return effects; }
+    const Fx* find(const std::string& guid) const;
+    juce::String trackName() const;
+    Transport transport() const;
+
+    // These need a recent scan().
+    bool attach(rack::Lane&);              // records the effect's own state in the lane, then links it
+    void release(const rack::Lane&);       // unlinks it and puts the effect back as it was
+    Link linkOf(const rack::Lane&) const;
+    bool adoptLinked(rack::Lane&) const;   // after a duplicated track: follow our link to the effect's new id
+    void keepWetRange(rack::Lane&);        // the user moved the effect's wet knob while it was linked
+    void setWetLevel(const rack::Lane&, double level); // the effect's own knob does nothing while linked
+    bool isOn(const rack::Lane&) const;
+    void open(const std::string& guid) const;
+
+    void beginUndo() const;
+    void endUndo(const juce::String& name) const;
+
+private:
+    struct Api;
+    std::unique_ptr<Api> api;
+    std::vector<Fx> effects;
+    int selfIndex = -1;
+    bool listChain(const std::vector<int>& addresses, const juce::String& tag, int tagParameter);
+    bool listTrack(const juce::String& tag, int tagParameter);
+    int searchWait = 0, searchGap = 1;
+    bool ownsLink(int address, int parameter, int output) const;
+    int linkedParameter(const Fx&, rack::Switching) const;
+};

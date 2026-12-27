@@ -101,6 +101,8 @@ struct Lane {
     std::uint32_t colour = 0xff6ac8b2;
     bool mute = false, solo = false;
     bool restingOff = false;   // the effect was bypassed before we took over
+    double restingWet = 1;     // its wet level before we took over
+    bool attached = false;     // we own a REAPER link to the effect
     Switching switching = Switching::bypass;
     double fadeMs = 20;
     Tick length = 0;           // 0 follows the loop length
@@ -109,8 +111,8 @@ struct Lane {
 };
 
 struct Sequence {
-    bool enabled = true;
     Tick origin = 0, length = barsToTicks(4, 4, 4), grid = ticksPerQuarter / 2;
+    int numerator = 4, denominator = 4; // the meter the length was chosen in, for drawing bars
     std::vector<Lane> lanes;   // in display order, which is separate from the FX chain order
     bool operator==(const Sequence&) const = default;
 
@@ -146,7 +148,7 @@ struct Sequence {
 // Undo by whole copies. Call commit() once per finished gesture.
 template <typename State> class History {
 public:
-    explicit History(std::size_t limit = 100) : limit(limit) {}
+    explicit History(std::size_t steps = 100) : limit(steps) {}
     void commit(const State& before, const State& after) {
         if (before == after) return;
         past.push_back(before);

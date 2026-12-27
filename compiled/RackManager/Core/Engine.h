@@ -18,7 +18,7 @@ struct Snapshot {
         Tick length = 0;
         int first = 0, count = 0;
     };
-    bool enabled = false, anySolo = false;
+    bool anySolo = false;
     Tick origin = 0;
     std::array<LaneData, maxLanes> outputs {}; // by output number, not display order
     std::array<Block, blockCapacity> blocks {};
@@ -26,7 +26,6 @@ struct Snapshot {
     // False if the sequence can't be played, in which case target must not be published.
     static bool compile(const Sequence& source, Snapshot& target) {
         target = {};
-        target.enabled = source.enabled;
         target.origin = source.origin;
         int used = 0;
         for (const auto& lane : source.lanes) {
@@ -50,7 +49,7 @@ struct Snapshot {
     enum class State { resting, off, on };
     State stateAt(int output, Tick position) const noexcept {
         const auto& lane = outputs[std::size_t(output)];
-        if (!lane.used || !enabled) return State::resting;
+        if (!lane.used) return State::resting;
         if (lane.mute || (anySolo && !lane.solo)) return State::off;
         if (position < origin) return State::resting;
         const Tick phase = floorMod(position - origin, lane.length);
@@ -91,8 +90,8 @@ public:
     }
     // quarters is the project position at the start of the block. Every block is worked out
     // from it alone, so seeking and looping can't leave a lane in the wrong state.
-    const std::array<float, maxLanes>& process(const Snapshot& s, double quarters, bool playing, int samples) noexcept {
-        const bool usable = playing && std::isfinite(quarters);
+    const std::array<float, maxLanes>& process(const Snapshot& s, double quarters, bool running, int samples) noexcept {
+        const bool usable = running && std::isfinite(quarters);
         const Tick position = usable ? toTick(quarters) : 0;
         for (int n = 0; n < maxLanes; ++n) {
             const auto& lane = s.outputs[std::size_t(n)];
@@ -112,8 +111,7 @@ private:
     static float valueFor(const Snapshot::LaneData& lane, Snapshot::State state) noexcept {
         if (state == Snapshot::State::on) return 0.0f;
         if (state == Snapshot::State::off) return 1.0f;
-        // A wet lane rests at the effect's own wet level. Its bypass is never touched.
-        return lane.used && lane.restingOff && lane.switching == Switching::bypass ? 1.0f : 0.0f;
+        return lane.used && lane.restingOff ? 1.0f : 0.0f;
     }
     double rate = 44100;
     bool settled = false; // false for the first block after stopping, so playback doesn't open with a fade

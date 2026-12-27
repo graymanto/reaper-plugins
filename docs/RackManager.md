@@ -1,6 +1,6 @@
 # Rack Manager design
 
-**Status:** the design and REAPER tests are done, and the sequencing engine is built and tested outside REAPER. The plugin and its interface come next. Rack Manager will be a single VST3.
+**Status:** version 0.1 is a working VST3 with the loop sequencer. See the [guide](../compiled/RackManager/README.md). Macros come next.
 
 Rack Manager is the REAPER equivalent of an Ableton Rack or a Bitwig container. It sits in a REAPER 7 FX container and gives you macros for the effects inside, plus a step sequencer that switches those effects on and off in the style of Infiltrator 2. Turning effects on and off in REAPER is fiddly, and the sequencer is the main reason for building this first.
 
@@ -188,9 +188,32 @@ What this means for the plugin:
 
 Not tested: live playback at other buffer sizes, undoing a removal, and effects that add latency.
 
+## Plugin tests
+
+Run on 27 December 2026 in REAPER 7.86 (macOS arm64), 48 kHz with 512-sample blocks. The container and removal checks used the final 0.1 build; the others used builds from the same day, before the container and undo fixes. "Wrong" means an audio block whose sound didn't match the drawn pattern.
+
+| Check | Result |
+| --- | --- |
+| Playback, three seeks, an off-grid time loop | 0 of 1,561 blocks wrong |
+| Duplicated track, undone deletion, reopened project | 0 of 563 blocks wrong |
+| Inside a container, live | 0 of 469 blocks wrong |
+| Inside a container, offline render | 32 of 32 edges, 1 to 448 samples late |
+| Playing in Latch mode | None of Rack Manager's outputs were recorded |
+| Rack Manager bypassed, or playback stopped | Effects return to their original state |
+| Release all effects | Links removed; bypass and a 50% wet level restored |
+| REAPER undo and redo | One named step per edit |
+| Rack Manager removed while stopped, then undone | Effects restored, then links restored |
+| Rack Manager removed while playing | Effects keep their state at that moment, so release them first |
+| Target deleted, already automated, or above Rack Manager | The lane says so; deleting the target keeps its blocks |
+
+Two REAPER behaviours shaped the code:
+
+- `getReaperParent` gives a plugin inside a container no track. Rack Manager then searches the open projects for its own Instance tag.
+- Setting the wet parameter of a linked effect does nothing, because REAPER keeps `mod.baseline`. Wet level is therefore set through the baseline, from the lane menu.
+
+Not tested yet: other live buffer sizes, effects with latency, Windows, the fades by ear, and these controls in REAPER: right-drag, Alt, Escape, rename and the keyboard undo shortcuts.
+
 ## Next steps
 
-1. Build the plugin around the engine: outputs, links, saving and releasing effects.
-2. Build the loop editor.
-3. Add the macros, then the "Build rack" button.
-4. Add patterns, then the song timeline.
+1. Add the macros, then the "Build rack" button.
+2. Add patterns, then the song timeline.
