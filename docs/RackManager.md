@@ -4,34 +4,104 @@
 
 Rack Manager is the REAPER equivalent of an Ableton Rack or a Bitwig container. It sits in a REAPER 7 FX container and gives you macros for the effects inside, plus a step sequencer that switches those effects on and off in the style of Infiltrator 2. Turning effects on and off in REAPER is fiddly, and the sequencer is the main reason for building this first.
 
-Items marked **agreed** were chosen on 12 December 2026. The rest are proposals that can still change.
+Items marked **agreed** were chosen on 12 December 2026. The rest are proposals that can still change. Ideas marked **handoff** come from an earlier FX Sequencer brief and its mockups. They are reference material, not a spec to follow, and are kept outside the repo.
 
 ## Scope
 
 | Feature | Version | Status |
 | --- | --- | --- |
-| FX on/off step sequencer | 1 | Agreed |
+| FX on/off sequencer, loop mode | 1 | Agreed, with block editing |
 | Macros with per-target range and curve | 1 | Agreed |
 | "Build rack" button | 1 | Proposed |
+| Several patterns, switchable by automation or MIDI | After loop mode | Proposed |
+| Song timeline mode | After patterns | Handoff |
 | Chain selector for parallel chains | 2 | Agreed as a later step |
 | Rack presets that keep their mappings | Not assigned | On the roadmap |
+
+## Where it can sit
+
+Rack Manager sequences the other effects in the same chain as itself. That can be a REAPER 7 container or a normal track FX chain. The timing test passed in both, so you can use the sequencer without building a rack first (**handoff**).
+
+It never controls itself or another Rack Manager. Version 1 leaves out take, input and monitoring FX, effects on other tracks, and effects in a container nested inside its own chain.
 
 ## Interface
 
 - **Agreed:** the interface is a compiled plugin that looks as polished as CurveShaper.
-- **Decided by the timing test:** one JUCE VST3 handles both the timing and the interface. It shares CurveShaper's editor style and code. A CLAP build could be added later with `clap-juce-extensions`.
+- **Decided by the timing test:** one JUCE VST3 handles both the timing and the interface. A CLAP build could be added later with `clap-juce-extensions`.
+- **Handoff:** the grid is the main element, not a small widget beside panels of controls. The handoff's loop editor, song timeline and FX picker mockups are the layout reference.
+
+### Look
+
+Layout comes from the mockups. Colours and type come from the suite: `palette.json` in the `reaperthemes` repo, whose README maps palette keys to plugin roles. Where they differ, the suite wins.
+
+| Element | Use | Mockup value it replaces |
+| --- | --- | --- |
+| Window, panel | `workspace` #15171E, `panel` #1C2029 | #181B20, #20242A |
+| Buttons, outlines | `control` #252B36, `border` #394351 | #252A31, #343941 |
+| Accent, playhead time, Enabled | `accent` #62E6CF | #6BD2BA |
+| Selected segment | `accent_dark` #254748 with accent text | #354C47 |
+| Text, secondary, faint | `text`, `muted`, `dim` | Similar greys |
+| Mute on, solo on | `mute` #F0855A, `solo` #E8BD69, as on REAPER's own buttons | Not specified |
+| Missing effect, conflict | `record`, `solo`, always with text or an icon as well | Not specified |
+| Font | Funnel Sans at about 1.09 scale, SemiBold for headings, system font as fallback | Inter |
+
+Lane colours start from the mockup's softer set (#6AC8B2, #D9A26D, #82A9DE, #B39CDB, #D391AE), so they stay distinct from the mute, solo and record colours. Check the orange lane against mute and solo on screen.
+
+The default size is about 1100 × 600, resizable down to 800 × 420. A taller window shows more lanes, not taller blocks.
 
 ## FX sequencer
 
-Proposed details:
+### Lanes
 
-- One row per effect in the container, with up to 32 steps.
-- Tempo-synced rate.
-- A separate length for each row, so rows can loop against each other.
-- A switching mode for each row, as in ModHub's FX Grid:
-  - **Hard bypass** drives the effect's `:bypass` parameter.
-  - **Wet fade** drives `:wet` over a set number of milliseconds. It avoids clicks and lets a reverb tail ring on.
-- Several patterns, switchable from automation or MIDI, like ModHub scenes.
+- **Add FX** opens a searchable picker of the effects in this chain, in chain order. You can tick several and add them together. Effects that can't be used are greyed out with the reason (**handoff**).
+- Each lane shows a colour, a name you can edit, the effect's real name, a dot for its actual on/off state, mute and solo.
+- Mute forces the effect off. Solo forces the other lanes off. Mute wins over solo.
+- A lane's menu can open the effect, rename, recolour, clear, invert, copy, paste, reassign or remove it.
+- Dragging a lane reorders the display only, never the FX chain.
+- Adding a lane doesn't change the sound: it starts fully on if the effect is on, or empty if it's bypassed.
+
+### Drawing
+
+This changes our earlier plan of up to 32 fixed steps per row. Lanes hold **blocks of any length** (agreed, from the handoff), which can still be drawn one step at a time:
+
+- A block means the effect is on. A gap means it's off.
+- Click to toggle one grid unit, drag to paint, right-drag to erase, drag an edge to resize.
+- The grid only sets where edits snap. Changing it never alters blocks already drawn.
+- One drag is one undo step, and Escape cancels a drag.
+- Edits work in musical time, stored as whole ticks at 960 per quarter note.
+
+### Loop mode (version 1)
+
+- The loop is 1, 2, 4, 8, 16 or 32 bars. The default is 4 bars with a 1/8 grid, starting from bar 1.
+- **Kept from our design:** a lane can have its own shorter length, so lanes loop against each other. The handoff left this out of its first version.
+- **Kept from our design:** each lane switches by **hard bypass** (`:bypass`) or **wet fade** (`:wet` over a set number of milliseconds). A wet fade avoids clicks and lets a reverb tail ring on. It returns to the effect's own wet level, not always 100%.
+- The position comes straight from the project position on every audio block, never from a running counter, so seeking and looping can't drift.
+
+### Song timeline (later)
+
+A second view over the whole project, showing REAPER's regions above the lanes (**handoff**). It keeps its own blocks, so switching between Loop and Timeline never converts or loses anything. Moving a region doesn't move the blocks under it.
+
+### Patterns (after loop mode)
+
+Several named patterns, switchable from automation or MIDI, like ModHub scenes.
+
+## Switching the effects
+
+The handoff left this open. It considered calling REAPER's API directly, or writing bypass envelopes into the project. RackProbe proved a third way that needs neither: **read-only outputs with REAPER parameter links**. Nothing is written to the project's automation, and offline renders work.
+
+- The plugin has a fixed set of outputs, one per lane (16 proposed). One output drives either `:bypass` or `:wet`.
+- Switches land on audio block boundaries, up to one block after the grid. We should call this block-accurate, never sample-accurate.
+
+### Being a safe guest
+
+Rules taken from the handoff, adapted to links:
+
+- **Stopped or disabled:** each effect goes back to the state it had before Rack Manager took over. The Enabled button releases every effect.
+- **Identify effects by GUID,** never by name or position. If an effect goes missing, the lane keeps its blocks, shows "Missing" and offers to reassign. It never picks a similar effect by itself.
+- **Respect existing automation and links.** If an effect's bypass or wet already has an envelope or a link, show a conflict and leave it alone.
+- **Two Rack Managers can't control the same effect.**
+- **Audio and MIDI pass through unchanged,** with no added latency.
+- **Playback doesn't depend on the editor being open.**
 
 ## Macros
 
@@ -89,8 +159,20 @@ Rack Manager must not write its own switching into the project, because the reco
 - Expose those outputs as **read-only** parameters. In JUCE, give them the `outputMeter` category. Not-automatable outputs also passed, but read-only describes what these are: values the plugin sends out.
 - Keep the macro knobs and pattern selector automatable, so they can be recorded and drawn as normal.
 
+## Host checks before building the interface
+
+The handoff's test plan raises cases RackProbe hasn't covered. Each could change how links are managed:
+
+1. Reorder, insert and delete effects in the chain. Links refer to the source by position, so does REAPER keep them pointing at Rack Manager?
+2. Bypass or remove Rack Manager while a lane is holding an effect off. Does the effect stay stuck off?
+3. Stop, pause, seek and loop during playback.
+4. Duplicate the track, and save while playing, then reopen.
+5. Buffer sizes of 64, 256 and 1024, and a render that starts mid-loop.
+
 ## Next steps
 
-1. Build the sequencer.
-2. Add the macros.
-3. Add the "Build rack" button.
+1. Run the host checks above with RackProbe.
+2. Build the sequencing engine, with tests that run outside REAPER.
+3. Build the loop editor.
+4. Add the macros, then the "Build rack" button.
+5. Add patterns, then the song timeline.
