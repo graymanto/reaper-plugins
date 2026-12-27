@@ -7,7 +7,7 @@
 --   * Each trigger gets its own sidechain pair (3/4, 5/6, 7/8, 9/10) on the target;
 --     the Trigger column picks which one a band listens to
 --   * Matrix tab: triggers (rows) x targets (columns); click + to prefill a connection,
---     click a green cell to prefill it, right-click a green cell to disconnect
+--     click a filled cell to prefill it, right-click a filled cell to disconnect
 --   * New connection form at the top
 
 local r = reaper
@@ -27,12 +27,66 @@ local L = dofile(dir .. "DynEQ_lib.lua")
 r.gmem_attach(L.GMEM)
 local ctx = ImGui.CreateContext(TITLE)
 
-local COL_OK   = 0x5FD38DFF
-local COL_WARN = 0xFFB347FF
-local COL_DIM  = 0x8A8A8AFF
-local COL_ERR  = 0xFF6B6BFF
-local COL_CELL = 0x2E7D4FFF
-local COL_CELL_HOVER = 0x3FA066FF
+-- Colours close to the CurveSuite Dark REAPER theme (reaperthemes/palette.json).
+local COL_OK   = 0x89D5A6FF
+local COL_WARN = 0xE8BD69FF
+local COL_DIM  = 0x778496FF
+local COL_ERR  = 0xF16D83FF
+local COL_CELL = 0x2B5F5CFF
+local COL_CELL_HOVER = 0x3A7D77FF
+
+-- Funnel Sans (falls back to ImGui's own font when it is not installed), sized like
+-- the 13 px default because its lowercase is shorter.
+local FONT = ImGui.CreateFont("Funnel Sans", 14)
+ImGui.Attach(ctx, FONT)
+
+local STYLE_COLOURS = {
+  Text = 0xDEE3EBFF, TextDisabled = 0x778496FF,
+  WindowBg = 0x15171EFF, ChildBg = 0x00000000, PopupBg = 0x1C2029FF,
+  Border = 0x394351FF, Separator = 0x394351FF,
+  FrameBg = 0x191D25FF, FrameBgHovered = 0x252B36FF, FrameBgActive = 0x303846FF,
+  TitleBg = 0x15171EFF, TitleBgActive = 0x1C2029FF, TitleBgCollapsed = 0x15171EFF,
+  Button = 0x252B36FF, ButtonHovered = 0x303846FF, ButtonActive = 0x38525CFF,
+  Header = 0x252B36FF, HeaderHovered = 0x303846FF, HeaderActive = 0x38525CFF,
+  Tab = 0x1C2029FF, TabHovered = 0x303846FF, TabActive = 0x2B5F5CFF, TabSelected = 0x2B5F5CFF,
+  CheckMark = 0x62E6CFFF, SliderGrab = 0x62E6CFFF, SliderGrabActive = 0x8AF0DEFF,
+  TableHeaderBg = 0x1C2029FF, TableBorderStrong = 0x394351FF, TableBorderLight = 0x232831FF,
+  TableRowBgAlt = 0xFFFFFF06, TextSelectedBg = 0x62E6CF44, ScrollbarBg = 0x15171EFF,
+  ScrollbarGrab = 0x394351FF, ScrollbarGrabHovered = 0x4A5566FF, ScrollbarGrabActive = 0x62E6CFFF,
+  ResizeGrip = 0x39435166, ResizeGripHovered = 0x62E6CF88, ResizeGripActive = 0x62E6CFFF,
+  PlotHistogram = 0x62E6CFFF,
+}
+local STYLE_VARS = { FrameRounding = 5, GrabRounding = 5, TabRounding = 5, PopupRounding = 5 }
+
+-- The ImGui module raises an error for names it lacks (they differ between ReaImGui
+-- versions), so look them up once, quietly.
+local function lookup(name)
+  local ok, id = pcall(function() return ImGui[name] end)
+  return ok and id or nil
+end
+local COLOUR_IDS, VAR_IDS = {}, {}
+for name, col in pairs(STYLE_COLOURS) do
+  local id = lookup("Col_" .. name)
+  if id then COLOUR_IDS[#COLOUR_IDS + 1] = { id, col } end
+end
+for name, v in pairs(STYLE_VARS) do
+  local id = lookup("StyleVar_" .. name)
+  if id then VAR_IDS[#VAR_IDS + 1] = { id, v } end
+end
+
+local function push_style()
+  for _, c in ipairs(COLOUR_IDS) do ImGui.PushStyleColor(ctx, c[1], c[2]) end
+  for _, v in ipairs(VAR_IDS) do ImGui.PushStyleVar(ctx, v[1], v[2]) end
+  local colours, vars = #COLOUR_IDS, #VAR_IDS
+  ImGui.PushFont(ctx, FONT)
+  return colours, vars
+end
+
+local function pop_style(colours, vars)
+  ImGui.PopFont(ctx)
+  ImGui.PopStyleVar(ctx, vars)
+  ImGui.PopStyleColor(ctx, colours)
+end
 
 local S = {
   targets = {}, change = -1, scan_t = 0, force = true,
@@ -413,7 +467,7 @@ local function draw_matrix()
   end
 
   ImGui.TextDisabled(ctx, "Rows = trigger, columns = target (track number). "
-    .. "+ prefills the form; green = connected (click: prefill, right-click: disconnect).")
+    .. "+ prefills the form; teal = connected (click: prefill, right-click: disconnect).")
 
   local flags = ImGui.TableFlags_Borders | ImGui.TableFlags_RowBg | ImGui.TableFlags_SizingFixedFit
   if ImGui.BeginTable(ctx, "matrix", #list + 1, flags) then
@@ -495,11 +549,13 @@ end
 
 local function loop()
   ImGui.SetNextWindowSize(ctx, 980, 460, ImGui.Cond_FirstUseEver)
+  local colours, vars = push_style()
   local visible, open = ImGui.Begin(ctx, TITLE, true)
   if visible then
     draw()
     ImGui.End(ctx)
   end
+  pop_style(colours, vars)
   if open then r.defer(loop) end
 end
 

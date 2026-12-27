@@ -1,8 +1,14 @@
 #include "Editor.h"
 using namespace juce;
 namespace {
-const Colour bg(0xff15171e), panel(0xff1c2029), line(0xff343b48), muted(0xff9ca7b8), ink(0xffe5eaf2), accent(0xff62e6cf);
-Font font(float h,bool bold=false) { return Font(FontOptions(h,bold?Font::bold:Font::plain)); }
+// Close to the CurveSuite Dark REAPER theme (reaperthemes/palette.json); cohesive, not bound to it.
+const Colour bg(0xff15171e), panel(0xff1c2029), raised(0xff252b36), line(0xff394351), muted(0xffa5afbf), ink(0xffdee3eb), accent(0xff62e6cf);
+// Funnel Sans when installed, scaled to the system font's text size; otherwise the system font.
+Font font(float h,bool bold=false) {
+    static const bool funnel=Font::findAllTypefaceNames().contains("Funnel Sans");
+    if(!funnel) return Font(FontOptions(h,bold?Font::bold:Font::plain));
+    return Font(FontOptions("Funnel Sans",bold?"SemiBold":"Regular",h*1.09f));
+}
 }
 CurveCanvas::CurveCanvas(CurveProcessor& p):processor(p) {
     curve=processor.curves.read(&revision); setWantsKeyboardFocus(true);
@@ -314,11 +320,18 @@ void CurveCanvas::timerCallback() {
     repaint();
 }
 
+// Other widget text (toggles, value boxes) uses the default typeface: make that Funnel Sans too.
+CurveEditor::DialLook::DialLook() {
+    if(Font::findAllTypefaceNames().contains("Funnel Sans")) setDefaultSansSerifTypefaceName("Funnel Sans");
+}
+Font CurveEditor::DialLook::getTextButtonFont(TextButton&,int height) { return font(std::min(15.f,height*.55f)); }
+Font CurveEditor::DialLook::getComboBoxFont(ComboBox& box) { return font(std::min(15.f,box.getHeight()*.55f)); }
+Font CurveEditor::DialLook::getPopupMenuFont() { return font(14.f); }
 void CurveEditor::DialLook::drawRotarySlider(Graphics& g,int x,int y,int w,int h,float value,float start,float end,Slider&) {
     auto centre=Rectangle<float>(float(x),float(y),float(w),float(h)).getCentre();
     const float radius=std::max(4.f,std::min(23.f,float(std::min(w,h))*.36f));
     const float a=start+value*(end-start);
-    g.setColour(Colour(0xff242a35));g.fillEllipse(centre.x-radius+4,centre.y-radius+4,(radius-4)*2,(radius-4)*2);
+    g.setColour(raised);g.fillEllipse(centre.x-radius+4,centre.y-radius+4,(radius-4)*2,(radius-4)*2);
     g.setColour(line);g.drawEllipse(centre.x-radius+4,centre.y-radius+4,(radius-4)*2,(radius-4)*2,1);
     Path track;track.addCentredArc(centre.x,centre.y,radius,radius,0,start,end,true);
     g.strokePath(track,PathStrokeType(2.5f,PathStrokeType::curved,PathStrokeType::rounded));

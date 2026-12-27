@@ -55,7 +55,11 @@ private:
     using SliderAttachment=juce::AudioProcessorValueTreeState::SliderAttachment;
     CurveProcessor& processor;
     struct DialLook final : juce::LookAndFeel_V4 {
+        DialLook();
         void drawRotarySlider(juce::Graphics&, int,int,int,int,float,float,float,juce::Slider&) override;
+        juce::Font getTextButtonFont(juce::TextButton&, int height) override;
+        juce::Font getComboBoxFont(juce::ComboBox&) override;
+        juce::Font getPopupMenuFont() override;
     } look;
     int lastTriggerUI=-1;
     int dividerY=0;

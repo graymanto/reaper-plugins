@@ -4,6 +4,38 @@
 
 local APP = 'ModHub Manager v1.2 - Scenes'
 local FX_MARKER = 'ModHub Hub v1.2'
+
+-- Look: close to the CurveSuite Dark REAPER theme (reaperthemes/palette.json), not bound to it.
+-- Every colour goes through gfx.set, so it is mapped once here: blue-grey panels and text keep
+-- their lightness but lose some of their blue cast, teal highlights move to the theme accent
+-- (#62E6CF), and other hues (amber, pink, purple) keep their meaning unchanged.
+do
+  local raw_set = gfx.set
+  local ACCENT = {0x62/255, 0xE6/255, 0xCF/255}
+  local SELECTED = {0x38/255, 0x52/255, 0x5C/255}
+  function gfx.set(r, g, b, a, ...)
+    if g == nil then g, b = r, r end
+    local hi, lo = math.max(r, g, b), math.min(r, g, b)
+    local chroma = hi - lo
+    local luma = .299*r + .587*g + .114*b
+    if chroma > .25 and g > r + .2 and math.abs(g - b) < .12 then
+      -- Teal: same lightness on the accent hue; dark teals (selected tabs, cards) on the
+      -- theme's selection hue instead.
+      local hue = luma < .45 and SELECTED or ACCENT
+      local k = luma / (.299*hue[1] + .587*hue[2] + .114*hue[3])
+      r, g, b = math.min(1, hue[1]*k), math.min(1, hue[2]*k), math.min(1, hue[3]*k)
+    elseif b >= r and b >= g - .05 and chroma < .3 then
+      -- Blue-grey: keep 60% of the colour around its luminance.
+      r, g, b = luma + (r - luma)*.6, luma + (g - luma)*.6, luma + (b - luma)*.6
+    end
+    return raw_set(r, g, b, a, ...)
+  end
+end
+
+-- Funnel Sans when installed (gfx falls back to its default face otherwise), scaled to the
+-- size Arial had at the same pixel height because its lowercase is shorter.
+-- Global, not local: the main chunk is at Lua's 200-local limit.
+function ui_font(size) gfx.setfont(1, 'Funnel Sans', math.floor(size*1.09 + .5)) end
 local FX_INSTALL = 'JS:ModHub_Hub.jsfx'
 local NUM_LANES = 8
 local OUTPUT_BASE = 76  -- JSFX slider77, zero-based param index
@@ -733,9 +765,9 @@ end
 local function draw_curve_steps(clicked,down)
   local off=source_scroll
   local graphx,graphw=24,math.max(220,gfx.w-48)
-  gfx.setfont(1,'Arial',18)
+  ui_font(18)
   textat(24,133-off,'FREE-DRAW CYCLIC CURVE',.89,.96,1)
-  gfx.setfont(1,'Arial',12)
+  ui_font(12)
   textat(331,138-off,'64 project-saved points. Use Precision Editor for accurate values.',.56,.74,.82)
   btn(math.max(820,gfx.w-213),126-off,185,29,'Precision editor...',clicked,function()tab=12 end)
   point_editor('curve',CURVE_BASE,CURVE_POINTS,graphx,164-off,graphw,202,clicked,down)
@@ -761,9 +793,9 @@ local function draw_curve_steps(clicked,down)
     local bx=265+(i-1)*105
     btn(bx,420-off,98,28,name,clicked,function()paint_preset(CURVE_BASE,CURVE_POINTS,name)end)
   end
-  gfx.setfont(1,'Arial',18)
+  ui_font(18)
   textat(24,477-off,'16-STEP SEQUENCER',.89,.96,1)
-  gfx.setfont(1,'Arial',12)
+  ui_font(12)
   textat(280,483-off,'Click or drag vertical levels. Glide transitions to next step.',.54,.73,.83)
   point_editor('steps',STEPS_BASE,STEPS_POINTS,graphx,510-off,graphw,113,clicked,down)
   local sy=639-off
@@ -793,9 +825,9 @@ local function draw_curve_steps(clicked,down)
 end
 
 local function draw_mod_mod(clicked,down)
-  gfx.setfont(1,'Arial',18)
+  ui_font(18)
   textat(24,135,'MODULATE THE MODULATORS',.91,.96,1)
-  gfx.setfont(1,'Arial',13)
+  ui_font(13)
   textat(24,169,'Two independent routing slots change another generator DEPTH around its midpoint (0.5).',.64,.81,.89)
   textat(24,191,'The source is the original, pre-modulated signal; cyclic routes cannot feed back.',.5,.70,.80)
   for n=0,1 do
@@ -806,9 +838,9 @@ local function draw_mod_mod(clicked,down)
     local y=227+n*196
     local w=math.max(730,gfx.w-48)
     rect(24,y,w,178,.11,.15,.195)
-    gfx.setfont(1,'Arial',17)
+    ui_font(17)
     textat(40,y+14,'DEPTH MOD  '..(n+1),.90,.97,1)
-    gfx.setfont(1,'Arial',12)
+    ui_font(12)
     textat(40,y+55,'Source',.54,.72,.83)
     btn(113,y+47,185,31,SOURCE_NAMES[source+1] or '?',clicked,function()src_selector(base)end)
     colors(.35,.79,.77);gfx.line(306,y+62,355,y+62)
@@ -871,14 +903,14 @@ local function matrix_preset(source,target,amount,mode)
   say(('Added modulation route %02d.'):format(slot))
 end
 local function draw_general_matrix(clicked,down)
-  gfx.setfont(1,'Arial',18)
+  ui_font(18)
   textat(20,131,'GENERAL MODULATION MATRIX    /    12 ROUTES',.91,.97,1)
   btn(gfx.w-436,127,104,32,'Gate Grid',clicked,function()tab=8 end)
   btn(gfx.w-324,127,104,32,'Node graph',clicked,function()
     matrix_view='nodes';node_page=matrix_page end)
   btn(gfx.w-212,127,192,32,'Signal Flow view',clicked,function()
     matrix_view='flow'; flow_selected_slot=matrix_page*6+1 end)
-  gfx.setfont(1,'Arial',12)
+  ui_font(12)
   textat(20,163,'Each source can control rate, phase, depth, lane mixing or another route amount. All sources are snapshotted.',.59,.79,.87)
   textat(20,183,'Route-amount controls use a two-pass snapshot, not recursive feedback. Bipolar input = -1..+1; unipolar = 0..+1.',.49,.68,.78)
   local preset_y=213
@@ -926,7 +958,7 @@ local function draw_general_matrix(clicked,down)
       textat(65,y+43,detail,.48,.67,.77)
     end
   end
-  gfx.setfont(1,'Arial',12)
+  ui_font(12)
   textat(20,gfx.h-79,'Speed is bounded to 1/16–16x; depth, phase, lane controls and route amounts are clamped.',.53,.72,.81)
 end
 
@@ -1009,9 +1041,9 @@ local function flow_lane_meters(clicked,y)
   end
 end
 local function draw_flow_matrix(clicked,down)
-  gfx.setfont(1,'Arial',18)
+  ui_font(18)
   textat(20,131,'SIGNAL FLOW  /  12 MATRIX ROUTES',.91,.97,1)
-  gfx.setfont(1,'Arial',12)
+  ui_font(12)
   textat(20,161,'Click a source to assign it to the selected route. Click a route to inspect it; click a target to change it.',.57,.76,.84)
   local page_count=2
   matrix_page=clamp(matrix_page,0,page_count-1)
@@ -1115,9 +1147,9 @@ local function draw_flow_matrix(clicked,down)
   local src=math.floor(param_value(p)+.5)
   local target=math.floor(param_value(p+1)+.5)
   local mode=math.floor(param_value(p+3)+.5)
-  gfx.setfont(1,'Arial',13)
+  ui_font(13)
   textat(30,iy+5,('EDIT ROUTE %02d'):format(slot),.92,.97,1)
-  gfx.setfont(1,'Arial',12)
+  ui_font(12)
   btn(30,iy+29,148,29,SOURCE_NAMES[src+1] or 'Source',clicked,function()src_selector(p)end)
   btn(188,iy+29,245,29,MATRIX_TARGET_NAMES[target+1] or 'Destination',clicked,function()matrix_target_menu(p+1)end)
   textat(448,iy+7,('AMOUNT %+.2f'):format(param_value(p+2)),.68,.85,.9)
@@ -1222,10 +1254,10 @@ local function draw_grid(clicked,down,fx_grid)
   local enabled=fx_grid and fx_grid_running() or mod_grid_enabled()
   local paintable=hub>=0 and (not fx_grid or independent)
   local selected=fx_grid and fx_grid_selected_lane or grid_selected_lane
-  gfx.setfont(1,'Arial',18)
+  ui_font(18)
   textat(20,133,fx_grid and 'FX SWITCH GRID   /   8 ROWS × 32 STEPS' or
     'MODULATION GATE GRID   /   8 LANES × 32 STEPS',.93,.97,1)
-  gfx.setfont(1,'Arial',12)
+  ui_font(12)
   textat(20,161,fx_grid and
     (independent and 'Lit = FX enabled / wet; dark = bypassed / dry. This grid is independent of modulation.' or
       'Shared mode: FX follow the Modulation Gate Grid. Enable Independent FX Grid to edit separate patterns.') or
@@ -1330,9 +1362,9 @@ local function draw_fx_grid(clicked,down) draw_grid(clicked,down,true) end
 -- FX Switch: shared legacy or independent per-FX 32-cell patterns control wrapper bypass.
 -- Everything is linked natively; closing this Lua window stops only the UI.
 local function draw_fx_switch(clicked,down)
-  gfx.setfont(1,'Arial',18)
+  ui_font(18)
   textat(20,134,'FX SWITCH  /  HARD BYPASS + SMOOTH WET/DRY',.92,.97,1)
-  gfx.setfont(1,'Arial',12)
+  ui_font(12)
   textat(20,161,independent_fx_enabled() and
     'FX use independent patterns and loop timing. Hard bypass is instant; Wet mode fades.' or
     'FX currently follow Modulation Gate Grid. Switch to independent patterns using FX Grid.',.61,.79,.87)
@@ -1349,9 +1381,9 @@ local function draw_fx_switch(clicked,down)
     local yy=top+(lane-1)*rowh
     local selected=lane==bypass_selected_lane
     rect(leftx,yy,245,rowh-5,selected and .17 or .105,selected and .34 or .15,selected and .37 or .22)
-    gfx.setfont(1,'Arial',13)
+    ui_font(13)
     textat(31,yy+6,('SWITCH %d'):format(lane),.87,.94,.99)
-    gfx.setfont(1,'Arial',11)
+    ui_font(11)
     textat(32,yy+25,('%d FX  •  %s'):format(#(bypass_links[lane] or {}),
       switch_fade_ms(lane)>0 and ('WET '..switch_fade_ms(lane)..'ms') or 'HARD'),.55,.76,.83)
     if clicked and hit(leftx,yy,245,rowh-5) then
@@ -1367,7 +1399,7 @@ local function draw_fx_switch(clicked,down)
   end
   local pane=top+8*rowh+7
   rect(20,pane,gfx.w-40,157,.11,.16,.21)
-  gfx.setfont(1,'Arial',15)
+  ui_font(15)
   textat(31,pane+9,('SWITCH %d DESTINATIONS'):format(bypass_selected_lane),.89,.96,1)
   btn(276,pane+5,105,28,'Add FX',clicked,function()browse_fx_switch(bypass_selected_lane)end)
   btn(395,pane+5,120,28,'Edit FX grid',clicked,function()tab=10;fx_grid_selected_lane=bypass_selected_lane end)
@@ -1384,7 +1416,7 @@ local function draw_fx_switch(clicked,down)
   end
   local assigned=bypass_links[bypass_selected_lane] or {}
   if #assigned==0 then
-    gfx.setfont(1,'Arial',12)
+    ui_font(12)
     textat(32,pane+55,'No FX assigned. Click Add FX, then edit the FX Grid pattern.',.65,.78,.85)
   else
     local pages=math.max(1,math.ceil(#assigned/2))
@@ -1397,7 +1429,7 @@ local function draw_fx_switch(clicked,down)
       local t=assigned[bypass_target_page*2+i]
       if t then
         local yy=pane+41+(i-1)*40
-        gfx.setfont(1,'Arial',12)
+        ui_font(12)
         textat(32,yy+5,(t.fx+1)..': '..t.name:sub(1,62),.85,.93,.97)
         local inverted=t.inverted
         btn(gfx.w-282,yy,132,28,inverted and 'Inverted' or 'Normal',clicked,function()invert_fx_bypass(t.fx);need_scan=true end,inverted)
@@ -1405,7 +1437,7 @@ local function draw_fx_switch(clicked,down)
       end
     end
   end
-  gfx.setfont(1,'Arial',12)
+  ui_font(12)
   textat(22,pane+128,'Hard links :bypass; Smooth links :wet. Inverted switches ON/OFF; unlink before changing row type.',.54,.73,.82)
   textat(22,pane+144,'Wet switching keeps FX processing. Prefer fully-wet effects (e.g. delay/reverb) for predictable mixes.',.74,.68,.53)
 end
@@ -1456,9 +1488,9 @@ local function draw_node_wire(x1,y1,x2,y2,r,g,b)
   end
 end
 local function draw_nodes(clicked,down)
-  gfx.setfont(1,'Arial',18)
+  ui_font(18)
   textat(20,131,'NODE EDITOR   /   GENERAL MODULATION ROUTES',.91,.97,1)
-  gfx.setfont(1,'Arial',12)
+  ui_font(12)
   textat(20,160,'Drag nodes by their body. Drag the round source output to a route input. Drag a route output onto an existing target.',.53,.75,.83)
   btn(gfx.w-338,172,100,27,'Previous 6',clicked,function()node_page=(node_page+1)%2 end)
   btn(gfx.w-229,172,98,27,'Next 6',clicked,function()node_page=(node_page+1)%2 end)
@@ -1708,9 +1740,9 @@ local function delete_song_event(idx)
   reaper.Undo_EndBlock('ModHub: remove song scene change',-1)
 end
 local function draw_scenes(clicked,down)
-  gfx.setfont(1,'Arial',20)
+  ui_font(20)
   textat(24,139,'SCENES & SONG ARRANGEMENT',.9,.96,1)
-  gfx.setfont(1,'Arial',12)
+  ui_font(12)
   textat(24,169,'Each scene stores LFOs, curves, steps, matrices, modulation gates and FX patterns.',.62,.77,.86)
   textat(24,188,'Select a scene and edit any other ModHub page. Changes follow that scene automatically.',.56,.71,.80)
   local active=hub>=0 and current_scene() or 0
@@ -1738,9 +1770,9 @@ local function draw_scenes(clicked,down)
     end
   end)
   btn(742,bottom,187,30,'Duplicate active...',clicked,duplicate_scene)
-  gfx.setfont(1,'Arial',16)
+  ui_font(16)
   textat(24,463,'SONG EVENTS (REAPER FX ENVELOPE)',.88,.94,1)
-  gfx.setfont(1,'Arial',12)
+  ui_font(12)
   textat(24,488,'Square transitions at project bars, following REAPER tempo/time-signature changes.',.6,.74,.84)
   local events=song_events()
   table.sort(events,function(a,b)return a.time<b.time end)
@@ -1772,9 +1804,9 @@ local function edit_precision_value()
   if ok and n then set_param(p,clamp(n,0,1),'edit exact curve point') end
 end
 local function draw_precision_curve(clicked,down)
-  gfx.setfont(1,'Arial',20)
+  ui_font(20)
   textat(24,139,'PRECISION CURVE EDITOR',.9,.97,1)
-  gfx.setfont(1,'Arial',12)
+  ui_font(12)
   textat(24,166,'Click a node to select; drag vertically. Zoom changes horizontal point spacing. Exact entry and fine nudges below.',.56,.75,.85)
   local zoom_options={8,16,32,64}
   for i,n in ipairs(zoom_options) do
@@ -1827,7 +1859,7 @@ local function draw_precision_curve(clicked,down)
     edit_precision_value()
   end
   local sy=y+h+23
-  gfx.setfont(1,'Arial',16)
+  ui_font(16)
   textat(24,sy,('POINT %02d   VALUE %.5f'):format(precision_selected+1,param_value(CURVE_BASE+precision_selected)),.88,.94,1)
   btn(24,sy+32,135,30,'Exact value...',clicked,edit_precision_value)
   btn(168,sy+32,111,30,'- 0.010',clicked,function()
@@ -1849,9 +1881,9 @@ end
 local function draw_header(clicked, overlay)
   if overlay then rect(0,0,gfx.w,119,.055,.075,.101)
   else rect(0,0,gfx.w,gfx.h,.055,.075,.101) end
-  gfx.setfont(1,'Arial',22)
+  ui_font(22)
   textat(18,12,'MODHUB    /    CONTROL CENTER',.93,.97,1)
-  gfx.setfont(1,'Arial',12)
+  ui_font(12)
   textat(20,44,'Track: '..tr_name(track),.55,.74,.83)
   btn(375,37,90,27,'Track...',clicked,select_track)
   btn(474,37,90,27,'Add Hub',clicked,function() ensure_hub() end)
@@ -1895,7 +1927,7 @@ local function draw_header(clicked, overlay)
 end
 
 local function draw_lfos(clicked,down)
-  gfx.setfont(1,'Arial',12)
+  ui_font(12)
   local gap=15
   local w=math.floor((gfx.w-54)/2)
   local cardh=235
@@ -1906,9 +1938,9 @@ local function draw_lfos(clicked,down)
     local y=122+math.floor(i/2)*step
     if y+cardh < gfx.h-41 then
       rect(x,y,w,cardh,.106,.144,.194)
-      gfx.setfont(1,'Arial',17)
+      ui_font(17)
       textat(x+13,y+10,'LFO '..(i+1),.92,.97,1)
-      gfx.setfont(1,'Arial',12)
+      ui_font(12)
       local p=i*5
       local sh=math.floor(param_value(p+3)+.5)
       local sync=param_value(p+1)>0.5
@@ -1938,7 +1970,7 @@ local function draw_lfos(clicked,down)
       end
       textat(x+14,y+220,sync and 'Clocked to REAPER beat position' or 'Free-running oscillator',.48,.64,.74)
     else
-      gfx.setfont(1,'Arial',13)
+      ui_font(13)
       textat(20,gfx.h-85,'Increase window height to see the lower LFO panels.',.78,.64,.56)
       break
     end
@@ -1946,7 +1978,7 @@ local function draw_lfos(clicked,down)
 end
 
 local function draw_extra(clicked,down)
-  gfx.setfont(1,'Arial',16)
+  ui_font(16)
   textat(22,133,'XY CONTROLLER',.91,.96,.99)
   local pad=math.min(360,math.max(175,gfx.h-250),math.max(200,gfx.w*.36))
   local x,y=23,166
@@ -1968,16 +2000,16 @@ local function draw_extra(clicked,down)
     reaper.TrackFX_SetParamNormalized(track,hub,20,math.max(0,math.min(1,(gfx.mouse_x-x)/pad)))
     reaper.TrackFX_SetParamNormalized(track,hub,21,math.max(0,math.min(1,1-(gfx.mouse_y-y)/pad)))
   end
-  gfx.setfont(1,'Arial',13)
+  ui_font(13)
   textat(x,y+pad+14,string.format('X: %.3f     Y: %.3f',xv,yv),.71,.85,.94)
   textat(x,y+pad+36,'Drag the pad to control the X and Y sources.',.48,.65,.75)
 
   local rx=x+pad+31
   local rw=math.max(360,gfx.w-rx-23)
   rect(rx,166,rw,182,.105,.145,.19)
-  gfx.setfont(1,'Arial',16)
+  ui_font(16)
   textat(rx+16,178,'STEPPED RANDOM',.9,.96,1)
-  gfx.setfont(1,'Arial',12)
+  ui_font(12)
   local sync=param_value(23)>0.5
   btn(rx+rw-133,175,115,29,sync and 'Tempo sync' or 'Free Hz',clicked,function()
     set_param(23,sync and 0 or 1,'toggle random sync')
@@ -1991,9 +2023,9 @@ local function draw_extra(clicked,down)
   textat(rx+16,317,'Enable tempo sync for repeating beat-aligned steps.',.5,.68,.78)
 
   rect(rx,366,rw,190,.105,.145,.19)
-  gfx.setfont(1,'Arial',16)
+  ui_font(16)
   textat(rx+16,380,'ENVELOPE FOLLOWER',.9,.96,1)
-  gfx.setfont(1,'Arial',12)
+  ui_font(12)
   for n,v in ipairs({{25,'Attack','%.0f ms'},{26,'Release','%.0f ms'},{27,'Gain','%.2f x'}}) do
     local yy=425+(n-1)*41
     textat(rx+16,yy,v[2],.65,.77,.85)
@@ -2004,7 +2036,7 @@ local function draw_extra(clicked,down)
 end
 
 local function draw_routing(clicked,down)
-  gfx.setfont(1,'Arial',12)
+  ui_font(12)
   local xs={20,78,208,334,463,579,686,787,943}
   local heads={'LANE','SOURCE A','AMOUNT A','SOURCE B','AMOUNT B','BIAS','SPAN','OUTPUT','ASSIGN / UNLINK'}
   for i=1,#heads do textat(xs[i],131,heads[i],.53,.68,.79) end
@@ -2089,16 +2121,16 @@ local function draw_patchbay(clicked,down)
   local sidebar=222
   local right=left+sidebar+16
   local rw=gfx.w-right-22
-  gfx.setfont(1,'Arial',12)
+  ui_font(12)
   if rw<720 or gfx.h<740 then
     textat(22,143,'Enlarge the manager window to at least 1000 x 740 for the Patchbay.',.91,.71,.58)
     return
   end
 
   rect(left,top,sidebar,gfx.h-top-60,.095,.13,.175)
-  gfx.setfont(1,'Arial',16)
+  ui_font(16)
   textat(left+13,top+12,'OUTPUT LANES',.88,.94,.99)
-  gfx.setfont(1,'Arial',11)
+  ui_font(11)
   textat(left+13,top+39,'Select a lane to edit its targets',.48,.64,.74)
   local pitch=math.min(66,math.max(44,math.floor((gfx.h-top-117)/8)))
   for lane=1,8 do
@@ -2126,14 +2158,14 @@ local function draw_patchbay(clicked,down)
   local base=LANE_BASE+(selected_lane-1)*6
   local source_a=math.floor(param_value(base)+.5)
   local source_b=math.floor(param_value(base+2)+.5)
-  gfx.setfont(1,'Arial',17)
+  ui_font(17)
   textat(right+16,top+10,string.format('LANE %02d   /   SIGNAL PATH',selected_lane),.91,.97,1)
   btn(right+rw-152,top+8,138,27,'Edit mix',clicked,function()
     tab=3
     local vis=math.max(1,math.min(8,math.floor((gfx.h-227)/60)))
     row_scroll=clamp(selected_lane-math.ceil(vis/2),0,8-vis)
   end)
-  gfx.setfont(1,'Arial',12)
+  ui_font(12)
   local src_w=math.floor(math.min(200,(rw-390)/2))
   src_w=math.max(125,src_w)
   local sx=right+17
@@ -2165,9 +2197,9 @@ local function draw_patchbay(clicked,down)
   local bottom=gfx.h-50
   local list_h=math.max(126,math.min(252,math.floor((bottom-list_y)*.53)))
   rect(right,list_y,rw,list_h,.102,.143,.186)
-  gfx.setfont(1,'Arial',15)
+  ui_font(15)
   textat(right+13,list_y+9,'DESTINATIONS  ('..#(links[selected_lane] or {})..')',.88,.94,.99)
-  gfx.setfont(1,'Arial',12)
+  ui_font(12)
   btn(right+rw-296,list_y+6,91,26,'Touched',clicked,function()
     local fx,p=touched()
     if fx then assign(selected_lane,fx,p);rescan();selected_target=#(links[selected_lane] or {}) end
@@ -2212,9 +2244,9 @@ local function draw_patchbay(clicked,down)
   local inspect_y=list_y+list_h+12
   local inspect_h=math.max(80,bottom-inspect_y)
   rect(right,inspect_y,rw,inspect_h,.105,.145,.19)
-  gfx.setfont(1,'Arial',15)
+  ui_font(15)
   textat(right+15,inspect_y+10,'DESTINATION RANGE',.90,.96,1)
-  gfx.setfont(1,'Arial',12)
+  ui_font(12)
   local t=selected_destination()
   if not t then
     textat(right+15,inspect_y+54,'Select a destination above to edit its range.',.56,.73,.82)
@@ -2293,7 +2325,7 @@ local function draw(clicked,down)
   else draw_general_matrix(clicked,down) end
   if tab==5 and source_scroll>0 then draw_header(false,true) end
   rect(0,gfx.h-44,gfx.w,44,.075,.115,.15)
-  gfx.setfont(1,'Arial',12)
+  ui_font(12)
   local hint=tab==3 and 'Select a lane number for its Patchbay. Drag bars to edit mixing; right-click for exact values.'
              or tab==4 and 'Click the A/B source cards to change sources; Edit mix changes amounts. Destination ranges save with the project.'
              or tab==5 and 'Draw with the left mouse button. Drag sweeps skipped cells. Right-click numeric bars for exact values.'
