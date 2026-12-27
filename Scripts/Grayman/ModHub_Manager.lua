@@ -38,20 +38,77 @@ do
   end
 end
 
--- Funnel Sans Medium when installed (gfx falls back to its default face otherwise). Larger
--- than the 1.09 that matches Arial's size: gfx text is drawn at 1x and upscaled on Retina
--- screens, so small thin text needs the extra size and weight to stay readable.
--- Global, not local: the main chunk is at Lua's 200-local limit.
--- Filled rounded rectangle in the current colour: gfx only has an outline version.
-function ui_fill_round(x,y,w,h,rad)
-  if rad < 2 then gfx.rect(x,y,w,h,1) return end
-  gfx.rect(x+rad,y,w-2*rad,h,1)
-  gfx.rect(x,y+rad,rad,h-2*rad,1); gfx.rect(x+w-rad,y+rad,rad,h-2*rad,1)
-  local r1 = rad - 1
-  gfx.circle(x+r1,y+r1,r1,1,1); gfx.circle(x+w-rad,y+r1,r1,1,1)
-  gfx.circle(x+r1,y+h-rad,r1,1,1); gfx.circle(x+w-rad,y+h-rad,r1,1,1)
+-- Retina: gfx is drawn at 1x and upscaled unless gfx.ext_retina is set before gfx.init; then
+-- (ext_retina = 2 on a Retina screen) sizes, mouse and drawing are in physical pixels. The
+-- script keeps working in points: ui_frame() refreshes UI_W/UI_H/UI_MX/UI_MY each frame,
+-- and the few drawing calls it uses are wrapped here to scale, lines and outlines at the
+-- physical thickness of one point. Globals: the main chunk is at Lua's 200-local limit.
+UI_S, UI_W, UI_H, UI_MX, UI_MY = 1, 0, 0, 0, 0
+gfx.ext_retina = 1
+do
+  local rect, line, circle, roundrect = gfx.rect, gfx.line, gfx.circle, gfx.roundrect
+  local setfont, drawstr, measurestr, showmenu = gfx.setfont, gfx.drawstr, gfx.measurestr, gfx.showmenu
+  local function px(v) return math.floor(v*UI_S + .5) end
+  local function thick() return math.max(1, math.floor(UI_S + .5)) end
+  function ui_frame()
+    UI_S = math.max(1, gfx.ext_retina or 1)
+    UI_W, UI_H = gfx.w/UI_S, gfx.h/UI_S
+    UI_MX, UI_MY = gfx.mouse_x/UI_S, gfx.mouse_y/UI_S
+  end
+  function gfx.rect(x,y,w,h,f)
+    local X, Y = px(x), px(y)
+    return rect(X, Y, px(x+w)-X, px(y+h)-Y, f)
+  end
+  function gfx.line(x1,y1,x2,y2,aa)
+    local horizontal = math.abs(x2-x1) >= math.abs(y2-y1)
+    for i = 0, thick()-1 do
+      local dx, dy = horizontal and 0 or i, horizontal and i or 0
+      line(px(x1)+dx, px(y1)+dy, px(x2)+dx, px(y2)+dy, aa)
+    end
+  end
+  function gfx.circle(x,y,r,fill,aa)
+    if fill and fill ~= 0 then return circle(px(x), px(y), r*UI_S, fill, aa) end
+    for i = 0, thick()-1 do circle(px(x), px(y), r*UI_S - i, 0, aa) end
+  end
+  function gfx.roundrect(x,y,w,h,rad,aa)
+    local X, Y, W, H = px(x), px(y), px(w), px(h)
+    for i = 0, thick()-1 do roundrect(X+i, Y+i, W-2*i, H-2*i, math.max(0, rad*UI_S - i), aa) end
+  end
+  function gfx.setfont(idx, face, size, flags)
+    if size then return setfont(idx, face, px(size), flags) end
+    return setfont(idx, face)
+  end
+  function gfx.drawstr(str)
+    gfx.x, gfx.y = px(gfx.x), px(gfx.y)
+    drawstr(str)
+    gfx.x, gfx.y = gfx.x/UI_S, gfx.y/UI_S
+  end
+  function gfx.measurestr(str)
+    local w, h = measurestr(str)
+    return w/UI_S, h/UI_S
+  end
+  function gfx.showmenu(str)
+    gfx.x, gfx.y = gfx.mouse_x, gfx.mouse_y -- open at the mouse (physical pixels)
+    return showmenu(str)
+  end
+  -- Filled rounded rectangle in the current colour (gfx only has an outline version),
+  -- computed in physical pixels so the corners meet the edges exactly.
+  function ui_fill_round(x,y,w,h,rad)
+    local X, Y = px(x), px(y)
+    local W, H = px(x+w)-X, px(y+h)-Y
+    local R = math.min(px(rad), math.floor(math.min(W, H)/2))
+    if R < 2 then rect(X, Y, W, H, 1) return end
+    rect(X+R, Y, W-2*R, H, 1)
+    rect(X, Y+R, R, H-2*R, 1); rect(X+W-R, Y+R, R, H-2*R, 1)
+    local r1 = R - 1
+    circle(X+r1, Y+r1, r1, 1, 1); circle(X+W-R, Y+r1, r1, 1, 1)
+    circle(X+r1, Y+H-R, r1, 1, 1); circle(X+W-R, Y+H-R, r1, 1, 1)
+  end
 end
-function ui_font(size) gfx.setfont(1, 'Funnel Sans Medium', math.floor(size*1.2 + .5)) end
+
+-- Funnel Sans Medium when installed (gfx falls back to its default face otherwise), 1.2x to
+-- sit at the same visual size as the Arial it replaced, with a little extra for readability.
+function ui_font(size) UI_FONT = size; gfx.setfont(1, 'Funnel Sans Medium', math.floor(size*1.2 + .5)) end
 local FX_INSTALL = 'JS:ModHub_Hub.jsfx'
 local NUM_LANES = 8
 local OUTPUT_BASE = 76  -- JSFX slider77, zero-based param index
@@ -563,11 +620,11 @@ local function rect(x,y,w,h,r,g,b)
   -- Soft corners: cards and panels 7px, smaller shapes up to half their height (thin
   -- bars become pills). 1px lines and the full-window background stay square.
   local rad = math.min(h >= 60 and 7 or 5, math.floor(math.min(w, h)/2))
-  if w >= gfx.w - 1 then rad = 0 end
+  if w >= UI_W - 1 then rad = 0 end
   ui_fill_round(x,y,w,h,rad)
 end
 local function hit(x,y,w,h)
-  return gfx.mouse_x>=x and gfx.mouse_x<x+w and gfx.mouse_y>=y and gfx.mouse_y<y+h
+  return UI_MX>=x and UI_MX<x+w and UI_MY>=y and UI_MY<y+h
 end
 -- Buttons in the SampleLib style: rounded slate fill, centred text, lighter on hover;
 -- the active one is a faint teal chip with a teal outline and teal text. style 'tab' is
@@ -578,7 +635,7 @@ local function btn(x,y,w,h,label,clicked,fn,active,style)
   if style == 'tab' then
     -- Tabs sit in a strip: text only, a soft fill on hover, a raised fill when selected.
     if active then gfx_set_theme(.188,.220,.275); ui_fill_round(x,y,w,h,rad)
-    elseif over then gfx_set_theme(.188,.220,.275,.5); ui_fill_round(x,y,w,h,rad) end
+    elseif over then gfx_set_theme(.149,.173,.218); ui_fill_round(x,y,w,h,rad) end
     if active or over then gfx_set_theme(.94,.95,.97) else gfx_set_theme(.66,.70,.77) end
   elseif active then
     gfx_set_theme(.122,.227,.235); ui_fill_round(x,y,w,h,rad)
@@ -590,9 +647,11 @@ local function btn(x,y,w,h,label,clicked,fn,active,style)
     if over then gfx_set_theme(.94,.95,.97) else gfx_set_theme(.80,.83,.88) end
   end
   label = tostring(label)
+  local font = UI_FONT; ui_font(12) -- labels at body size whatever heading came before
   local tw, th = gfx.measurestr(label)
   gfx.x = math.floor(x + math.max(8, (w - tw)/2)); gfx.y = math.floor(y + (h - th)/2)
   gfx.drawstr(label)
+  if font then ui_font(font) end
   if over and clicked and fn then fn() end
 end
 local function param_value(p)
@@ -661,8 +720,14 @@ end
 
 local function edit_bar(x,y,w,h,p,clicked,down)
   local v=param_norm(p)
-  rect(x,y,w,h,.095,.145,.19)
-  rect(x+2,y+2,(w-4)*math.min(1,math.max(0,v)),h-4,.27,.77,.75)
+  -- Slider: recessed track, accent fill and a round handle; the whole box stays clickable.
+  local cy=y+h/2
+  local hx=x+6+(w-12)*math.min(1,math.max(0,v))
+  gfx_set_theme(.075,.086,.110); ui_fill_round(x,cy-3,w,6,3)
+  gfx_set_theme(.384,.902,.812); ui_fill_round(x,cy-3,math.max(6,hx-x),6,3)
+  local over=hit(x,y,w,h) or drag_param==p
+  if over then gfx_set_theme(1,1,1) else gfx_set_theme(.871,.890,.922) end
+  gfx.circle(hx,cy,over and 7 or 6,1,1)
   if hub>=0 and right_clicked and hit(x,y,w,h) then
     edit_exact_parameter(p)
   end
@@ -671,7 +736,7 @@ local function edit_bar(x,y,w,h,p,clicked,down)
     drag_param=p
   end
   if drag_param==p and down and hub>=0 then
-    local nv=math.min(1,math.max(0,(gfx.mouse_x-x)/w))
+    local nv=math.min(1,math.max(0,(UI_MX-x)/w))
     if math.abs(nv-v)>0.002 then reaper.TrackFX_SetParamNormalized(track,hub,p,nv) end
   end
 end
@@ -760,14 +825,14 @@ local function point_editor(kind,first,count,x,y,w,h,clicked,down)
       rect(x+i*barw+1,y+(1-v)*h,math.max(1,barw-2),v*h,.34,.69,.83)
     end
   end
-  local can_hit = gfx.mouse_y >= 120 and gfx.mouse_y < gfx.h-45
+  local can_hit = UI_MY >= 120 and UI_MY < UI_H-45
   if hub>=0 and clicked and can_hit and hit(x,y,w,h) then
     reaper.Undo_BeginBlock()
     paint_drag={kind=kind,first=first,count=count,index=nil,value=nil}
   end
   if down and paint_drag and paint_drag.kind==kind and hub>=0 then
-    local ix=clamp(math.floor((gfx.mouse_x-x)/w*(count-1)+.5),0,count-1)
-    local value=clamp(1-(gfx.mouse_y-y)/h,0,1)
+    local ix=clamp(math.floor((UI_MX-x)/w*(count-1)+.5),0,count-1)
+    local value=clamp(1-(UI_MY-y)/h,0,1)
     local oldi=paint_drag.index
     if oldi~=nil and oldi~=ix then
       local dist=math.abs(ix-oldi)
@@ -803,12 +868,12 @@ end
 
 local function draw_curve_steps(clicked,down)
   local off=source_scroll
-  local graphx,graphw=24,math.max(220,gfx.w-48)
+  local graphx,graphw=24,math.max(220,UI_W-48)
   ui_font(18)
   textat(24,133-off,'FREE-DRAW CYCLIC CURVE',.89,.96,1)
   ui_font(12)
   textat(331,138-off,'64 project-saved points. Use Precision Editor for accurate values.',.56,.74,.82)
-  btn(math.max(820,gfx.w-213),126-off,185,29,'Precision editor...',clicked,function()tab=12 end)
+  btn(math.max(820,UI_W-213),126-off,185,29,'Precision editor...',clicked,function()tab=12 end)
   point_editor('curve',CURVE_BASE,CURVE_POINTS,graphx,164-off,graphw,202,clicked,down)
   local y=380-off
   local sync=param_value(85)>.5
@@ -859,7 +924,7 @@ local function draw_curve_steps(clicked,down)
   btn(594,678-off,98,27,'Random',clicked,function()paint_preset(STEPS_BASE,STEPS_POINTS,'Random')end)
   btn(700,678-off,98,27,'Flat',clicked,function()paint_preset(STEPS_BASE,STEPS_POINTS,'Flat')end)
   if source_scroll>0 then
-    textat(math.max(20,gfx.w-215),125,'Mouse wheel: scroll  |  '..source_scroll..' px',.52,.71,.82)
+    textat(math.max(20,UI_W-215),125,'Mouse wheel: scroll  |  '..source_scroll..' px',.52,.71,.82)
   end
 end
 
@@ -875,7 +940,7 @@ local function draw_mod_mod(clicked,down)
     local target=math.floor(param_value(base+1)+.5)
     local amount=param_value(base+2)
     local y=227+n*196
-    local w=math.max(730,gfx.w-48)
+    local w=math.max(730,UI_W-48)
     rect(24,y,w,178,.11,.15,.195)
     ui_font(17)
     textat(40,y+14,'DEPTH MOD  '..(n+1),.90,.97,1)
@@ -937,17 +1002,17 @@ local function matrix_preset(source,target,amount,mode)
   reaper.TrackFX_SetParam(track,hub,p+2,amount)
   reaper.TrackFX_SetParam(track,hub,p+3,mode or 0)
   reaper.Undo_EndBlock(('ModHub: add modulation preset route %02d'):format(slot),-1)
-  local per_page=math.max(2,math.min(MATRIX_PER_PAGE,math.floor((gfx.h-277-89)/57)))
+  local per_page=math.max(2,math.min(MATRIX_PER_PAGE,math.floor((UI_H-277-89)/57)))
   matrix_page=math.floor((slot-1)/per_page)
   say(('Added modulation route %02d.'):format(slot))
 end
 local function draw_general_matrix(clicked,down)
   ui_font(18)
   textat(20,131,'GENERAL MODULATION MATRIX    /    12 ROUTES',.91,.97,1)
-  btn(gfx.w-436,127,104,32,'Gate Grid',clicked,function()tab=8 end)
-  btn(gfx.w-324,127,104,32,'Node graph',clicked,function()
+  btn(UI_W-436,127,104,32,'Gate Grid',clicked,function()tab=8 end)
+  btn(UI_W-324,127,104,32,'Node graph',clicked,function()
     matrix_view='nodes';node_page=matrix_page end)
-  btn(gfx.w-212,127,192,32,'Signal Flow view',clicked,function()
+  btn(UI_W-212,127,192,32,'Signal Flow view',clicked,function()
     matrix_view='flow'; flow_selected_slot=matrix_page*6+1 end)
   ui_font(12)
   textat(20,163,'Each source can control rate, phase, depth, lane mixing or another route amount. All sources are snapshotted.',.59,.79,.87)
@@ -958,15 +1023,15 @@ local function draw_general_matrix(clicked,down)
   btn(336,preset_y,204,29,'Curve -> LFO 1 phase',clicked,function()matrix_preset(9,5,.5,0)end)
   btn(548,preset_y,211,29,'XY Y -> Lane 1 amount A',clicked,function()matrix_preset(6,19,.5,0)end)
   btn(767,preset_y,204,29,'Steps -> Lane 1 bias',clicked,function()matrix_preset(10,35,.5,0)end)
-  local per_page=math.max(2,math.min(MATRIX_PER_PAGE,math.floor((gfx.h-277-89)/57)))
+  local per_page=math.max(2,math.min(MATRIX_PER_PAGE,math.floor((UI_H-277-89)/57)))
   local page_count=math.ceil(MATRIX_SLOTS/per_page)
   matrix_page=math.max(0,math.min(page_count-1,matrix_page))
-  btn(gfx.w-211,preset_y,87,29,'Prev page',clicked,function()matrix_page=(matrix_page-1+page_count)%page_count end)
-  btn(gfx.w-115,preset_y,95,29,'Next page',clicked,function()matrix_page=(matrix_page+1)%page_count end)
+  btn(UI_W-211,preset_y,87,29,'Prev page',clicked,function()matrix_page=(matrix_page-1+page_count)%page_count end)
+  btn(UI_W-115,preset_y,95,29,'Next page',clicked,function()matrix_page=(matrix_page+1)%page_count end)
   textat(20,255,('ROUTES %02d-%02d    /    PAGE %d of %d'):format(matrix_page*per_page+1,math.min(12,matrix_page*per_page+per_page),matrix_page+1,page_count),.65,.82,.9)
   local top=277
-  local spacing=math.max(57,math.min(76,math.floor((gfx.h-top-83)/per_page)))
-  local amountx=math.max(730,math.min(826,gfx.w-435))
+  local spacing=math.max(57,math.min(76,math.floor((UI_H-top-83)/per_page)))
+  local amountx=math.max(730,math.min(826,UI_W-435))
   for row=0,per_page-1 do
     local slot=matrix_page*per_page+row+1
     if slot<=MATRIX_SLOTS then
@@ -976,7 +1041,7 @@ local function draw_general_matrix(clicked,down)
       local amount=param_value(p+2)
       local mode=math.floor(param_value(p+3)+.5)
       local y=top+row*spacing
-      rect(19,y,math.max(1200,gfx.w-38),spacing-5,(slot%2==0) and .11 or .13,.159,.207)
+      rect(19,y,math.max(1200,UI_W-38),spacing-5,(slot%2==0) and .11 or .13,.159,.207)
       textat(29,y+11,('%02d'):format(slot),.88,.95,1)
       btn(65,y+7,154,30,SOURCE_NAMES[src+1] or '?',clicked,function()src_selector(p)end)
       colors(.33,.79,.76);gfx.line(227,y+22,254,y+22)
@@ -998,7 +1063,7 @@ local function draw_general_matrix(clicked,down)
     end
   end
   ui_font(12)
-  textat(20,gfx.h-79,'Speed is bounded to 1/16–16x; depth, phase, lane controls and route amounts are clamped.',.53,.72,.81)
+  textat(20,UI_H-79,'Speed is bounded to 1/16–16x; depth, phase, lane controls and route amounts are clamped.',.53,.72,.81)
 end
 
 -- Visual signal-flow view. Source nodes are the ten JSFX generators,
@@ -1039,9 +1104,9 @@ local function flow_snapshot()
   end
 end
 local function flow_lane_meters(clicked,y)
-  local narrow=gfx.h<665
+  local narrow=UI_H<665
   local columns=narrow and 8 or 4
-  local cellw=(gfx.w-44)/columns
+  local cellw=(UI_W-44)/columns
   local rows=narrow and 1 or 2
   for n=1,NUM_LANES do
     local col=(n-1)%columns
@@ -1086,24 +1151,24 @@ local function draw_flow_matrix(clicked,down)
   textat(20,161,'Click a source to assign it to the selected route. Click a route to inspect it; click a target to change it.',.57,.76,.84)
   local page_count=2
   matrix_page=clamp(matrix_page,0,page_count-1)
-  btn(gfx.w-231,172,98,28,'Prev 6',clicked,function()
+  btn(UI_W-231,172,98,28,'Prev 6',clicked,function()
     matrix_page=(matrix_page+page_count-1)%page_count
     flow_selected_slot=matrix_page*6+1
   end)
-  btn(gfx.w-125,172,105,28,'Next 6',clicked,function()
+  btn(UI_W-125,172,105,28,'Next 6',clicked,function()
     matrix_page=(matrix_page+1)%page_count
     flow_selected_slot=matrix_page*6+1
   end)
-  textat(math.max(505,gfx.w-391),179,('ROUTES %02d-%02d'):format(matrix_page*6+1,matrix_page*6+6),.64,.82,.9)
+  textat(math.max(505,UI_W-391),179,('ROUTES %02d-%02d'):format(matrix_page*6+1,matrix_page*6+6),.64,.82,.9)
   local gy=210
-  local gh=math.max(186,gfx.h-422)
-  rect(20,gy,gfx.w-40,gh,.088,.119,.166)
+  local gh=math.max(186,UI_H-422)
+  rect(20,gy,UI_W-40,gh,.088,.119,.166)
   local sourcex=33
-  local sourcew=math.min(165,math.floor(gfx.w*.18))
-  local routex=math.floor(gfx.w*.34)
-  local targetx=math.floor(gfx.w*.615)
+  local sourcew=math.min(165,math.floor(UI_W*.18))
+  local routex=math.floor(UI_W*.34)
+  local targetx=math.floor(UI_W*.615)
   local routew=math.min(170,targetx-routex-45)
-  local targetw=math.max(135,gfx.w-targetx-36)
+  local targetw=math.max(135,UI_W-targetx-36)
   textat(sourcex,gy+7,'SOURCES',.52,.72,.81)
   textat(routex,gy+7,'ROUTE SLOTS',.52,.72,.81)
   textat(targetx,gy+7,'DESTINATIONS',.52,.72,.81)
@@ -1180,7 +1245,7 @@ local function draw_flow_matrix(clicked,down)
     end
   end
   local iy=gy+gh+9
-  rect(20,iy,gfx.w-40,68,.115,.157,.205)
+  rect(20,iy,UI_W-40,68,.115,.157,.205)
   local slot=flow_selected_slot
   local p=MATRIX_BASE+(slot-1)*4
   local src=math.floor(param_value(p)+.5)
@@ -1192,7 +1257,7 @@ local function draw_flow_matrix(clicked,down)
   btn(30,iy+29,148,29,SOURCE_NAMES[src+1] or 'Source',clicked,function()src_selector(p)end)
   btn(188,iy+29,245,29,MATRIX_TARGET_NAMES[target+1] or 'Destination',clicked,function()matrix_target_menu(p+1)end)
   textat(448,iy+7,('AMOUNT %+.2f'):format(param_value(p+2)),.68,.85,.9)
-  local controlx=math.max(608,gfx.w-351)
+  local controlx=math.max(608,UI_W-351)
   edit_bar(445,iy+35,math.max(100,math.min(215,controlx-460)),17,p+2,clicked,down)
   btn(controlx,iy+29,110,29,mode==0 and 'Bipolar' or 'Unipolar',clicked,function()
     set_param(p+3,1-mode,'change flow input mode') end,mode==1)
@@ -1327,7 +1392,7 @@ local function draw_grid(clicked,down,fx_grid)
     textat(842,193,'Wet fades: FX Switch.',.51,.71,.8)
   end
   local x=172
-  local width=math.max(480,gfx.w-x-22)
+  local width=math.max(480,UI_W-x-22)
   local cw=width/32
   local top=266
   local rowh=43
@@ -1366,8 +1431,8 @@ local function draw_grid(clicked,down,fx_grid)
     end
   end
   if grid_paint and down and grid_paint.fx==fx_grid and paintable then
-    local lane=math.floor((gfx.mouse_y-top)/rowh)+1
-    local cell=math.floor((gfx.mouse_x-x)/cw)+1
+    local lane=math.floor((UI_MY-top)/rowh)+1
+    local cell=math.floor((UI_MX-x)/cw)+1
     if lane>=1 and lane<=8 and cell>=1 and cell<=32 then
       local last=grid_paint
       local n=math.max(math.abs(cell-last.cell),math.abs(lane-last.lane))
@@ -1393,7 +1458,7 @@ local function draw_grid(clicked,down,fx_grid)
     textat(22,by+42,fx_grid and 'Independent FX timing and rows; hard/wet switching settings are unchanged.' or
       'Modulation and FX use independent patterns when Independent FX Grid is ON.',.51,.7,.78)
   end
-  if gfx.h<by+89 then textat(20,gfx.h-62,'Increase window height for the grid presets.',.8,.68,.5) end
+  if UI_H<by+89 then textat(20,UI_H-62,'Increase window height for the grid presets.',.8,.68,.5) end
 end
 local function draw_gate_grid(clicked,down) draw_grid(clicked,down,false) end
 local function draw_fx_grid(clicked,down) draw_grid(clicked,down,true) end
@@ -1429,7 +1494,7 @@ local function draw_fx_switch(clicked,down)
       bypass_selected_lane=lane;bypass_target_page=0
     end
     -- A compact at-a-glance view of the row's actual saved gate pattern.
-    local gx=midx; local cw=math.max(8,math.min(22,(gfx.w-midx-28)/32))
+    local gx=midx; local cw=math.max(8,math.min(22,(UI_W-midx-28)/32))
     for cell=1,32 do
       local on=independent and grid_bit(lane,cell,true) or gate_bit(lane,cell)
       rect(gx+(cell-1)*cw+1,yy+8,cw-2,27,
@@ -1437,7 +1502,7 @@ local function draw_fx_switch(clicked,down)
     end
   end
   local pane=top+8*rowh+7
-  rect(20,pane,gfx.w-40,157,.11,.16,.21)
+  rect(20,pane,UI_W-40,157,.11,.16,.21)
   ui_font(15)
   textat(31,pane+9,('SWITCH %d DESTINATIONS'):format(bypass_selected_lane),.89,.96,1)
   btn(276,pane+5,105,28,'Add FX',clicked,function()browse_fx_switch(bypass_selected_lane)end)
@@ -1461,8 +1526,8 @@ local function draw_fx_switch(clicked,down)
     local pages=math.max(1,math.ceil(#assigned/2))
     bypass_target_page=math.min(bypass_target_page,pages-1)
     if pages>1 then
-      btn(gfx.w-237,pane+5,100,28,'Previous',clicked,function()bypass_target_page=math.max(0,bypass_target_page-1)end)
-      btn(gfx.w-127,pane+5,99,28,'Next',clicked,function()bypass_target_page=math.min(pages-1,bypass_target_page+1)end)
+      btn(UI_W-237,pane+5,100,28,'Previous',clicked,function()bypass_target_page=math.max(0,bypass_target_page-1)end)
+      btn(UI_W-127,pane+5,99,28,'Next',clicked,function()bypass_target_page=math.min(pages-1,bypass_target_page+1)end)
     end
     for i=1,2 do
       local t=assigned[bypass_target_page*2+i]
@@ -1471,8 +1536,8 @@ local function draw_fx_switch(clicked,down)
         ui_font(12)
         textat(32,yy+5,(t.fx+1)..': '..t.name:sub(1,62),.85,.93,.97)
         local inverted=t.inverted
-        btn(gfx.w-282,yy,132,28,inverted and 'Inverted' or 'Normal',clicked,function()invert_fx_bypass(t.fx);need_scan=true end,inverted)
-        btn(gfx.w-137,yy,109,28,'Unlink',clicked,function()unlink_fx_bypass(t.fx)end)
+        btn(UI_W-282,yy,132,28,inverted and 'Inverted' or 'Normal',clicked,function()invert_fx_bypass(t.fx);need_scan=true end,inverted)
+        btn(UI_W-137,yy,109,28,'Unlink',clicked,function()unlink_fx_bypass(t.fx)end)
       end
     end
   end
@@ -1531,10 +1596,10 @@ local function draw_nodes(clicked,down)
   textat(20,131,'NODE EDITOR   /   GENERAL MODULATION ROUTES',.91,.97,1)
   ui_font(12)
   textat(20,160,'Drag nodes by their body. Drag the round source output to a route input. Drag a route output onto an existing target.',.53,.75,.83)
-  btn(gfx.w-338,172,100,27,'Previous 6',clicked,function()node_page=(node_page+1)%2 end)
-  btn(gfx.w-229,172,98,27,'Next 6',clicked,function()node_page=(node_page+1)%2 end)
-  btn(gfx.w-120,172,101,27,'Rows view',clicked,function()matrix_view='rows';matrix_page=node_page end)
-  local cx,cy,cw,ch=19,206,gfx.w-38,math.max(315,gfx.h-391)
+  btn(UI_W-338,172,100,27,'Previous 6',clicked,function()node_page=(node_page+1)%2 end)
+  btn(UI_W-229,172,98,27,'Next 6',clicked,function()node_page=(node_page+1)%2 end)
+  btn(UI_W-120,172,101,27,'Rows view',clicked,function()matrix_view='rows';matrix_page=node_page end)
+  local cx,cy,cw,ch=19,206,UI_W-38,math.max(315,UI_H-391)
   rect(cx,cy,cw,ch,.087,.121,.167)
   local nodes={}
   local srch,routeh,targeth=34,45,38
@@ -1596,14 +1661,14 @@ local function draw_nodes(clicked,down)
           local consumed=false
           for _,port in ipairs(node_port_list) do
             if port.kind==kind and port.id==id and
-              math.abs(gfx.mouse_x-port.x)<10 and math.abs(gfx.mouse_y-port.y)<10 then
+              math.abs(UI_MX-port.x)<10 and math.abs(UI_MY-port.y)<10 then
               if port.dir=='out' then node_gesture={mode='connect',kind=kind,id=id} end
               consumed=true;break
             end
           end
           if not consumed and hit(n.x,n.y,n.w,n.h) then
             node_gesture={mode='move',kind=kind,id=id,
-              dx=gfx.mouse_x-n.x,dy=gfx.mouse_y-n.y,startx=gfx.mouse_x,starty=gfx.mouse_y}
+              dx=UI_MX-n.x,dy=UI_MY-n.y,startx=UI_MX,starty=UI_MY}
             if kind=='r' or kind=='t' then flow_selected_slot=id end
           end
         end
@@ -1614,25 +1679,25 @@ local function draw_nodes(clicked,down)
     local n=nodes[node_gesture.kind..node_gesture.id]
     if n then
       local pos=node_get(n.kind,n.id)
-      pos.x=clamp((gfx.mouse_x-node_gesture.dx-cx)/cw,0,(cw-n.w-10)/cw)
-      pos.y=clamp((gfx.mouse_y-node_gesture.dy-cy)/ch,0,(ch-n.h-5)/ch)
+      pos.x=clamp((UI_MX-node_gesture.dx-cx)/cw,0,(cw-n.w-10)/cw)
+      pos.y=clamp((UI_MY-node_gesture.dy-cy)/ch,0,(ch-n.h-5)/ch)
     end
   elseif node_gesture and node_gesture.mode=='connect' then
     local n=nodes[node_gesture.kind..node_gesture.id]
     if n and down then
-      draw_node_wire(n.x+n.w,n.y+n.h/2,gfx.mouse_x,gfx.mouse_y,.87,.92,.61)
+      draw_node_wire(n.x+n.w,n.y+n.h/2,UI_MX,UI_MY,.87,.92,.61)
     end
   end
   if mouse_released and node_gesture then
     local g=node_gesture
     if g.mode=='move' then
       node_save(g.kind,g.id)
-      if g.kind=='t' and math.abs(gfx.mouse_x-g.startx)+math.abs(gfx.mouse_y-g.starty)<4 then
+      if g.kind=='t' and math.abs(UI_MX-g.startx)+math.abs(UI_MY-g.starty)<4 then
         matrix_target_menu(MATRIX_BASE+(g.id-1)*4+1)
       end
     elseif g.mode=='connect' then
       for _,port in ipairs(node_port_list) do
-        if port.dir=='in' and math.abs(gfx.mouse_x-port.x)<13 and math.abs(gfx.mouse_y-port.y)<13 then
+        if port.dir=='in' and math.abs(UI_MX-port.x)<13 and math.abs(UI_MY-port.y)<13 then
           if g.kind=='s' and port.kind=='r' then
             flow_selected_slot=port.id
             set_param(MATRIX_BASE+(port.id-1)*4,g.id,'node source connection')
@@ -1652,7 +1717,7 @@ local function draw_nodes(clicked,down)
     node_gesture=nil
   end
   local iy=cy+ch+8
-  rect(20,iy,gfx.w-40,109,.115,.157,.203)
+  rect(20,iy,UI_W-40,109,.115,.157,.203)
   local slot=flow_selected_slot
   if math.floor((slot-1)/6)~=node_page then slot=node_page*6+1;flow_selected_slot=slot end
   local p=MATRIX_BASE+(slot-1)*4
@@ -1785,7 +1850,7 @@ local function draw_scenes(clicked,down)
   textat(24,169,'Each scene stores LFOs, curves, steps, matrices, modulation gates and FX patterns.',.62,.77,.86)
   textat(24,188,'Select a scene and edit any other ModHub page. Changes follow that scene automatically.',.56,.71,.80)
   local active=hub>=0 and current_scene() or 0
-  local cw=math.min(242,math.max(160,math.floor((gfx.w-70)/4)))
+  local cw=math.min(242,math.max(160,math.floor((UI_W-70)/4)))
   for n=0,15 do
     local x=24+(n%4)*(cw+8)
     local y=220+math.floor(n/4)*44
@@ -1815,7 +1880,7 @@ local function draw_scenes(clicked,down)
   textat(24,488,'Square transitions at project bars, following REAPER tempo/time-signature changes.',.6,.74,.84)
   local events=song_events()
   table.sort(events,function(a,b)return a.time<b.time end)
-  local rows=math.max(1,math.floor((gfx.h-565)/37))
+  local rows=math.max(1,math.floor((UI_H-565)/37))
   local maxpage=math.max(0,math.ceil(#events/rows)-1)
   scene_event_page=math.min(scene_event_page,maxpage)
   btn(24,516,90,27,'Prev',clicked,function()scene_event_page=math.max(0,scene_event_page-1)end)
@@ -1825,12 +1890,12 @@ local function draw_scenes(clicked,down)
     local entry=events[scene_event_page*rows+row]
     if entry then
       local yy=552+(row-1)*37
-      rect(24,yy,math.min(900,gfx.w-45),33,.11,.16,.21)
+      rect(24,yy,math.min(900,UI_W-45),33,.11,.16,.21)
       textat(37,yy+10,('Bar %d   •   %s'):format(entry.bar,scene_name(entry.scene)),.82,.93,.97)
-      btn(math.min(730,gfx.w-160),yy+2,110,28,'Remove',clicked,function()delete_song_event(entry.index)end)
+      btn(math.min(730,UI_W-160),yy+2,110,28,'Remove',clicked,function()delete_song_event(entry.index)end)
     end
   end
-  textat(24,gfx.h-83,'MIDI: Channel 16, notes 36-51 => scenes 1-16; CC20 => scene index (0-127). MIDI passes through.',.55,.74,.84)
+  textat(24,UI_H-83,'MIDI: Channel 16, notes 36-51 => scenes 1-16; CC20 => scene index (0-127). MIDI passes through.',.55,.74,.84)
 end
 
 -- Precision curve editor. This is an alternate editor for the same 64-point
@@ -1857,8 +1922,8 @@ local function draw_precision_curve(clicked,down)
   btn(517,184,92,29,'Next >',clicked,function()precision_page=math.min(64/precision_zoom-1,precision_page+1)end)
   local first=precision_page*precision_zoom
   textat(630,193,('Points %d–%d / 64'):format(first+1,first+precision_zoom),.76,.87,.95)
-  local x,y,w=32,228,math.max(330,gfx.w-66)
-  local h=math.max(225,math.min(390,gfx.h-375))
+  local x,y,w=32,228,math.max(330,UI_W-66)
+  local h=math.max(225,math.min(390,UI_H-375))
   rect(x,y,w,h,.075,.125,.17)
   colors(.22,.31,.39)
   for i=0,4 do
@@ -1885,16 +1950,16 @@ local function draw_precision_curve(clicked,down)
     gfx.circle(xx,yy,idx==precision_selected and 7 or 4,1)
   end
   if hub>=0 and clicked and hit(x,y,w,h) then
-    precision_selected=clamp(first+math.floor((gfx.mouse_x-x)/dx+.5),first,first+precision_zoom-1)
+    precision_selected=clamp(first+math.floor((UI_MX-x)/dx+.5),first,first+precision_zoom-1)
     precision_drag=true
     reaper.Undo_BeginBlock()
   end
   if down and precision_drag and hub>=0 then
-    local value=clamp(1-(gfx.mouse_y-y)/h,0,1)
+    local value=clamp(1-(UI_MY-y)/h,0,1)
     reaper.TrackFX_SetParamNormalized(track,hub,CURVE_BASE+precision_selected,value)
   end
   if right_clicked and hit(x,y,w,h) then
-    precision_selected=clamp(first+math.floor((gfx.mouse_x-x)/dx+.5),first,first+precision_zoom-1)
+    precision_selected=clamp(first+math.floor((UI_MX-x)/dx+.5),first,first+precision_zoom-1)
     edit_precision_value()
   end
   local sy=y+h+23
@@ -1914,27 +1979,36 @@ local function draw_precision_curve(clicked,down)
     local p=CURVE_BASE+precision_selected;set_param(p,clamp(param_value(p)+.001,0,1),'fine nudge up')
   end)
   btn(645,sy+32,153,30,'Curve / Steps',clicked,function() tab=5 end)
+  ui_font(12)
   textat(24,sy+80,'Changes are written directly to the active scene and persist with the REAPER project.',.55,.76,.85)
 end
 
 local function draw_header(clicked, overlay)
-  if overlay then rect(0,0,gfx.w,119,.055,.075,.101)
-  else rect(0,0,gfx.w,gfx.h,.055,.075,.101) end
+  if overlay then rect(0,0,UI_W,119,.055,.075,.101)
+  else rect(0,0,UI_W,UI_H,.055,.075,.101) end
   ui_font(22)
   textat(18,12,'MODHUB    /    CONTROL CENTER',.93,.97,1)
   ui_font(12)
-  textat(20,44,'Track: '..tr_name(track),.55,.74,.83)
+  -- Track name in the space left of the header buttons; hub status as a pill at top right.
+  local track_line='Track: '..tr_name(track)
+  while #track_line>10 and gfx.measurestr(track_line)>340 do track_line=track_line:sub(1,-5)..'...' end
+  textat(20,44,track_line,.55,.74,.83)
+  local status=hub<0 and 'No hub on selected track' or ('Hub in FX slot '..(hub+1)..',  '..NUM_LANES..' lanes')
+  local sw=gfx.measurestr(status)+34
+  gfx_set_theme(.145,.169,.212); ui_fill_round(UI_W-19-sw,10,sw,22,11)
+  if hub<0 then gfx_set_theme(.91,.74,.41) else gfx_set_theme(.384,.902,.812) end
+  gfx.circle(UI_W-19-sw+13,21,3.5,1,1)
+  gfx_set_theme(.80,.83,.88); gfx.x,gfx.y=UI_W-19-sw+23,13; gfx.drawstr(status)
   btn(375,37,90,27,'Track...',clicked,select_track)
   btn(474,37,90,27,'Add Hub',clicked,function() ensure_hub() end)
   btn(573,37,117,27,'Open JSFX',clicked,function()
     if ensure_hub() then reaper.TrackFX_Show(track,hub,3) end
   end)
   btn(699,37,78,27,'Refresh',clicked,function() need_scan=true end)
-  btn(gfx.w-344,37,116,27,'Scenes',clicked,function()tab=11 end,tab==11)
-  btn(gfx.w-220,37,100,27,'FX Switch',clicked,function()tab=9;need_scan=true end,tab==9)
-  btn(gfx.w-112,37,93,27,'Gate Grid',clicked,function() tab=8 end,tab==8)
-  textat(790,63,hub<0 and 'No hub on selected track' or ('FX slot '..(hub+1)..'  |  '..NUM_LANES..' lanes'),.5,.77,.71)
-  gfx_set_theme(.110,.125,.161); ui_fill_round(13,74,math.min(gfx.w-13,1247)-13,42,9)
+  btn(UI_W-344,37,116,27,'Scenes',clicked,function()tab=11 end,tab==11)
+  btn(UI_W-220,37,100,27,'FX Switch',clicked,function()tab=9;need_scan=true end,tab==9)
+  btn(UI_W-112,37,93,27,'Gate Grid',clicked,function() tab=8 end,tab==8)
+  gfx_set_theme(.110,.125,.161); ui_fill_round(13,74,math.min(UI_W-13,1247)-13,42,9)
   btn(19,78,138,34,'LFOs',clicked,function() tab=1 end,tab==1,'tab')
   btn(166,78,215,34,'XY / Random / Follower',clicked,function() tab=2 end,tab==2,'tab')
   btn(390,78,154,34,'Routing matrix',clicked,function() tab=3 end,tab==3,'tab')
@@ -1944,8 +2018,8 @@ local function draw_header(clicked, overlay)
   btn(1094,78,147,34,'Mod Matrix',clicked,function() tab=7 end,tab==7,'tab')
   -- At docked widths, the regular seven-tab strip overflows. A compact
   -- fallback menu keeps EVERY editor (including Flow) reachable.
-  if gfx.w<1245 then
-    btn(gfx.w-113,78,96,34,'Tabs...',clicked,function()
+  if UI_W<1245 then
+    btn(UI_W-113,78,96,34,'Tabs...',clicked,function()
       local opts={
         {name='LFOs',value=1},{name='XY / Random / Follower',value=2},
         {name='Routing matrix',value=3},{name='Patchbay / Targets',value=4},
@@ -1969,14 +2043,14 @@ end
 local function draw_lfos(clicked,down)
   ui_font(12)
   local gap=15
-  local w=math.floor((gfx.w-54)/2)
+  local w=math.floor((UI_W-54)/2)
   local cardh=235
-  local available=gfx.h-180
+  local available=UI_H-180
   local step=math.max(221,math.floor(available/2))
   for i=0,3 do
     local x=18+(i%2)*(w+gap)
     local y=122+math.floor(i/2)*step
-    if y+cardh < gfx.h-41 then
+    if y+cardh < UI_H-41 then
       rect(x,y,w,cardh,.106,.144,.194)
       ui_font(17)
       textat(x+13,y+10,'LFO '..(i+1),.92,.97,1)
@@ -2011,7 +2085,7 @@ local function draw_lfos(clicked,down)
       textat(x+14,y+220,sync and 'Clocked to REAPER beat position' or 'Free-running oscillator',.48,.64,.74)
     else
       ui_font(13)
-      textat(20,gfx.h-85,'Increase window height to see the lower LFO panels.',.78,.64,.56)
+      textat(20,UI_H-85,'Increase window height to see the lower LFO panels.',.78,.64,.56)
       break
     end
   end
@@ -2020,7 +2094,7 @@ end
 local function draw_extra(clicked,down)
   ui_font(16)
   textat(22,133,'XY CONTROLLER',.91,.96,.99)
-  local pad=math.min(360,math.max(175,gfx.h-250),math.max(200,gfx.w*.36))
+  local pad=math.min(360,math.max(175,UI_H-250),math.max(200,UI_W*.36))
   local x,y=23,166
   rect(x,y,pad,pad,.095,.136,.18)
   colors(.20,.29,.37)
@@ -2037,15 +2111,15 @@ local function draw_extra(clicked,down)
     drag_param=20
   end
   if drag_param==20 and down and hub>=0 then
-    reaper.TrackFX_SetParamNormalized(track,hub,20,math.max(0,math.min(1,(gfx.mouse_x-x)/pad)))
-    reaper.TrackFX_SetParamNormalized(track,hub,21,math.max(0,math.min(1,1-(gfx.mouse_y-y)/pad)))
+    reaper.TrackFX_SetParamNormalized(track,hub,20,math.max(0,math.min(1,(UI_MX-x)/pad)))
+    reaper.TrackFX_SetParamNormalized(track,hub,21,math.max(0,math.min(1,1-(UI_MY-y)/pad)))
   end
   ui_font(13)
   textat(x,y+pad+14,string.format('X: %.3f     Y: %.3f',xv,yv),.71,.85,.94)
   textat(x,y+pad+36,'Drag the pad to control the X and Y sources.',.48,.65,.75)
 
   local rx=x+pad+31
-  local rw=math.max(360,gfx.w-rx-23)
+  local rw=math.max(360,UI_W-rx-23)
   rect(rx,166,rw,182,.105,.145,.19)
   ui_font(16)
   textat(rx+16,178,'STEPPED RANDOM',.9,.96,1)
@@ -2080,17 +2154,17 @@ local function draw_routing(clicked,down)
   local xs={20,78,208,334,463,579,686,787,943}
   local heads={'LANE','SOURCE A','AMOUNT A','SOURCE B','AMOUNT B','BIAS','SPAN','OUTPUT','ASSIGN / UNLINK'}
   for i=1,#heads do textat(xs[i],131,heads[i],.53,.68,.79) end
-  local visible=math.max(1,math.min(8,math.floor((gfx.h-227)/60)))
+  local visible=math.max(1,math.min(8,math.floor((UI_H-227)/60)))
   row_scroll=math.max(0,math.min(8-visible,row_scroll))
   if visible<8 then
-    btn(19,gfx.h-83,82,26,'Up',clicked,function() row_scroll=math.max(0,row_scroll-1) end)
-    btn(108,gfx.h-83,82,26,'Down',clicked,function() row_scroll=math.min(8-visible,row_scroll+1) end)
-    textat(205,gfx.h-77,string.format('Showing lanes %d-%d of 8  (scroll wheel also works)',row_scroll+1,row_scroll+visible),.56,.72,.82)
+    btn(19,UI_H-83,82,26,'Up',clicked,function() row_scroll=math.max(0,row_scroll-1) end)
+    btn(108,UI_H-83,82,26,'Down',clicked,function() row_scroll=math.min(8-visible,row_scroll+1) end)
+    textat(205,UI_H-77,string.format('Showing lanes %d-%d of 8  (scroll wheel also works)',row_scroll+1,row_scroll+visible),.56,.72,.82)
   end
   for i=1,visible do
     local lane=i+row_scroll
     local yy=153+(i-1)*60
-    rect(18,yy,math.max(1215,gfx.w-37),56,(lane%2==0) and .105 or .13,.15,.19)
+    rect(18,yy,math.max(1215,UI_W-37),56,(lane%2==0) and .105 or .13,.15,.19)
     local base=LANE_BASE+(lane-1)*6
     local srcA=math.floor(param_value(base)+.5)
     local srcB=math.floor(param_value(base+2)+.5)
@@ -2137,7 +2211,7 @@ local function endpoint_bar(x,y,w,h,fx,p,which,clicked,down)
   end
   if down and drag_endpoint and drag_endpoint.fx==fx and
      drag_endpoint.p==p and drag_endpoint.which==which then
-    local nv=clamp((gfx.mouse_x-x)/w,0,1)
+    local nv=clamp((UI_MX-x)/w,0,1)
     if math.abs(nv-v)>.001 then
       local ok
       if which=='start' then ok=raw_target_range(fx,p,nv,endv)
@@ -2160,19 +2234,20 @@ local function draw_patchbay(clicked,down)
   local top=137
   local sidebar=222
   local right=left+sidebar+16
-  local rw=gfx.w-right-22
+  local rw=UI_W-right-22
   ui_font(12)
-  if rw<720 or gfx.h<740 then
+  if rw<720 or UI_H<740 then
     textat(22,143,'Enlarge the manager window to at least 1000 x 740 for the Patchbay.',.91,.71,.58)
     return
   end
 
-  rect(left,top,sidebar,gfx.h-top-60,.095,.13,.175)
-  ui_font(16)
-  textat(left+13,top+12,'OUTPUT LANES',.88,.94,.99)
+  -- One heading style for every panel on this tab; resets the body font afterwards.
+  local function heading(x,y,label) ui_font(15); textat(x,y,label,.90,.95,.99); ui_font(12) end
+  rect(left,top,sidebar,UI_H-top-50,.095,.13,.175)
+  heading(left+13,top+12,'OUTPUT LANES')
   ui_font(11)
   textat(left+13,top+39,'Select a lane to edit its targets',.48,.64,.74)
-  local pitch=math.min(66,math.max(44,math.floor((gfx.h-top-117)/8)))
+  local pitch=math.min(66,math.max(44,math.floor((UI_H-top-125)/8)))
   for lane=1,8 do
     local y=top+70+(lane-1)*pitch
     local base=LANE_BASE+(lane-1)*6
@@ -2198,48 +2273,76 @@ local function draw_patchbay(clicked,down)
   local base=LANE_BASE+(selected_lane-1)*6
   local source_a=math.floor(param_value(base)+.5)
   local source_b=math.floor(param_value(base+2)+.5)
-  ui_font(17)
-  textat(right+16,top+10,string.format('LANE %02d   /   SIGNAL PATH',selected_lane),.91,.97,1)
+  heading(right+16,top+12,string.format('LANE %02d   /   SIGNAL PATH',selected_lane))
   btn(right+rw-152,top+8,138,27,'Edit mix',clicked,function()
     tab=3
-    local vis=math.max(1,math.min(8,math.floor((gfx.h-227)/60)))
+    local vis=math.max(1,math.min(8,math.floor((UI_H-227)/60)))
     row_scroll=clamp(selected_lane-math.ceil(vis/2),0,8-vis)
   end)
-  ui_font(12)
-  local src_w=math.floor(math.min(200,(rw-390)/2))
-  src_w=math.max(125,src_w)
-  local sx=right+17
-  local sy=top+52
+  -- Signal path: source chips (colour dot, name, menu chevron), curved wires carrying
+  -- their amount, a MIX node with ports, and the output card, all centred on one line.
+  local src_w=math.max(125,math.floor(math.min(200,(rw-390)/2)))
+  local sx,sy=right+17,top+50
+  local mid=sy+35
   local cx=right+math.floor(rw*.55)
   local ox=right+rw-155
-  local r,g,b=source_color(source_a)
-  rect(sx,sy,src_w,31,r*.30,g*.30,b*.30)
-  textat(sx+9,sy+7,'A: '..(SOURCE_NAMES[source_a+1] or '?'),r,g,b)
-  if clicked and hit(sx,sy,src_w,31) then src_selector(base) end
-  r,g,b=source_color(source_b)
-  rect(sx,sy+39,src_w,31,r*.3,g*.3,b*.3)
-  textat(sx+9,sy+46,'B: '..(SOURCE_NAMES[source_b+1] or '?'),r,g,b)
-  if clicked and hit(sx,sy+39,src_w,31) then src_selector(base+2) end
-  colors(.35,.73,.77);gfx.line(sx+src_w,sy+15,cx-35,sy+52)
-  colors(.45,.56,.83);gfx.line(sx+src_w,sy+54,cx-35,sy+52)
-  rect(cx-35,sy+36,72,32,.17,.30,.36)
-  textat(cx-24,sy+43,'MIX',.83,.94,.96)
-  colors(.38,.79,.75);gfx.line(cx+37,sy+52,ox-8,sy+52)
-  rect(ox,sy+29,140,49,.14,.23,.29)
+  local function source_card(y,letter,src,param)
+    local r,g,b=source_color(src)
+    local over=hit(sx,y,src_w,31)
+    if over then gfx_set_theme(.188,.220,.275) else gfx_set_theme(.145,.169,.212) end
+    ui_fill_round(sx,y,src_w,31,6)
+    gfx_set_theme(r,g,b); gfx.circle(sx+15,y+15,4,1,1)
+    gfx_set_theme(.467,.518,.588); gfx.x,gfx.y=sx+27,y+8; gfx.drawstr(letter)
+    if src==0 then gfx_set_theme(.647,.686,.749) else gfx_set_theme(.871,.890,.922) end
+    gfx.x,gfx.y=sx+43,y+8; gfx.drawstr(SOURCE_NAMES[src+1] or '?')
+    gfx_set_theme(.647,.686,.749)
+    gfx.line(sx+src_w-19,y+13,sx+src_w-15,y+17,1); gfx.line(sx+src_w-15,y+17,sx+src_w-11,y+13,1)
+    if clicked and over then src_selector(param) end
+    if src==0 then return .30,.34,.40 end
+    return r,g,b
+  end
+  local function wire(x1,y1,x2,y2,amount,r,g,b)
+    gfx_set_theme(r,g,b)
+    local px_,py_=x1,y1
+    for i=1,24 do
+      local t=i/24
+      local nx,ny=x1+(x2-x1)*t,y1+(y2-y1)*t*t*(3-2*t)
+      gfx.line(px_,py_,nx,ny,1); px_,py_=nx,ny
+    end
+    -- Amount badge a third of the way along, where the two wires are furthest apart.
+    local label=string.format('%+.2f',amount)
+    local tw=gfx.measurestr(label)
+    local bx,by=x1+(x2-x1)*.3-tw/2-7, y1+(y2-y1)*.216-9
+    gfx_set_theme(.110,.125,.161); ui_fill_round(bx,by,tw+14,18,9)
+    gfx_set_theme(r,g,b); gfx.roundrect(bx,by,tw+14,18,9,1)
+    gfx_set_theme(.871,.890,.922); gfx.x,gfx.y=bx+7,by+2; gfx.drawstr(label)
+  end
+  local ar,ag,ab=source_card(sy,'A',source_a,base)
+  local br,bg,bb=source_card(sy+39,'B',source_b,base+2)
+  local mx,mw,mh=cx-36,72,36
+  wire(sx+src_w,sy+15,mx,mid-7,param_value(base+1),ar,ag,ab)
+  wire(sx+src_w,sy+54,mx,mid+7,param_value(base+3),br,bg,bb)
+  gfx_set_theme(.384,.902,.812); gfx.line(mx+mw,mid,ox,mid,1)
+  gfx_set_theme(.145,.169,.212); ui_fill_round(mx,mid-mh/2,mw,mh,8)
+  gfx_set_theme(.282,.322,.380); gfx.roundrect(mx,mid-mh/2,mw,mh,8,1)
+  gfx_set_theme(.871,.890,.922)
+  local tw=gfx.measurestr('MIX'); gfx.x,gfx.y=mx+(mw-tw)/2,mid-8; gfx.drawstr('MIX')
+  gfx_set_theme(ar,ag,ab); gfx.circle(mx,mid-7,3,1,1)
+  gfx_set_theme(br,bg,bb); gfx.circle(mx,mid+7,3,1,1)
+  gfx_set_theme(.384,.902,.812); gfx.circle(mx+mw,mid,3,1,1); gfx.circle(ox,mid,3,1,1)
   local output=param_norm(OUTPUT_BASE+selected_lane-1)
-  rect(ox+9,sy+55,122,10,.15,.25,.32)
-  rect(ox+9,sy+55,122*output,10,.33,.81,.74)
-  textat(ox+10,sy+35,string.format('OUTPUT  %.3f',output),.82,.94,.99)
-  textat(sx+src_w+7,sy+3,string.format('%+.2f',param_value(base+1)),.53,.78,.78)
-  textat(sx+src_w+7,sy+65,string.format('%+.2f',param_value(base+3)),.53,.66,.86)
+  gfx_set_theme(.145,.169,.212); ui_fill_round(ox,mid-25,140,50,8)
+  gfx_set_theme(.467,.518,.588); gfx.x,gfx.y=ox+12,mid-19; gfx.drawstr('OUTPUT')
+  local value=string.format('%.3f',output); tw=gfx.measurestr(value)
+  gfx_set_theme(.871,.890,.922); gfx.x,gfx.y=ox+128-tw,mid-19; gfx.drawstr(value)
+  gfx_set_theme(.110,.125,.161); ui_fill_round(ox+12,mid+8,116,6,3)
+  if output>0 then gfx_set_theme(.384,.902,.812); ui_fill_round(ox+12,mid+8,math.max(6,116*output),6,3) end
 
   local list_y=top+144
-  local bottom=gfx.h-50
+  local bottom=UI_H-50
   local list_h=math.max(126,math.min(252,math.floor((bottom-list_y)*.53)))
   rect(right,list_y,rw,list_h,.102,.143,.186)
-  ui_font(15)
-  textat(right+13,list_y+9,'DESTINATIONS  ('..#(links[selected_lane] or {})..')',.88,.94,.99)
-  ui_font(12)
+  heading(right+16,list_y+10,'DESTINATIONS  ('..#(links[selected_lane] or {})..')')
   btn(right+rw-296,list_y+6,91,26,'Touched',clicked,function()
     local fx,p=touched()
     if fx then assign(selected_lane,fx,p);rescan();selected_target=#(links[selected_lane] or {}) end
@@ -2284,9 +2387,7 @@ local function draw_patchbay(clicked,down)
   local inspect_y=list_y+list_h+12
   local inspect_h=math.max(80,bottom-inspect_y)
   rect(right,inspect_y,rw,inspect_h,.105,.145,.19)
-  ui_font(15)
-  textat(right+15,inspect_y+10,'DESTINATION RANGE',.90,.96,1)
-  ui_font(12)
+  heading(right+16,inspect_y+12,'DESTINATION RANGE')
   local t=selected_destination()
   if not t then
     textat(right+15,inspect_y+54,'Select a destination above to edit its range.',.56,.73,.82)
@@ -2364,7 +2465,7 @@ local function draw(clicked,down)
   elseif matrix_view=='flow' then draw_flow_matrix(clicked,down)
   else draw_general_matrix(clicked,down) end
   if tab==5 and source_scroll>0 then draw_header(false,true) end
-  rect(0,gfx.h-44,gfx.w,44,.075,.115,.15)
+  rect(0,UI_H-44,UI_W,44,.075,.115,.15)
   ui_font(12)
   local hint=tab==3 and 'Select a lane number for its Patchbay. Drag bars to edit mixing; right-click for exact values.'
              or tab==4 and 'Click the A/B source cards to change sources; Edit mix changes amounts. Destination ranges save with the project.'
@@ -2379,8 +2480,8 @@ local function draw(clicked,down)
              or tab==7 and matrix_view=='flow' and 'Live lane scopes show actual JSFX outputs. Source-to-route wiring is editable; route wires show topology, not audio-rate telemetry.'
              or tab==7 and 'Cross-modulate rates, phases, depths or lane amounts. Choose Signal Flow for visual route editing.'
              or 'Drag bars to edit; right-click a bar for exact values. Modulation continues when this manager is closed.'
-  textat(18,gfx.h-41,hint,.51,.67,.77)
-  textat(18,gfx.h-23,message:sub(1,170),.44,.83,.77)
+  textat(18,UI_H-41,hint,.51,.67,.77)
+  textat(18,UI_H-23,message:sub(1,170),.44,.83,.77)
 end
 
 local function finish_drag()
@@ -2430,6 +2531,7 @@ local old_down=false
 local old_right=false
 local function loop()
   if gfx.getchar()<0 then return end  -- no defer => ReaScript terminates
+  ui_frame()
   if track and not reaper.ValidatePtr2(0,track,'MediaTrack*') then
     track=reaper.GetSelectedTrack(0,0) or reaper.GetMasterTrack(0)
     need_scan=true
@@ -2438,16 +2540,16 @@ local function loop()
   if tab==7 and matrix_view=='flow' then flow_snapshot() end
   if tab==4 and (gfx.mouse_wheel or 0)~=0 then
     local targets=links[selected_lane] or {}
-    local vis=math.max(1,math.floor((math.max(126,math.min(252,math.floor((gfx.h-50-(137+144))*.53)))-50)/40))
+    local vis=math.max(1,math.floor((math.max(126,math.min(252,math.floor((UI_H-50-(137+144))*.53)))-50)/40))
     dest_scroll=clamp(dest_scroll-(gfx.mouse_wheel>0 and 1 or -1),0,math.max(0,#targets-vis))
     gfx.mouse_wheel=0
   end
   if tab==5 and (gfx.mouse_wheel or 0)~=0 then
-    source_scroll=clamp(source_scroll-(gfx.mouse_wheel>0 and 45 or -45),0,math.max(0,746-(gfx.h-44)))
+    source_scroll=clamp(source_scroll-(gfx.mouse_wheel>0 and 45 or -45),0,math.max(0,746-(UI_H-44)))
     gfx.mouse_wheel=0
   end
   if tab==3 and (gfx.mouse_wheel or 0)~=0 then
-    local vis=math.max(1,math.min(8,math.floor((gfx.h-227)/60)))
+    local vis=math.max(1,math.min(8,math.floor((UI_H-227)/60)))
     row_scroll=math.max(0,math.min(8-vis,row_scroll-(gfx.mouse_wheel>0 and 1 or -1)))
     gfx.mouse_wheel=0
   end
@@ -2465,5 +2567,6 @@ local function loop()
 end
 
 gfx.init(APP,win_w,win_h,0)
+ui_frame()
 rescan()
 loop()
