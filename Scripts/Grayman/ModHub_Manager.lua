@@ -27,15 +27,21 @@ do
     elseif b >= r and b >= g - .05 and chroma < .3 then
       -- Blue-grey: keep 60% of the colour around its luminance.
       r, g, b = luma + (r - luma)*.6, luma + (g - luma)*.6, luma + (b - luma)*.6
+      if luma > .45 then
+        -- Text and light lines: 30% toward near-white. gfx draws at 1x on Retina screens,
+        -- and the upscaled strokes read dimmer than their colour suggests.
+        r, g, b = r + (.94 - r)*.3, g + (.95 - g)*.3, b + (.97 - b)*.3
+      end
     end
     return raw_set(r, g, b, a, ...)
   end
 end
 
--- Funnel Sans when installed (gfx falls back to its default face otherwise), scaled to the
--- size Arial had at the same pixel height because its lowercase is shorter.
+-- Funnel Sans Medium when installed (gfx falls back to its default face otherwise). Larger
+-- than the 1.09 that matches Arial's size: gfx text is drawn at 1x and upscaled on Retina
+-- screens, so small thin text needs the extra size and weight to stay readable.
 -- Global, not local: the main chunk is at Lua's 200-local limit.
-function ui_font(size) gfx.setfont(1, 'Funnel Sans', math.floor(size*1.09 + .5)) end
+function ui_font(size) gfx.setfont(1, 'Funnel Sans Medium', math.floor(size*1.2 + .5)) end
 local FX_INSTALL = 'JS:ModHub_Hub.jsfx'
 local NUM_LANES = 8
 local OUTPUT_BASE = 76  -- JSFX slider77, zero-based param index
@@ -2108,7 +2114,7 @@ local function endpoint_bar(x,y,w,h,fx,p,which,clicked,down)
 end
 
 local function source_color(idx)
-  local palette={{.31,.39,.46},{.26,.78,.76},{.40,.65,.91},
+  local palette={{.47,.54,.61},{.26,.78,.76},{.40,.65,.91},
     {.69,.57,.91},{.92,.66,.40},{.47,.78,.56},
     {.84,.53,.76},{.82,.67,.39},{.58,.72,.88}}
   local c=palette[idx+1] or palette[1]
