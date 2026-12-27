@@ -11,6 +11,7 @@ local FX_MARKER = 'ModHub Hub v1.2'
 -- (#62E6CF), and other hues (amber, pink, purple) keep their meaning unchanged.
 do
   local raw_set = gfx.set
+  gfx_set_theme = raw_set -- exact theme colours, bypassing the mapping below
   local ACCENT = {0x62/255, 0xE6/255, 0xCF/255}
   local SELECTED = {0x38/255, 0x52/255, 0x5C/255}
   function gfx.set(r, g, b, a, ...)
@@ -41,6 +42,15 @@ end
 -- than the 1.09 that matches Arial's size: gfx text is drawn at 1x and upscaled on Retina
 -- screens, so small thin text needs the extra size and weight to stay readable.
 -- Global, not local: the main chunk is at Lua's 200-local limit.
+-- Filled rounded rectangle in the current colour: gfx only has an outline version.
+function ui_fill_round(x,y,w,h,rad)
+  if rad < 2 then gfx.rect(x,y,w,h,1) return end
+  gfx.rect(x+rad,y,w-2*rad,h,1)
+  gfx.rect(x,y+rad,rad,h-2*rad,1); gfx.rect(x+w-rad,y+rad,rad,h-2*rad,1)
+  local r1 = rad - 1
+  gfx.circle(x+r1,y+r1,r1,1,1); gfx.circle(x+w-rad,y+r1,r1,1,1)
+  gfx.circle(x+r1,y+h-rad,r1,1,1); gfx.circle(x+w-rad,y+h-rad,r1,1,1)
+end
 function ui_font(size) gfx.setfont(1, 'Funnel Sans Medium', math.floor(size*1.2 + .5)) end
 local FX_INSTALL = 'JS:ModHub_Hub.jsfx'
 local NUM_LANES = 8
@@ -549,18 +559,41 @@ local function textat(x,y,s,r,g,b)
   gfx.x=x; gfx.y=y; gfx.drawstr(tostring(s))
 end
 local function rect(x,y,w,h,r,g,b)
-  colors(r or .12,g or .16,b or .21); gfx.rect(x,y,w,h,1)
+  colors(r or .12,g or .16,b or .21)
+  -- Soft corners: cards and panels 7px, smaller shapes up to half their height (thin
+  -- bars become pills). 1px lines and the full-window background stay square.
+  local rad = math.min(h >= 60 and 7 or 5, math.floor(math.min(w, h)/2))
+  if w >= gfx.w - 1 then rad = 0 end
+  ui_fill_round(x,y,w,h,rad)
 end
 local function hit(x,y,w,h)
   return gfx.mouse_x>=x and gfx.mouse_x<x+w and gfx.mouse_y>=y and gfx.mouse_y<y+h
 end
-local function btn(x,y,w,h,label,clicked,fn,active)
-  rect(x,y,w,h,active and .19 or .17,active and .40 or .23,active and .47 or .3)
-  textat(x+9,y+7,label,active and .91 or .75,active and .98 or .86, .97)
-  if hit(x,y,w,h) then
-    rect(x,y+h-2,w,2,.35,.82,.83)
-    if clicked and fn then fn() end
+-- Buttons in the SampleLib style: rounded slate fill, centred text, lighter on hover;
+-- the active one is a faint teal chip with a teal outline and teal text. style 'tab' is
+-- for the editor tab strip.
+local function btn(x,y,w,h,label,clicked,fn,active,style)
+  local over = hit(x,y,w,h)
+  local rad = math.min(6, math.floor(h/2))
+  if style == 'tab' then
+    -- Tabs sit in a strip: text only, a soft fill on hover, a raised fill when selected.
+    if active then gfx_set_theme(.188,.220,.275); ui_fill_round(x,y,w,h,rad)
+    elseif over then gfx_set_theme(.188,.220,.275,.5); ui_fill_round(x,y,w,h,rad) end
+    if active or over then gfx_set_theme(.94,.95,.97) else gfx_set_theme(.66,.70,.77) end
+  elseif active then
+    gfx_set_theme(.122,.227,.235); ui_fill_round(x,y,w,h,rad)
+    gfx_set_theme(.384,.902,.812,.55); gfx.roundrect(x,y,w-1,h-1,rad,1)
+    gfx_set_theme(.384,.902,.812)
+  else
+    if over then gfx_set_theme(.188,.220,.275) else gfx_set_theme(.145,.169,.212) end
+    ui_fill_round(x,y,w,h,rad)
+    if over then gfx_set_theme(.94,.95,.97) else gfx_set_theme(.80,.83,.88) end
   end
+  label = tostring(label)
+  local tw, th = gfx.measurestr(label)
+  gfx.x = math.floor(x + math.max(8, (w - tw)/2)); gfx.y = math.floor(y + (h - th)/2)
+  gfx.drawstr(label)
+  if over and clicked and fn then fn() end
 end
 local function param_value(p)
   if hub<0 then return 0 end
@@ -1901,13 +1934,14 @@ local function draw_header(clicked, overlay)
   btn(gfx.w-220,37,100,27,'FX Switch',clicked,function()tab=9;need_scan=true end,tab==9)
   btn(gfx.w-112,37,93,27,'Gate Grid',clicked,function() tab=8 end,tab==8)
   textat(790,63,hub<0 and 'No hub on selected track' or ('FX slot '..(hub+1)..'  |  '..NUM_LANES..' lanes'),.5,.77,.71)
-  btn(19,78,138,34,'LFOs',clicked,function() tab=1 end,tab==1)
-  btn(166,78,215,34,'XY / Random / Follower',clicked,function() tab=2 end,tab==2)
-  btn(390,78,154,34,'Routing matrix',clicked,function() tab=3 end,tab==3)
-  btn(553,78,185,34,'Patchbay / Targets',clicked,function() tab=4; need_scan=true end,tab==4)
-  btn(747,78,157,34,'Curve / Steps',clicked,function() tab=5 end,tab==5)
-  btn(913,78,172,34,'Mod -> Mod',clicked,function() tab=6 end,tab==6)
-  btn(1094,78,147,34,'Mod Matrix',clicked,function() tab=7 end,tab==7)
+  gfx_set_theme(.110,.125,.161); ui_fill_round(13,74,math.min(gfx.w-13,1247)-13,42,9)
+  btn(19,78,138,34,'LFOs',clicked,function() tab=1 end,tab==1,'tab')
+  btn(166,78,215,34,'XY / Random / Follower',clicked,function() tab=2 end,tab==2,'tab')
+  btn(390,78,154,34,'Routing matrix',clicked,function() tab=3 end,tab==3,'tab')
+  btn(553,78,185,34,'Patchbay / Targets',clicked,function() tab=4; need_scan=true end,tab==4,'tab')
+  btn(747,78,157,34,'Curve / Steps',clicked,function() tab=5 end,tab==5,'tab')
+  btn(913,78,172,34,'Mod -> Mod',clicked,function() tab=6 end,tab==6,'tab')
+  btn(1094,78,147,34,'Mod Matrix',clicked,function() tab=7 end,tab==7,'tab')
   -- At docked widths, the regular seven-tab strip overflows. A compact
   -- fallback menu keeps EVERY editor (including Flow) reachable.
   if gfx.w<1245 then
