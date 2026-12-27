@@ -2172,19 +2172,25 @@ local function draw_routing(clicked,down)
       selected_lane=lane;selected_target=1;dest_scroll=0;tab=4
     end)
     btn(78,yy+4,118,27,SOURCE_NAMES[srcA+1] or '?',clicked,function() src_selector(base) end)
-    edit_bar(208,yy+10,102,16,base+1,clicked,down)
-    textat(234,yy+30,string.format('%+.2f',param_value(base+1)),.66,.78,.89)
+    -- Values centred under their sliders; the destination summary sits under the
+    -- Touched / Browse / Unlink buttons it belongs to, clear of the value line.
+    local function under(x,w,label)
+      gfx_set_theme(.647,.686,.749)
+      gfx.x,gfx.y=x+(w-gfx.measurestr(label))/2,yy+33; gfx.drawstr(label)
+    end
+    edit_bar(208,yy+8,102,20,base+1,clicked,down)
+    under(208,102,string.format('%+.2f',param_value(base+1)))
     btn(334,yy+4,117,27,SOURCE_NAMES[srcB+1] or '?',clicked,function() src_selector(base+2) end)
-    edit_bar(463,yy+10,96,16,base+3,clicked,down)
-    textat(483,yy+30,string.format('%+.2f',param_value(base+3)),.66,.78,.89)
-    edit_bar(579,yy+10,82,16,base+4,clicked,down)
-    textat(596,yy+30,string.format('%.2f',param_value(base+4)),.66,.78,.89)
-    edit_bar(686,yy+10,77,16,base+5,clicked,down)
-    textat(702,yy+30,string.format('%.2f',param_value(base+5)),.66,.78,.89)
+    edit_bar(463,yy+8,96,20,base+3,clicked,down)
+    under(463,96,string.format('%+.2f',param_value(base+3)))
+    edit_bar(579,yy+8,82,20,base+4,clicked,down)
+    under(579,82,string.format('%.2f',param_value(base+4)))
+    edit_bar(686,yy+8,77,20,base+5,clicked,down)
+    under(686,77,string.format('%.2f',param_value(base+5)))
     local out=param_norm(OUTPUT_BASE+lane-1)
-    rect(787,yy+11,130,16,.085,.12,.17)
-    rect(787,yy+11,130*out,16,.26,.79,.72)
-    textat(814,yy+31,string.format('%.3f',out),.76,.87,.96)
+    gfx_set_theme(.075,.086,.110); ui_fill_round(787,yy+15,130,6,3)
+    if out>0 then gfx_set_theme(.384,.902,.812); ui_fill_round(787,yy+15,math.max(6,130*out),6,3) end
+    under(787,130,string.format('%.3f',out))
     btn(942,yy+4,82,27,'Touched',clicked,function()
       local fx,p=touched()
       if fx then assign(lane,fx,p) end
@@ -2192,8 +2198,16 @@ local function draw_routing(clicked,down)
     btn(1032,yy+4,81,27,'Browse',clicked,function() browse(lane) end)
     btn(1121,yy+4,81,27,'Unlink',clicked,function() unassign_lane(lane) end)
     local targets=links[lane] or {}
-    local detail=(#targets==0) and 'No destinations' or (#targets..' target(s): '..targets[1].name)
-    textat(79,yy+37,detail:sub(1,80),.50,.65,.74)
+    local detail
+    if #targets==0 then
+      detail='No destinations'; gfx_set_theme(.467,.518,.588)
+    else
+      detail=targets[1].name..(#targets>1 and ('  +'..(#targets-1)..' more') or '')
+      gfx_set_theme(.871,.890,.922)
+    end
+    local maxw=math.max(1215,UI_W-37)+18-942-12
+    while #detail>4 and gfx.measurestr(detail)>maxw do detail=detail:sub(1,-5)..'...' end
+    gfx.x,gfx.y=944,yy+36; gfx.drawstr(detail)
   end
 end
 
