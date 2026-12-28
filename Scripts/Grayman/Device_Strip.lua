@@ -1,9 +1,9 @@
 -- @description Device Strip: the selected track's effects side by side, with their main controls
 -- @author Graham
--- @version 0.1
+-- @version 0.2
 -- @about
 --   Requires ReaImGui 0.9 or newer (ReaPack: ReaTeam Extensions > ReaImGui).
---   Shows the selected track's effects as devices. Drag them to reorder, turn their controls, switch them on and off.
+--   Shows the selected track's effects as devices. Drag them to reorder, turn their controls from pages of eight, by mouse or with a MIDI controller.
 
 local r = reaper
 local TITLE = "Device Strip"
@@ -11,6 +11,7 @@ local dir = debug.getinfo(1, "S").source:match("^@?(.*[/\\])") or ""
 local U = dofile(dir .. "Suite_ui.lua")(TITLE)
 if not U then return end
 local L = dofile(dir .. "Device_lib.lua")
+local M = dofile(dir .. "Remote_lib.lua")
 local ImGui, ctx, C, F = U.ImGui, U.ctx, U.C, U.F
 local alpha, box, label, button, area, tip = U.alpha, U.box, U.label, U.button, U.area, U.tip
 ImGui.SetConfigVar(ctx, ImGui.ConfigVar_Flags, ImGui.ConfigFlags_DockingEnable)
@@ -20,7 +21,8 @@ r.atexit(function() r.set_action_options(8) end)
 
 local HEAD, CELL_W, GAP, SIDE, CLOSED = 32, 64, 22, 150, 168
 local CELL, TIGHT = 92, 58 -- the height of a control, and the least it fits in
-local S = { change = -1, read = 0, closed = {}, knobs = {}, find = "" }
+local S = { change = -1, read = 0, closed = {}, knobs = {}, page = {}, active = {}, find = "" }
+local remote = { map = M.load(), read = M.reader(), hands = {} }
 
 local function later(job) S.later = job end
 local function undo_name(verb, e) return verb .. " " .. L.short_name(e.name) end
@@ -38,7 +40,9 @@ local function rescan()
     L.each(S.list, function(e)
       local k = S.knobs[e.guid]
       if not k then
-        k = { list = L.knobs(track, e) }
+        k = { pages = L.pages(track, e) }
+        k.page = math.min(S.page[e.guid] or 1, #k.pages)
+        k.list = k.pages[k.page].list
         for i, p in ipairs(k.list) do k[i] = { p = p, switch = L.is_switch(track, e.fx, p) } end
       end
       -- Names can change, as Rack Manager's macros do.
@@ -50,6 +54,16 @@ local function rescan()
     S.knobs = seen
   end
 end
+-- The device a controller turns: the last one touched on this track, or the first.
+local function active()
+  if not S.list then return end
+  local key = S.track and r.GetTrackGUID(S.track)
+  local e = S.active[key] and L.find(S.list, S.active[key])
+  if not e then L.each(S.list, function(x) if not e and not x.children then e = x end end) end
+  return e
+end
+local function activate(track, e) if not e.children then S.active[r.GetTrackGUID(track)] = e.guid end end
+local function go_to_page(e, page) S.page[e.guid], S.knobs[e.guid], S.force = page, nil, true end
 local function relearn() S.knobs, S.force = {}, true end
 
 -- ---------------------------------------------------------------- popups ---
@@ -75,10 +89,8 @@ local function choose_param(track, e)
         shown = shown + 1
         if shown > 200 then ImGui.TextDisabled(ctx, "Type to see more") break end
         if ImGui.Selectable(ctx, name .. "##" .. p) then
-          local list, at = {}, S.param_at
-          for i, q in ipairs(e.knobs.list) do list[i] = q end
-          list[at] = p
-          L.save_knobs(track, e, list) relearn()
+          e.knobs.list[S.param_at] = p
+          L.save_pages(track, e, e.knobs.pages) relearn()
           ImGui.CloseCurrentPopup(ctx)
         end
       end
@@ -100,8 +112,8 @@ local function device_menu(track, e)
   end)
   item("Duplicate", function() L.drop(track, e, e.list, e.pos + 1, true) end)
   if not e.children then
-    local _, own = L.knobs(track, e)
-    item("Show its usual controls", function() L.reset_knobs(track, e) relearn() end, false, own)
+    local _, own = L.pages(track, e)
+    item("Show its usual controls", function() L.reset_pages(track, e) S.page[e.guid] = nil relearn() end, false, own)
   end
   ImGui.Separator(ctx)
   item("Remove", function() L.remove(track, e) end)
@@ -110,7 +122,7 @@ end
 local function knob_menu(track, e, i)
   local one = e.knobs[i]
   ImGui.TextDisabled(ctx, one.name)
-  local function change(edit) local list = {} for n, p in ipairs(e.knobs.list) do list[n] = p end edit(list) L.save_knobs(track, e, list) relearn() end
+  local function change(edit) edit(e.knobs.list) L.save_pages(track, e, e.knobs.pages) relearn() end
   item("Show another control here...", function() S.param_at, S.param_for = i, e.guid S.open_param = true end)
   item("Move left", function() change(function(l) l[i], l[i - 1] = l[i - 1], l[i] end) end, false, i > 1)
   item("Move right", function() change(function(l) l[i], l[i + 1] = l[i + 1], l[i] end) end, false, i < #e.knobs)
@@ -118,6 +130,20 @@ local function knob_menu(track, e, i)
   ImGui.Separator(ctx)
   item("Modulate...", function() r.TrackFX_SetNamedConfigParm(track, e.fx, "param." .. one.p .. ".mod.visible", "1") end)
   item("Show its envelope", function() L.edit(track, "Show envelope", function() r.GetFXEnvelope(track, e.fx, one.p, true) end) r.TrackList_AdjustWindows(false) end)
+end
+
+local function page_menu(track, e)
+  local pages, at = e.knobs.pages, e.knobs.page
+  local function save(page) L.save_pages(track, e, pages) S.page[e.guid] = page relearn() end
+  for i, p in ipairs(pages) do item(p.name .. "##" .. i, function() go_to_page(e, i) end, i == at) end
+  ImGui.Separator(ctx)
+  item("Add a page", function() table.insert(pages, at + 1, { name = "Page " .. #pages + 1, list = {} }) save(at + 1) end, false, #pages < L.PAGES)
+  item("Rename page...", function()
+    local ok, name = r.GetUserInputs("Rename page", 1, "Name,extrawidth=160,separator=|", pages[at].name)
+    if ok then pages[at].name = name save(at) end
+  end)
+  item("Move page earlier", function() pages[at], pages[at - 1] = pages[at - 1], pages[at] save(at - 1) end, false, at > 1)
+  item("Remove page", function() table.remove(pages, at) save(math.max(1, at - 1)) end, false, #pages > 1)
 end
 
 -- Listing every plugin takes REAPER a second or two, so it is done a little at a time.
@@ -160,6 +186,7 @@ local function knob(track, e, i, x, y, cell, live)
   local one = e.knobs[i]
   local id = "knob" .. e.guid .. i
   area(id, x, y, CELL_W, cell - 2)
+  if ImGui.IsItemActivated(ctx) then activate(track, e) end
   local hover, turning = ImGui.IsItemHovered(ctx), S.turning
   local share = L.value(track, e.fx, one.p, one.modulated)
   if ImGui.IsItemClicked(ctx, 1) then S.menu_knob = i ImGui.OpenPopup(ctx, "knobmenu" .. e.guid) end
@@ -196,6 +223,11 @@ local function knob(track, e, i, x, y, cell, live)
     local a = FROM + SWEEP * share
     U.line(cx + math.cos(a) * radius * .3, cy + math.sin(a) * radius * .3, cx + math.cos(a) * radius * .7, cy + math.sin(a) * radius * .7, live and C.text or C.dim, 2)
   end
+  local hand = remote.hands[i]
+  if hand and hand.waiting == e.guid and not one.switch then -- where the controller's knob is, until it catches up
+    local b = FROM + SWEEP * hand.at
+    U.line(cx + math.cos(b) * (radius - 4), cy + math.sin(b) * (radius - 4), cx + math.cos(b) * (radius + 4), cy + math.sin(b) * (radius + 4), C.warning, 2.5)
+  end
   if one.modulated then U.dot(x + CELL_W - 10, y + 6, 3, C.blue) end
   local _, value = r.TrackFX_GetFormattedParamValue(track, e.fx, one.p)
   label(x + 2, names, one.name, F.small, live and C.muted or C.dim, CELL_W - 4, "centre")
@@ -210,7 +242,11 @@ local function rows_for(h)
   rows = math.min(rows, L.KNOBS // 2)
   return rows, math.min(CELL, (h - HEAD - 10) / rows)
 end
-local function columns(e, h) return math.max(2, math.ceil((#e.knobs + (#e.knobs < L.KNOBS and 1 or 0)) / (rows_for(h)))) end
+local function columns(e, h)
+  local shown = math.min(L.KNOBS, #e.knobs + 1) -- with room for the plus
+  if #e.knobs.pages > 1 then shown = L.KNOBS end -- the same width on every page
+  return math.max(2, math.ceil(shown / (rows_for(h))))
+end
 local function width(e, h)
   if e.children then
     if S.closed[e.guid] then return CLOSED end
@@ -224,10 +260,11 @@ end
 local draw_list
 local function device(track, e, x, y, h, live)
   local w = width(e, h)
+  local chosen = e == S.current and M.any(remote.map)
   local on = r.TrackFX_GetEnabled(track, e.fx)
   live = live and on and not e.offline
   local closed, moved = S.closed[e.guid], S.moving and S.moving.guid == e.guid and S.moving.far
-  box(x, y, w, h, e.children and C.workspace or C.panel, e.children and alpha(C.accent, live and .35 or .15) or C.border, 7)
+  box(x, y, w, h, e.children and C.workspace or C.panel, e.children and alpha(C.accent, live and .35 or .15) or chosen and C.accent or C.border, 7)
   box(x + 1, y + 1, w - 2, HEAD - 2, moved and C.accent_dark or C.control, nil, 6)
 
   if area("power" .. e.guid, x, y, 28, HEAD) then later(function() L.edit(track, undo_name(on and "Bypass" or "Enable", e), function() r.TrackFX_SetEnabled(track, e.fx, not on) end) end) end
@@ -236,9 +273,10 @@ local function device(track, e, x, y, h, live)
   else U.arc(x + 15, y + HEAD / 2, 4, 0, math.pi * 2, over and C.muted or C.dim, 1.5) end
 
   local has_wet = e.wet >= 0
-  local name_w = w - 28 - 24 - (has_wet and 50 or 0)
+  local paged = e.knobs.pages and #e.knobs.pages > 1 and not closed
+  local name_w = w - 28 - 24 - (has_wet and 50 or 0) - (paged and 70 or 0)
   area("name" .. e.guid, x + 28, y, name_w, HEAD)
-  if ImGui.IsItemActivated(ctx) then local mx, my = ImGui.GetMousePos(ctx) S.moving = { guid = e.guid, x = mx, y = my } end
+  if ImGui.IsItemActivated(ctx) then local mx, my = ImGui.GetMousePos(ctx) S.moving = { guid = e.guid, x = mx, y = my } activate(track, e) end
   if ImGui.IsItemDeactivated(ctx) and S.moving and S.moving.guid == e.guid then
     if not S.moving.far then later(function() r.TrackFX_Show(track, e.fx, r.TrackFX_GetFloatingWindow(track, e.fx) and 2 or 3) end) S.moving = nil
     else S.moving.drop = true end
@@ -247,6 +285,15 @@ local function device(track, e, x, y, h, live)
   if not S.moving then tip(e.name .. (e.offline and " (offline)" or "") .. "\nClick to open its window, drag to move it, right-click for more.") end
   label(x + 30, y + 8, L.short_name(e.name), F.bold, live and C.text or C.dim, name_w - 4)
 
+  if paged then
+    local px, k = x + 28 + name_w, e.knobs
+    if button("page" .. e.guid, px, y + 5, 66, 22, k.pages[k.page].name, nil, ("Page %d of %d: %s\nClick to choose, or scroll."):format(k.page, #k.pages, k.pages[k.page].name)) then activate(track, e) ImGui.OpenPopup(ctx, "pages" .. e.guid) end
+    if ImGui.IsItemHovered(ctx) then
+      local wheel = ImGui.GetMouseWheel(ctx)
+      S.wheel_used = true
+      if wheel ~= 0 then local to = math.max(1, math.min(#k.pages, k.page + (wheel < 0 and 1 or -1))) if to ~= k.page then later(function() activate(track, e) go_to_page(e, to) end) end end
+    end
+  end
   if has_wet then
     local wx, share = x + w - 74, r.TrackFX_GetParamNormalized(track, e.fx, e.wet)
     local modulated = L.modulated(track, e.fx, e.wet)
@@ -259,6 +306,7 @@ local function device(track, e, x, y, h, live)
   U.chevron(x + w - 13, y + HEAD / 2, ImGui.IsItemHovered(ctx) and C.text or C.dim, not closed) tip(closed and "Show its controls" or "Hide its controls")
 
   popup("menu" .. e.guid, function() device_menu(track, e) end)
+  popup("pages" .. e.guid, function() page_menu(track, e) end)
   if closed then
     label(x + 12, y + HEAD + 12, e.children and #e.children .. (#e.children == 1 and " effect" or " effects") or e.offline and "Offline" or "", F.small, C.dim, w - 24)
   elseif e.children then
@@ -287,6 +335,10 @@ function draw_list(track, list, x, y, h, live, right)
   for i, e in ipairs(list) do
     S.gaps[#S.gaps + 1] = { list = list, gap = i - 1, x = sx + x - GAP / 2, y = sy, h = h }
     local w = width(e, h)
+    if S.reveal == e.guid then -- a controller moved to it
+      S.reveal = nil
+      if x < S.view + 14 then ImGui.SetScrollX(ctx, x - 14) elseif x + w > S.view + S.view_w - 14 then ImGui.SetScrollX(ctx, x + w - S.view_w + 14) end
+    end
     if x + w >= S.view and x <= S.view + S.view_w then device(track, e, x, y, h, live) end -- only what can be seen
     x = x + w
     if i < #list then
@@ -330,6 +382,108 @@ local function moving(track, left, right)
   end
 end
 
+-- ------------------------------------------------------------ controller ---
+
+local function drop_hands() for _, h in pairs(remote.hands) do h.has, h.set, h.waiting = nil, nil, nil end end
+
+local function step_device(by)
+  local list, at = {}, 1
+  L.each(S.list, function(e) if not e.children then list[#list + 1] = e if e == S.current then at = #list end end end)
+  local e = list[math.max(1, math.min(#list, at + by))]
+  if e then activate(S.track, e) S.reveal = e.guid end
+end
+
+-- Runs whether or not the strip can be seen, such as behind another tab.
+local function controller()
+  local events, map, now = remote.read(), remote.map, r.time_precise()
+  if remote.learning then
+    for _, event in ipairs(events) do
+      local done = M.learn(remote.learning, event)
+      if done then
+        if done.button then map.buttons[done.button] = done.control else map.knobs, map.mode = done.knobs, M.voted(done) end
+        M.save(map) remote.learning = nil drop_hands()
+        break
+      end
+    end
+    return
+  end
+  if not S.track or not S.list or not L.valid(S.track) then return end
+  S.current = active()
+  local e = S.current
+  local place = e and e.guid .. e.knobs.page
+  if place ~= remote.place then remote.place = place drop_hands() end
+  for _, event in ipairs(events) do
+    for name, control in pairs(map.buttons) do
+      if control == event.control and event.value > 0 and e then
+        local by = name:find("^next") and 1 or -1
+        if name:find("device") then step_device(by)
+        else go_to_page(e, math.max(1, math.min(#e.knobs.pages, e.knobs.page + by))) S.reveal = e.guid end
+        return -- the rest would go to the old page
+      end
+    end
+    for i = 1, M.KNOBS do
+      local one = map.knobs[i] == event.control and e and e.knobs[i]
+      if one then
+        local hand = remote.hands[i] or {}
+        remote.hands[i] = hand
+        local share = L.value(S.track, e.fx, one.p, one.modulated)
+        local new = M.turn(map, hand, share, event.value)
+        hand.waiting = not new and e.guid or nil
+        if new then
+          if one.switch then
+            local want = new > share and 1 or new < share and 0 or share
+            if map.mode == "absolute" then want = new >= .5 and 1 or 0 end
+            new = want
+          end
+          if new ~= share then L.set(S.track, e.fx, one.p, new, one.modulated) hand.open, hand.fx, hand.p, hand.track = now, e.guid, one.p, S.track end
+          hand.set = new
+        end
+      end
+    end
+  end
+  -- A knob has no end to its movement, so a pause ends the change.
+  for _, hand in pairs(remote.hands) do
+    if hand.open and now - hand.open > .4 then
+      hand.open = nil
+      local x = L.valid(hand.track) and L.find(L.read(hand.track), hand.fx)
+      if x then L.finish(hand.track, x.fx, hand.p) end
+    end
+  end
+end
+
+local function controller_menu()
+  local map, learning = remote.map, remote.learning
+  ImGui.PushFont(ctx, F.bold) ImGui.Text(ctx, "MIDI controller") ImGui.PopFont(ctx)
+  if learning then
+    if learning.button then
+      for _, b in ipairs(M.BUTTONS) do if b[1] == learning.button then ImGui.Text(ctx, "Press the button for: " .. b[2]) end end
+    else
+      ImGui.Text(ctx, "Turn your eight knobs one after another, each a little way.")
+      ImGui.TextDisabled(ctx, #learning.knobs == 0 and "Waiting for the first knob" or #learning.knobs .. " of 8 found")
+    end
+    if ImGui.Button(ctx, "Cancel") then remote.learning = nil end
+    return
+  end
+  ImGui.TextDisabled(ctx, "It turns the outlined device, on whichever track the strip shows.")
+  local known = 0 for _ in pairs(map.knobs) do known = known + 1 end
+  if ImGui.Button(ctx, known > 0 and "Learn the knobs again" or "Learn eight knobs") then remote.learning = M.learn_knobs() end
+  if known > 0 then ImGui.SameLine(ctx) ImGui.TextDisabled(ctx, M.describe(map.knobs[1] or select(2, next(map.knobs))) .. " and " .. known - 1 .. " more") end
+  for _, b in ipairs(M.BUTTONS) do
+    if ImGui.Button(ctx, b[2]) then remote.learning = { button = b[1] } end
+    ImGui.SameLine(ctx) ImGui.TextDisabled(ctx, map.buttons[b[1]] and M.describe(map.buttons[b[1]]) or "Click, then press a button")
+  end
+  ImGui.Separator(ctx)
+  ImGui.TextDisabled(ctx, "What the knobs send")
+  ImGui.PushStyleColor(ctx, ImGui.Col_FrameBg, C.raised) ImGui.PushStyleColor(ctx, ImGui.Col_FrameBgHovered, C.border)
+  for _, mode in ipairs(M.MODES) do if ImGui.RadioButton(ctx, mode[2], map.mode == mode[1]) then map.mode = mode[1] M.save(map) drop_hands() end end
+  if map.mode == "absolute" then
+    local changed, on = ImGui.Checkbox(ctx, "Wait until a knob reaches the control's value", map.pickup)
+    if changed then map.pickup = on M.save(map) drop_hands() end
+  end
+  ImGui.PopStyleColor(ctx, 2)
+  if M.any(map) and ImGui.Button(ctx, "Forget this controller") then remote.map = { knobs = {}, buttons = {}, mode = "absolute", pickup = true } M.save(remote.map) drop_hands() end
+end
+
 -- ---------------------------------------------------------------- window ---
 
 local function side(track, h)
@@ -347,6 +501,10 @@ local function side(track, h)
   end
   if h >= 118 and button("lock", 14, y + 30, SIDE - 28, 24, S.locked and "Locked here" or "Follow selection", S.locked and "accent" or nil, S.locked and "Shows this track whatever is selected. Click to follow the selection again." or "Shows the selected track. Click to stay on this one.") then
     S.locked = not S.locked and track or nil
+  end
+  if h >= 178 then
+    if button("controller", 14, y + 90, SIDE - 28, 24, remote.learning and "Learning..." or "Controller", remote.learning and "warning" or M.any(remote.map) and "accent" or nil, "Set up a hardware MIDI controller") then ImGui.OpenPopup(ctx, "controller") end
+    popup("controller", controller_menu)
   end
   if h >= 148 then
     local docked = ImGui.GetWindowDockID(ctx) ~= 0
@@ -373,7 +531,7 @@ local function strip(track, w, h)
   S.view, S.view_w, S.gaps = ImGui.GetScrollX(ctx), w - SIDE, {}
   if ImGui.IsWindowHovered(ctx, ImGui.HoveredFlags_ChildWindows) and not ImGui.IsPopupOpen(ctx, "", ImGui.PopupFlags_AnyPopup) then
     local down, across = ImGui.GetMouseWheel(ctx)
-    if down ~= 0 or across ~= 0 then ImGui.SetScrollX(ctx, S.view - (down + across) * 60) end
+    if S.wheel_used then S.wheel_used = nil elseif down ~= 0 or across ~= 0 then ImGui.SetScrollX(ctx, S.view - (down + across) * 60) end
   end
   local mx = ImGui.GetMousePos(ctx)
   if S.moving and S.moving.far then -- near an edge, a drag scrolls
@@ -403,9 +561,10 @@ end
 
 local function loop()
   rescan()
+  controller()
   U.push_style()
   if S.dock then ImGui.SetNextWindowDockID(ctx, S.dock) S.dock = nil end
-  ImGui.SetNextWindowSize(ctx, 1180, 246, ImGui.Cond_FirstUseEver)
+  ImGui.SetNextWindowSize(ctx, 1180, 262, ImGui.Cond_FirstUseEver)
   ImGui.SetNextWindowSizeConstraints(ctx, 480, 150, 8000, 700)
   local visible, open = ImGui.Begin(ctx, TITLE, true, ImGui.WindowFlags_NoCollapse | ImGui.WindowFlags_NoScrollbar | ImGui.WindowFlags_NoScrollWithMouse)
   if visible then

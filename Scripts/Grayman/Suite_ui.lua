@@ -17,7 +17,7 @@ local COLOURS = {
   FrameBg = C.well, FrameBgHovered = C.control, FrameBgActive = C.control, TitleBg = C.workspace, TitleBgActive = C.panel, TitleBgCollapsed = C.workspace,
   Button = C.control, ButtonHovered = C.raised, ButtonActive = C.accent_dark, Header = C.accent_dark, HeaderHovered = C.raised, HeaderActive = C.accent_dark,
   ScrollbarBg = 0, ScrollbarGrab = C.border, ScrollbarGrabHovered = C.dim, ScrollbarGrabActive = C.accent,
-  ResizeGrip = 0, ResizeGripHovered = C.accent, ResizeGripActive = C.accent, TextSelectedBg = C.accent,
+  ResizeGrip = 0, ResizeGripHovered = C.accent, ResizeGripActive = C.accent, TextSelectedBg = C.accent, CheckMark = C.accent,
 }
 
 return function(title)

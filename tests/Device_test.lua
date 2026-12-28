@@ -46,17 +46,19 @@ local ok, err = xpcall(function()
   L.each(L.read(t), function(e) check(r.TrackFX_GetFXGUID(t, e.fx) == e.guid, "ids") end)
 
   -- Controls
-  local c = L.read(t)[4] local knobs, own = L.knobs(t, c)
+  local c = L.read(t)[4] local function first() local pages, chosen = L.pages(t, c) return pages[1].list, chosen, pages end
+  local knobs, own, pages = first()
   check(c.plugin:find("ReaComp") and #knobs == 8 and not own and L.param_name(t, c.fx, knobs[5]):lower():find("knee"), "ReaComp's controls: " .. tostring(L.param_name(t, c.fx, knobs[5] or 0)))
-  local before, was_own = L.knobs(t, c) L.save_knobs(t, c, { 3, 1 }) knobs, own = L.knobs(t, c) check(own and #knobs == 2 and knobs[1] == 3 and knobs[2] == 1, "chosen controls")
-  L.save_knobs(t, c, {}) knobs, own = L.knobs(t, c) check(own and #knobs == 0, "none at all") L.reset_knobs(t, c) knobs, own = L.knobs(t, c) check(not own and #knobs == 8, "back to the usual ones") if was_own then L.save_knobs(t, c, before) end
+  local _, was_own, before = first() L.save_pages(t, c, { { name = "Mine; all|mine", list = { 3, 1 } }, { name = "", list = {} } }) knobs, own, pages = first() check(#pages == 2 and pages[1].name == "Mine  all mine" and pages[2].name == "Page 2" and #pages[2].list == 0, "page names") check(own and #knobs == 2 and knobs[1] == 3 and knobs[2] == 1, "chosen controls")
+  local ident = select(2, r.TrackFX_GetNamedConfigParm(t, c.fx, "fx_ident")):gsub("^.*[/\\]", "") r.SetExtState("GraymanDeviceStrip", "knobs_" .. ident:gsub("[^%w%.%-_]", "_"), "2,0", false) knobs, own, pages = first() check(own and #pages == 1 and pages[1].name == "Main" and knobs[1] == 2 and knobs[2] == 0, "a choice saved by 0.1")
+  L.reset_pages(t, c) knobs, own, pages = first() check(not own and #knobs == 8 and #pages > 1 and pages[2].name == "Page 2", "back to the usual ones") if was_own then L.save_pages(t, c, before) end
   L.set(t, c.fx, 1, .5) L.finish(t, c.fx, 1) check(math.abs(L.value(t, c.fx, 1) - .5) < .01, "a control")
   r.TrackFX_SetNamedConfigParm(t, c.fx, "param.0.lfo.active", "1") check(L.modulated(t, c.fx, 0) and not L.modulated(t, c.fx, 1), "modulated")
   L.set(t, c.fx, 0, .25, true) check(math.abs(L.value(t, c.fx, 0, true) - .25) < .001, "baseline") check(L.modulated(t, c.fx, 0), "still modulated")
   r.TrackFX_SetNamedConfigParm(t, c.fx, "param.0.lfo.active", "0") r.TrackFX_SetNamedConfigParm(t, c.fx, "param.0.mod.active", "0")
   local rack = add("Rack Manager")
-  if rack >= 0 then local list = L.default_knobs(t, rack, "VST3: Rack Manager (Grayman)") local names = {} for _, p in ipairs(list) do names[#names + 1] = L.param_name(t, rack, p) end check(#list == 8 and names[1]:find("Macro 1") and names[8]:find("Macro 8"), "macros: " .. table.concat(names, ", ")) end
-  for _, n in ipairs({ "ModHub", "Note FX", "CurveShaper" }) do local fx = add(n) if fx >= 0 then local names = {} for _, p in ipairs(L.default_knobs(t, fx, select(2, r.TrackFX_GetFXName(t, fx)))) do names[#names + 1] = L.param_name(t, fx, p) .. (L.is_switch(t, fx, p) and "*" or "") end notes[#notes + 1] = n .. ": " .. table.concat(names, ", ") check(#names == 8, n) end end
+  if rack >= 0 then local pages = L.default_pages(t, rack, "VST3: Rack Manager (Grayman)") local list = pages[1].list check(#pages == 1, "only macros") local names = {} for _, p in ipairs(list) do names[#names + 1] = L.param_name(t, rack, p) end check(#list == 8 and names[1]:find("Macro 1") and names[8]:find("Macro 8"), "macros: " .. table.concat(names, ", ")) end
+  for _, n in ipairs({ "ModHub", "Note FX", "CurveShaper", "ReaEQ", "ReaDelay" }) do local fx = add(n) if fx >= 0 then local names = {} for _, g in ipairs(L.default_pages(t, fx, select(2, r.TrackFX_GetFXName(t, fx)))) do names[#names + 1] = g.name .. " " .. #g.list end notes[#notes + 1] = n .. ": " .. table.concat(names, ", ") check(#names > 1, n) end end
   local n = r.TrackFX_GetCount(t) L.remove(t, L.read(t)[1]) check(r.TrackFX_GetCount(t) == n - 1, "removed") r.Undo_DoUndo2(0) check(r.TrackFX_GetCount(t) == n, "and back")
   local start = r.time_precise() for _ = 1, 20 do L.read(t) end notes[#notes + 1] = ("Reading a chain of %d took %.2f ms"):format(n, (r.time_precise() - start) * 50)
 end, debug.traceback)

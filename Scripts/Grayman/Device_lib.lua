@@ -4,8 +4,8 @@
 
 local r = reaper
 local M = {}
-M.VERSION = "0.1"
-M.KNOBS = 8
+M.VERSION = "0.2"
+M.KNOBS, M.PAGES = 8, 16
 local NESTED = 0x2000000 -- where REAPER's ids for effects in containers begin
 local SECTION = "GraymanDeviceStrip"
 local UNDO_FX = 2
@@ -105,12 +105,21 @@ end
 
 -- -------------------------------------------------------------- controls ---
 
--- Controls worth showing first, for plugins whose first parameters aren't the useful ones.
+-- Pages of controls for plugins whose own order isn't the useful one. The rest follow, unless only is set.
+local function numbered(name, from, to) local out = {} for i = from, to do out[#out + 1] = name:format(i) end return out end
 local FAVOURITES = {
-  { "Rack Manager", { "Macro 1", "Macro 2", "Macro 3", "Macro 4", "Macro 5", "Macro 6", "Macro 7", "Macro 8" } },
-  { "ReaComp", { "Threshold", "Ratio", "Attack", "Release", "Knee", "Wet", "Dry", "Pre-comp" } },
-  { "ModHub", { "Scene select (automatable; MIDI ch16)", "XY X", "XY Y", "LFO 1 Period beats", "LFO 2 Period beats", "LFO 3 Period beats", "LFO 4 Period beats", "Random Period beats" } },
-  { "Note FX", { "Chance", "Chord", "Arpeggio", "Scale", "Strum", "Echo", "Rate", "Octaves" } },
+  { "Rack Manager", { "Macros", numbered("Macro %d", 1, 8) }, only = true },
+  { "ReaComp", { "Main", { "Threshold", "Ratio", "Attack", "Release", "Knee", "Wet", "Dry", "Pre-comp" } } },
+  { "ModHub", { "Main", { "Scene select (automatable; MIDI ch16)", "XY X", "XY Y", "LFO 1 Period beats", "LFO 2 Period beats", "LFO 3 Period beats", "LFO 4 Period beats", "Random Period beats" } },
+    { "LFO 1 and 2", { "LFO 1 Shape", "LFO 1 Sync", "LFO 1 Rate Hz", "LFO 1 Phase degrees", "LFO 2 Shape", "LFO 2 Sync", "LFO 2 Rate Hz", "LFO 2 Phase degrees" } },
+    { "LFO 3 and 4", { "LFO 3 Shape", "LFO 3 Sync", "LFO 3 Rate Hz", "LFO 3 Phase degrees", "LFO 4 Shape", "LFO 4 Sync", "LFO 4 Rate Hz", "LFO 4 Phase degrees" } },
+    { "Random, follower", { "Random Rate Hz", "Random Sync", "Random Period beats", "Follower Attack ms", "Follower Release ms", "Follower Gain" } }, only = true },
+  { "Note FX", { "Modules", { "Chance", "Chord", "Arpeggio", "Scale", "Strum", "Echo", "Rate", "Octaves" } },
+    { "Arpeggio", { "Order", "Rate", "Steps", "Octaves", "Swing", "Length", "Start", "Latch" } },
+    { "Chance", { "Notes that play", "Chance applies to", "Vary velocity", "Pattern of bars" } },
+    { "Chord", { "Chord note 1", "Chord note 2", "Chord note 3", "Chord note 4", "Chord note 5", "Inversion", "Added notes", "Chord steps" } },
+    { "Strum, echo", { "Strum direction", "Time between notes", "Fade", "Echo time", "Echoes", "Echo level", "Echo shift" } },
+    { "Scale", { "Key", "Own root", "Own scale", "Other notes" } }, only = true },
 }
 local JUNK = { "^bypass$", "^delta$", "^resvd", "^reserved", "midi cc", "^internal", "^param ?%d+$", "^program$", "^%-$", "^$" }
 
@@ -124,40 +133,83 @@ local function key(track, fx, plugin)
   local ident = (config(track, fx, "fx_ident") or plugin):gsub("^.*[/\\]", "")
   return "knobs_" .. ident:gsub("[^%w%.%-_]", "_")
 end
-function M.default_knobs(track, fx, plugin)
-  local count, out, used = M.own_params(track, fx), {}, {}
-  local function take(p) if #out < M.KNOBS and not used[p] then used[p] = true out[#out + 1] = p end end
+-- A name for a page from the words its controls share, such as "Band 2".
+local function page_name(names, number)
+  if #names > 1 then
+    local words = {}
+    for w in names[1]:gmatch("[%w%.]+") do words[#words + 1] = w end
+    local shared = {}
+    for _, w in ipairs(words) do
+      local all = true
+      for _, n in ipairs(names) do all = all and (" " .. n:gsub("[^%w%.]+", " ") .. " "):find(" " .. w .. " ", 1, true) ~= nil end
+      if all then shared[#shared + 1] = w end
+    end
+    local name = table.concat(shared, " ")
+    if #name >= 3 then return name end
+  end
+  return number == 1 and "Main" or "Page " .. number
+end
+-- Pages of { name, list of parameters }
+function M.default_pages(track, fx, plugin)
+  local count, pages, used, only = math.min(M.own_params(track, fx), 300), {}, {}, false
   for _, f in ipairs(FAVOURITES) do
     if plugin:find(f[1], 1, true) then
       local at = {}
-      for p = 0, math.min(count, 300) - 1 do
-        local _, ident = r.TrackFX_GetParamIdent(track, fx, p)
-        at[M.param_name(track, fx, p)] = p
+      for p = 0, count - 1 do
+        local name, _, ident = M.param_name(track, fx, p), r.TrackFX_GetParamIdent(track, fx, p)
+        at[name] = at[name] or p
         local macro = ident:lower():match("macro(%d+)$") -- Rack Manager renames its macros
         if macro then at["Macro " .. tonumber(macro)] = p end
       end
-      for _, name in ipairs(f[2]) do if at[name] then take(at[name]) end end
+      for i = 2, #f do
+        local list = {}
+        for _, name in ipairs(f[i][2]) do if at[name] then list[#list + 1] = at[name] used[at[name]] = true end end
+        if #list > 0 then pages[#pages + 1] = { name = f[i][1], list = list } end
+      end
+      only = f.only and #pages > 0
     end
   end
-  for p = 0, math.min(count, 300) - 1 do
-    if #out == M.KNOBS then break end
-    local name, junk = M.param_name(track, fx, p):lower(), false
-    for _, pattern in ipairs(JUNK) do junk = junk or name:find(pattern) ~= nil end
-    if not junk then take(p) end
+  if only then return pages end
+  local list, names = {}, {}
+  local function close()
+    if #list > 0 and #pages < M.PAGES then pages[#pages + 1] = { name = page_name(names, #pages + 1), list = list } end
+    list, names = {}, {}
   end
-  return out
+  for p = 0, count - 1 do
+    local name = M.param_name(track, fx, p)
+    local junk = used[p] or false
+    for _, pattern in ipairs(JUNK) do junk = junk or name:lower():find(pattern) ~= nil end
+    if not junk then
+      list[#list + 1], names[#names + 1] = p, name
+      if #list == M.KNOBS then close() end
+    end
+  end
+  close()
+  if #pages == 0 then pages[1] = { name = "Main", list = {} } end
+  return pages
 end
--- The parameters shown for a plugin, the same wherever it is used.
-function M.knobs(track, e)
-  if e.children then return {} end
+-- The pages for a plugin, the same wherever it is used, and whether they were chosen by hand.
+-- Saved as "name|1,2,3;name|4,5". Version 0.1 saved one list, without a name.
+function M.pages(track, e)
+  if e.children then return { { name = "", list = {} } }, false end
   local saved = r.GetExtState(SECTION, key(track, e.fx, e.plugin))
-  if saved == "" then return M.default_knobs(track, e.fx, e.plugin), false end
-  local out, count = {}, r.TrackFX_GetNumParams(track, e.fx)
-  for p in saved:gmatch("%d+") do if tonumber(p) < count then out[#out + 1] = tonumber(p) end end
-  return out, true
+  if saved == "" then return M.default_pages(track, e.fx, e.plugin), false end
+  local pages, count = {}, r.TrackFX_GetNumParams(track, e.fx)
+  for part in saved:gmatch("[^;]+") do
+    local name, numbers = part:match("^(.-)|(.*)$")
+    local list = {}
+    for p in (numbers or part):gmatch("%d+") do if tonumber(p) < count and #list < M.KNOBS then list[#list + 1] = tonumber(p) end end
+    pages[#pages + 1] = { name = name or "Main", list = list }
+  end
+  return pages, true
 end
-function M.save_knobs(track, e, list) r.SetExtState(SECTION, key(track, e.fx, e.plugin), #list > 0 and table.concat(list, ",") or "none", true) end
-function M.reset_knobs(track, e) r.DeleteExtState(SECTION, key(track, e.fx, e.plugin), true) end
+function M.clean_name(name) return (name:gsub("[|;\r\n]", " "):gsub("^%s+", ""):gsub("%s+$", "")) end
+function M.save_pages(track, e, pages)
+  local out = {}
+  for i, p in ipairs(pages) do local name = M.clean_name(p.name) out[i] = (name ~= "" and name or "Page " .. i) .. "|" .. table.concat(p.list, ",") end
+  r.SetExtState(SECTION, key(track, e.fx, e.plugin), table.concat(out, ";"), true)
+end
+function M.reset_pages(track, e) r.DeleteExtState(SECTION, key(track, e.fx, e.plugin), true) end
 
 local MOVERS = { "mod.active", "plink.active" }
 function M.modulated(track, fx, p)
