@@ -533,7 +533,7 @@ void RackEditor::Navigator::mouseDrag(const MouseEvent& e) { view.showFraction(d
 RackEditor::RackEditor(RackProcessor& p) : AudioProcessorEditor(&p), plugin(p), lanes(p), strip(p), panel(p) {
     setLookAndFeel(&look);
     setWantsKeyboardFocus(true);
-    for (auto* c : std::initializer_list<Component*> { &enabled, &menu, &length, &grid, &add, &lanes, &undo, &redo, &navigator, &zoomOut, &zoomIn, &fit, &strip, &showMacros }) addAndMakeVisible(c);
+    for (auto* c : std::initializer_list<Component*> { &enabled, &menu, &length, &grid, &add, &lanes, &undo, &redo, &navigator, &zoomOut, &zoomIn, &fit, &strip, &showMacros, &build }) addAndMakeVisible(c);
     addChildComponent(panel);
     addChildComponent(picker);
     for (int n : bars) length.addItem(String(n) + (n == 1 ? " bar" : " bars"), n);
@@ -565,6 +565,8 @@ RackEditor::RackEditor(RackProcessor& p) : AudioProcessorEditor(&p), plugin(p), 
     enabled.setTooltip("Off puts every sequenced effect back as it was, and keeps your blocks. Macros keep working.");
     showMacros.onClick = [this] { plugin.showMacros = !plugin.showMacros; if (!plugin.showMacros) select(-1); resized(); };
     showMacros.setTooltip("Show or hide the macro knobs");
+    build.onClick = [this] { buildRack(); };
+    build.setTooltip("Move Rack Manager and the effects you choose into one REAPER container");
     strip.onSelect = [this](int macro) { select(macro == panel.macro() ? -1 : macro); };
     panel.onClose = [this] { select(-1); };
     panel.onMap = [this](int macro) { mapParameters(macro); };
@@ -618,6 +620,33 @@ void RackEditor::openPicker() {
             next.lanes[size_t(lane)].colour = theme::lanes[size_t(next.lanes[size_t(lane)].output) % std::size(theme::lanes)].getARGB();
         }
         plugin.apply(std::move(next), "Add lanes");
+    };
+    select(-1);
+    picker.open(std::move(request));
+}
+
+void RackEditor::buildRack() {
+    plugin.refreshHost();
+    const auto chain = plugin.host.chain();
+    std::set<std::string> used;
+    for (const auto& lane : plugin.sequence().lanes) used.insert(lane.fxGuid);
+    for (const auto& macro : plugin.sequence().macros) for (const auto& target : macro.targets) used.insert(target.fxGuid);
+    const auto uses = [&](const ReaperHost::Fx& fx) { return used.count(fx.guid.toStdString()) > 0; };
+    const bool any = std::any_of(chain.begin(), chain.end(), uses);
+    const auto self = std::find_if(chain.begin(), chain.end(), [](const auto& fx) { return fx.self; });
+    Picker::Request request { "Build rack", "Moves these into one container, with Rack Manager first.", "Search this FX chain", "Move", {}, {}, int(chain.size()), {} };
+    for (const auto& fx : chain) {
+        Picker::Row row { String(fx.index + 1).paddedLeft('0', 2), fx.name, fx.kind + (fx.enabled ? "" : " - bypassed"), {}, false };
+        if (fx.self) row.reason = "This plugin";
+        else if (fx.rack) row.reason = "Another Rack Manager";
+        else if (uses(fx)) { row.reason = "In use"; row.chosen = true; } // it can only control effects beside it
+        else row.chosen = !any && !fx.instrument && fx.index > self->index;
+        request.rows.push_back(std::move(row));
+    }
+    request.done = [this, chain](const std::vector<int>& picked) {
+        std::vector<std::string> guids;
+        for (int i : picked) guids.push_back(chain[size_t(i)].guid.toStdString());
+        plugin.buildRack(std::move(guids));
     };
     select(-1);
     picker.open(std::move(request));
@@ -694,13 +723,15 @@ void RackEditor::updateControls() {
     undo.setEnabled(plugin.canUndo());
     redo.setEnabled(plugin.canRedo());
     add.setEnabled(plugin.host.connected() && int(s.lanes.size()) < rack::maxLanes);
+    build.setVisible(plugin.host.connected() && !plugin.host.nested());
+    build.setEnabled(plugin.host.chain().size() > 1);
     navigator.repaint();
 }
 
 void RackEditor::timerCallback() {
     transport = plugin.host.transport();
     const auto newTrack = plugin.host.trackName(), newPosition = transport.position;
-    const auto newStatus = plugin.host.connected() ? String("REAPER connected") : String("Not in a REAPER track FX chain");
+    const auto newStatus = plugin.host.connected() ? String(plugin.host.nested() ? "REAPER connected - in a container" : "REAPER connected") : String("Not in a REAPER track FX chain");
     if (newTrack != track || newPosition != position || newStatus != status) { track = newTrack; position = newPosition; status = newStatus; repaint(); }
     if (lanes.isVisible()) lanes.tick(transport);
     if (strip.isVisible() != plugin.showMacros) resized(); // changed by loading a project
@@ -744,6 +775,7 @@ void RackEditor::resized() {
     grid.setBounds(218, 69, 118, 30);
     add.setBounds(354, 69, 96, 30);
     showMacros.setBounds(458, 69, 84, 30);
+    build.setBounds(550, 69, 92, 30);
     const int utility = getHeight() - 32 - 42;
     const bool mapping = panel.macro() >= 0;
     int top = 124;

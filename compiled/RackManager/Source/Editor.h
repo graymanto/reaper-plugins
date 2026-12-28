@@ -1,6 +1,7 @@
 #pragma once
 #include "Processor.h"
 #include <map>
+#include <set>
 #include "MacroView.h"
 #include "Picker.h"
 
@@ -91,6 +92,7 @@ private:
     void updateControls();
     void openPicker();
     void mapParameters(int macro);
+    void buildRack();
     void select(int macro); // -1 shows the lanes
     void showMenu();
     RackProcessor& plugin;
@@ -101,7 +103,7 @@ private:
     Picker picker;
     Navigator navigator { lanes };
     juce::ComboBox length, grid;
-    juce::TextButton enabled, showMacros { "Macros" }, menu { "..." }, add { "+ Add FX" }, undo { "Undo" }, redo { "Redo" }, zoomOut { "-" }, zoomIn { "+" }, fit { "Fit" };
+    juce::TextButton enabled, showMacros { "Macros" }, build { "Build rack" }, menu { "..." }, add { "+ Add FX" }, undo { "Undo" }, redo { "Redo" }, zoomOut { "-" }, zoomIn { "+" }, fit { "Fit" };
     juce::TooltipWindow tooltips { this, 600 };
     juce::String track, position, status;
     unsigned shown = ~0u;

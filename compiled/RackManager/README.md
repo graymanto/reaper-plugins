@@ -2,7 +2,7 @@
 
 A REAPER plugin that switches the effects in its FX chain on and off in time with your project, and gives you eight macro knobs that each control many parameters. Draw blocks on a looping grid: an effect is on inside its blocks and off between them.
 
-This is version 0.2. The [design](../../docs/RackManager.md) covers how it works, the test results and what comes next.
+This is version 0.3. The [design](../../docs/RackManager.md) covers how it works, the test results and what comes next.
 
 ## Use it
 
@@ -50,6 +50,18 @@ The eight knobs above the lanes are macros. **Macros** in the toolbar shows or h
 - A mapped parameter follows its macro, so its own knob does nothing until you release it.
 - A parameter can belong to one macro only. All eight macros share 64 mappings.
 - Macros work while stopped or playing, and with **Sequencer off**. Turning a macro **while paused** has no effect until you play or stop.
+
+## Build a rack
+
+**Build rack** moves Rack Manager and the effects you tick into one REAPER container, so you can move, bypass or save them as a unit. Your blocks, macros and links carry over, and one REAPER undo reverses it.
+
+- Effects used by a lane or macro are ticked and locked, because Rack Manager can only control effects beside it.
+- Rack Manager goes first and the rest keep their order. An effect you leave out from between ticked ones ends up after the rack.
+- The container gets the track's channel count, so sidechain inputs still arrive. If you add track channels later, raise the container's count too.
+- Building during playback can cause a short glitch.
+- The button is hidden when Rack Manager is already in a container.
+
+To reuse a rack, save the container as an FX chain in REAPER.
 
 ## Good to know
 

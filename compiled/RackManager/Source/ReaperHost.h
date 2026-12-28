@@ -1,6 +1,7 @@
 #pragma once
 #include "../Core/Sequence.h"
 #include <juce_audio_processors/juce_audio_processors.h>
+#include <map>
 
 // Everything that talks to REAPER. Use it from the message thread only.
 //
@@ -60,6 +61,11 @@ public:
     bool isOn(const rack::Lane&) const;
     void open(const std::string& guid) const;
 
+    // Moves this plugin and the given effects into a new container, as one undo step. REAPER keeps
+    // the links, ids and values. Never call this from the editor: REAPER may close its window.
+    bool nested() const noexcept { return selfIndex >= 0 && effects[size_t(selfIndex)].address >= insideContainer; }
+    bool buildRack(const std::vector<std::string>& guids);
+
     void beginUndo() const;
     void endUndo(const juce::String& name) const;
 
@@ -68,9 +74,11 @@ private:
     std::unique_ptr<Api> api;
     std::vector<Fx> effects;
     int selfIndex = -1;
+    static constexpr int insideContainer = 0x2000000; // where REAPER's ids for effects in containers begin
     bool listChain(const std::vector<int>& addresses, const juce::String& tag, int tagParameter);
     bool listTrack(const juce::String& tag, int tagParameter);
     int searchWait = 0, searches = 0;
+    std::map<std::string, std::pair<int, int>> places; // by effect: our address and its own when last checked
     // source is the number of the plugin parameter that drives the link.
     bool ownsLink(int address, int parameter, int source) const;
     bool writeLink(int address, int parameter, int source, double baseline, double scale);

@@ -76,6 +76,11 @@ void RackProcessor::timerCallback() {
     // REAPER stops running us when paused, bypassed or offline, which would leave effects as they were.
     const auto last = lastProcessed.load(std::memory_order_relaxed);
     if (!isNonRealtime() && (last == 0 || Time::getMillisecondCounter() - last > idleAfterMs)) restOutputs();
+    if (!rackToBuild.empty()) {
+        const auto guids = std::exchange(rackToBuild, {});
+        if (host.scan(tag, tagParameter)) host.buildRack(guids);
+        ticksUntilScan = 0;
+    }
     if (--ticksUntilScan <= 0) refreshHost();
 }
 

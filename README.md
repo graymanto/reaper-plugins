@@ -6,7 +6,7 @@ This repository is a growing collection of plugins designed for [REAPER](https:/
 | --- | --- | --- |
 | [ModHub](docs/ModHub.md) | JSFX and Lua ReaScript | Routes LFOs, curves, steps and other sources through eight modulation lanes. Includes rhythmic gates, FX switching and 16 scenes for arranging changes across a project. |
 | [CurveShaper](compiled/CurveShaper/README.md) | VST3 | Draw a modulation curve and map it to an FX parameter, including on another track, or use it for audio-rate volume shaping. |
-| [Rack Manager](compiled/RackManager/README.md) | VST3 | Switch the effects in a chain on and off with blocks on a looping grid, and control many parameters from eight macros. Early version. |
+| [Rack Manager](compiled/RackManager/README.md) | VST3 | Switch the effects in a chain on and off with blocks on a looping grid, control many parameters from eight macros, and pack it all into a container. Early version. |
 | [DynEQ](docs/DynEQ.md) | JSFX and Lua ReaScripts | A 4-band dynamic EQ whose bands react to the track itself or to up to four sidechain triggers. A Manager window creates the sidechain routing between tracks, meters gain changes and links bands across tracks. |
 
 Each guide covers installation, a first setup and how the plugin works. For JSFX and ReaScripts, open **Options → Show REAPER resource path** to locate the `Effects` and `Scripts` folders. Install VST3 bundles in a VST scan path configured in REAPER.

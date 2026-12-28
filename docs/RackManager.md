@@ -1,6 +1,6 @@
 # Rack Manager design
 
-**Status:** version 0.2 is a working VST3 with the loop sequencer and macros. See the [guide](../compiled/RackManager/README.md).
+**Status:** version 0.3 is a working VST3 with the loop sequencer, macros and the "Build rack" button. See the [guide](../compiled/RackManager/README.md).
 
 Rack Manager is the REAPER equivalent of an Ableton Rack or a Bitwig container. It sits in a REAPER 7 FX container and gives you macros for the effects inside, plus a step sequencer that switches those effects on and off in the style of Infiltrator 2. Turning effects on and off in REAPER is fiddly, and the sequencer is the main reason for building this first.
 
@@ -12,7 +12,7 @@ Items marked **agreed** were chosen on 12 December 2026. The rest are proposals 
 | --- | --- | --- |
 | FX on/off sequencer, loop mode | 1 | Agreed, with block editing |
 | Macros with per-target range and curve | 1 | Agreed |
-| "Build rack" button | 1 | Proposed |
+| "Build rack" button | 1 | Built |
 | Several patterns, switchable by automation or MIDI | After loop mode | Proposed |
 | Song timeline mode | After patterns | Handoff |
 | Chain selector for parallel chains | 2 | Agreed as a later step |
@@ -114,7 +114,15 @@ The cost is that taking Rack Manager offline sends every mapped parameter to its
 
 ## Build rack
 
-The button creates the container, puts Rack Manager first inside it and creates the links. This avoids a separate setup script.
+The button creates the container, puts Rack Manager first inside it and moves the chosen effects in after it, in chain order. This avoids a separate setup script.
+
+REAPER keeps effect IDs, links and values through the move, and undo and redo restore them. Three things need handling:
+
+- **Channels:** a new container takes two input channels whatever the track has, which would cut off sidechain inputs. Rack Manager sets its channel counts to the track's.
+- **Wet level:** during playback, the move resets a wet link's `mod.baseline` to the value at that moment, which is 0 if the effect is faded out. After an effect or Rack Manager changes place, Rack Manager restores the baseline it had saved. Dragging effects into a container by hand goes through the same code.
+- **Windows:** REAPER opens windows for what it adds and moves. Only those that were already open stay open.
+
+The move runs from the plugin's timer, not the button, because REAPER closes and reopens the plugin window during it.
 
 Effects inside a container use REAPER 7's container addresses. A link between two effects in the same container uses the source's index **inside the container**. The timing test confirmed this.
 
@@ -240,7 +248,22 @@ In a container, REAPER's undo restores Rack Manager's state but not the links on
 
 Not tested: right-click and other macro menus, renaming, Shift-drag, other buffer sizes and Windows.
 
+## Build rack tests
+
+Run on 28 December 2026 with 0.3 builds, on a 4-channel track with three lanes and two macro targets.
+
+| Check | Result |
+| --- | --- |
+| Built while playing, with an effect faded out | 3 of 238 blocks wrong around the move, 0 of 283 after it. Wet level kept |
+| Built while playing, with an effect above Rack Manager | Links, order and resting states correct |
+| Stop after building | Every effect returns to its original state |
+| Undo | Original chain, links, values and windows restored; 0 of 188 blocks wrong |
+| Save and reopen | Everything correct, and the project isn't marked as changed |
+| Container channels | 4 in and 4 out, matching the track |
+
+REAPER's redo was tested on a scripted version of the same move, not on the button. Not tested: listening to a real sidechain through the rack, saving the rack as an FX chain, and Windows.
+
 ## Next steps
 
-1. Add the "Build rack" button.
-2. Add patterns, then the song timeline.
+1. Add patterns.
+2. Add the song timeline.

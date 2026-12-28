@@ -52,13 +52,18 @@ struct ReaperHost::Api {
     RACK_API(double, paramRange, "TrackFX_GetParam", MediaTrack*, int, int, double*, double*);
     RACK_API(bool, format, "TrackFX_FormatParamValueNormalized", MediaTrack*, int, int, double, char*, int);
     RACK_API(bool, touched, "GetTouchedOrFocusedFX", int, int*, int*, int*, int*, int*);
+    RACK_API(int, addFx, "TrackFX_AddByName", MediaTrack*, const char*, bool, int);
+    RACK_API(void, moveFx, "TrackFX_CopyToTrack", MediaTrack*, int, MediaTrack*, int, bool);
+    RACK_API(void*, window, "TrackFX_GetFloatingWindow", MediaTrack*, int);
+    RACK_API(double, trackInfo, "GetMediaTrackInfo_Value", MediaTrack*, const char*);
+    RACK_API(void, holdRefresh, "PreventUIRefresh", int);
 #undef RACK_API
 
     bool ready() const {
         return count && fxName && fxGuid && guidToString && getConfig && setConfig && valueText && findParam && getValue
             && setValue && getEnabled && setEnabled && show && envelope && trackName && playState && playPosition
             && cursor && toQuarters && toBeats && meter && undoBegin && undoEnd && projectAt && trackCount && trackAt && master && valid
-            && paramCount && paramName && paramRange && format;
+            && paramCount && paramName && paramRange && format && addFx && moveFx && window && trackInfo && holdRefresh;
     }
     // Asked for each time, because REAPER can move or delete either.
     MediaTrack* track() const {
@@ -291,9 +296,16 @@ void ReaperHost::keepWetRange(rack::Lane& lane) {
     const int parameter = linkedParameter(*fx, lane.switching);
     if (parameter < 0 || !ownsLink(fx->address, parameter, lane.output)) return;
     const double baseline = jlimit(0.0, 1.0, api->config(fx->address, Api::key(parameter, "mod.baseline")).getDoubleValue());
+    const std::pair place { effects[size_t(selfIndex)].address, fx->address };
+    const auto [last, isNew] = places.try_emplace(lane.fxGuid, place);
+    const bool moved = !isNew && last->second != place;
+    last->second = place;
     if (std::abs(baseline - lane.restingWet) < 1e-4) return;
-    lane.restingWet = baseline;
-    api->set(fx->address, Api::key(parameter, "plink.scale"), String(-baseline, 6));
+    // Moving an effect into a container makes REAPER take its present wet value as the baseline,
+    // which is 0 if we had it faded out. That isn't the user's doing, so put ours back.
+    if (moved) api->set(fx->address, Api::key(parameter, "mod.baseline"), String(lane.restingWet, 9));
+    else lane.restingWet = baseline;
+    api->set(fx->address, Api::key(parameter, "plink.scale"), String(-lane.restingWet, 6));
 }
 
 void ReaperHost::setWetLevel(const rack::Lane& lane, double level) {
@@ -400,5 +412,63 @@ bool ReaperHost::isOn(const rack::Lane& lane) const {
 void ReaperHost::open(const std::string& guid) const {
     if (const auto* fx = find(guid)) api->show(api->track(), fx->address, 3);
 }
+bool ReaperHost::buildRack(const std::vector<std::string>& guids) {
+    if (!connected() || nested()) return false;
+    auto* const track = api->track();
+    auto* const project = api->project();
+    const auto textOf = [&](int address) {
+        char text[64] {};
+        if (const auto* guid = api->fxGuid(track, address)) api->guidToString(guid, text);
+        return std::string(text);
+    };
+    struct Moving { std::string guid; bool floating; };
+    std::vector<Moving> moving { { effects[size_t(selfIndex)].guid.toStdString(), api->window(track, selfIndex) != nullptr } };
+    int first = selfIndex;
+    for (const auto& fx : effects) {
+        if (fx.self || fx.rack || std::find(guids.begin(), guids.end(), fx.guid.toStdString()) == guids.end()) continue;
+        moving.push_back({ fx.guid.toStdString(), api->window(track, fx.address) != nullptr });
+        first = jmin(first, fx.index);
+    }
+    // Every move renumbers the chain, so look each effect up again just before using it.
+    const auto place = [&](const std::string& guid) {
+        for (int i = 0; i < api->count(track); ++i) if (textOf(i) == guid) return i;
+        return -1;
+    };
+
+    api->holdRefresh(1);
+    api->undoBegin(project);
+    // Once inside, REAPER no longer tells us our track, so remember it.
+    api->foundTrack = track;
+    api->foundProject = project;
+    const int made = api->addFx(track, "Container", false, -1000 - first);
+    const auto container = made >= 0 ? textOf(made) : std::string();
+    int moved = 0;
+    if (made >= 0) {
+        // A new container takes two channels, which would cut off sidechain inputs on the others.
+        const String channels(int(api->trackInfo(track, "I_NCHAN")));
+        for (const char* key : { "container_nch", "container_nch_in", "container_nch_out" }) api->set(made, key, channels);
+        for (const auto& fx : moving) {
+            const int from = place(fx.guid), to = place(container);
+            if (from < 0 || to < 0) continue;
+            api->moveFx(track, from, track, insideContainer + (to + 1) + (api->count(track) + 1) * (moved + 1), true);
+            if (place(fx.guid) < 0) ++moved;
+        }
+        // REAPER opens windows for what it adds and moves. Keep only those that were open before.
+        const int at = place(container);
+        if (at >= 0) {
+            if (api->window(track, at)) api->show(track, at, 2);
+            for (int i = 0; i < moved; ++i) {
+                const int address = api->config(at, "container_item." + String(i)).getIntValue();
+                const auto guid = textOf(address);
+                const auto was = std::find_if(moving.begin(), moving.end(), [&](const auto& fx) { return fx.guid == guid; });
+                if (was != moving.end() && (api->window(track, address) != nullptr) != was->floating) api->show(track, address, was->floating ? 3 : 2);
+            }
+        }
+    }
+    api->undoEnd(project, "Rack Manager: Build rack", undoFx);
+    api->holdRefresh(-1);
+    return moved == int(moving.size());
+}
+
 void ReaperHost::beginUndo() const { if (api) api->undoBegin(api->project()); }
 void ReaperHost::endUndo(const String& name) const { if (api) api->undoEnd(api->project(), name.toRawUTF8(), undoFx); }

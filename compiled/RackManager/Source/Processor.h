@@ -48,6 +48,8 @@ public:
     // Lanes and macro targets by output number; none for neither, all for every one.
     static constexpr int none = -2, all = -1;
     void reconnect(int lane, int target);
+    // Moves this plugin and these effects into a new container, once the editor is out of the way.
+    void buildRack(std::vector<std::string> guids) { rackToBuild = std::move(guids); }
     void undo();
     void redo();
     bool canUndo() const noexcept { return history.canUndo(); }
@@ -84,6 +86,7 @@ private:
     std::vector<ReaperHost::Link> links;
     std::array<ReaperHost::Link, rack::maxTargets> targetLinks {};
     int ticksUntilScan = 0;
+    std::vector<std::string> rackToBuild;
     std::optional<rack::Sequence> replaced; // what a loaded state took the place of, until its links are checked
 
     std::unique_ptr<rack::Snapshot> scratch = std::make_unique<rack::Snapshot>(), playing = std::make_unique<rack::Snapshot>();
