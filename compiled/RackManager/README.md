@@ -1,8 +1,8 @@
 # Rack Manager
 
-A REAPER plugin that switches the effects in its FX chain on and off in time with your project. Draw blocks on a looping grid: an effect is on inside its blocks and off between them.
+A REAPER plugin that switches the effects in its FX chain on and off in time with your project, and gives you eight macro knobs that each control many parameters. Draw blocks on a looping grid: an effect is on inside its blocks and off between them.
 
-Version 0.1 has the loop sequencer. Macros come next; see the [design](../../docs/RackManager.md).
+This is version 0.2. The [design](../../docs/RackManager.md) covers how it works, the test results and what comes next.
 
 ## Use it
 
@@ -30,13 +30,34 @@ The lane menu (⋮) has:
 - **Loop length:** give a lane its own length, such as 3 beats against a 4-bar loop.
 - Fill, clear, invert, copy and paste, use another effect, release and remove.
 
+## Macros
+
+The eight knobs above the lanes are macros. **Macros** in the toolbar shows or hides them.
+
+1. Click a knob to open it.
+2. Click **+ Map parameters** and tick parameters from any effect in the chain. Or turn on **Learn** and move the controls you want.
+3. Set each parameter's range by dragging its two handles. The hollow handle is the value at 0%, and the solid one is the value at 100%. Swap them over to make a parameter fall as the macro rises.
+4. Drag up or down in the curve box to bend the response.
+
+| To | Do this |
+| --- | --- |
+| Turn a macro | Drag the knob up or down. Hold Shift for fine control, double-click for 0 |
+| Rename a macro | Double-click its title in the open panel. The name also appears in REAPER |
+| Return to the lanes | **Done**, or Escape |
+
+- Mapping a parameter doesn't move it unless it sits at one end of its travel with the macro partway up. The range then starts as the full travel.
+- Macros can be automated, and REAPER records only the macro, not the parameters it moves.
+- A mapped parameter follows its macro, so its own knob does nothing until you release it.
+- A parameter can belong to one macro only. All eight macros share 64 mappings.
+- Macros work while stopped or playing, and with **Sequencer off**. Turning a macro **while paused** has no effect until you play or stop.
+
 ## Good to know
 
-- When playback stops, or you turn **Enabled** off, every effect goes back to how it was when you added it. While paused, effects stay as they are.
-- **Before removing Rack Manager during playback**, choose **Release all effects** in the ⋯ menu. Otherwise an effect that is off at that moment stays off. Removing it while stopped is safe.
+- When playback stops, or you switch to **Sequencer off**, every sequenced effect goes back to how it was when you added it. While paused, effects stay as they are.
+- **Before removing Rack Manager during playback**, choose **Release all effects** in the ⋯ menu. Otherwise an effect that is off at that moment stays off. Mapped parameters keep their current values either way. Removing it while stopped is safe.
 - Switching happens at the start of an audio block, so an edge can be up to one block late (about 11 ms at 512 samples and 48 kHz).
 - It controls effects in its own chain only, not inside a nested container. The container itself can be a lane. To switch the effects inside one, put Rack Manager in there with them.
-- It leaves alone any effect whose bypass or wet control already has automation or modulation, and says so on the lane.
+- It leaves alone any control that already has automation or modulation, and says so on the lane or in the macro.
 - Track and container FX chains only: not take, input or monitoring FX.
 
 ## Build

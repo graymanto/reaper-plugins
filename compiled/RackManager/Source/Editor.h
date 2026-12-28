@@ -1,6 +1,8 @@
 #pragma once
 #include "Processor.h"
-#include "Theme.h"
+#include <map>
+#include "MacroView.h"
+#include "Picker.h"
 
 // Lane headers, ruler, blocks and playhead, drawn in one component that shares one time scale.
 class LaneView final : public juce::Component, public juce::TooltipClient {
@@ -69,40 +71,6 @@ private:
     void finishRename(bool keep);
 };
 
-// Chooses effects from this chain.
-class FxPicker final : public juce::Component {
-public:
-    explicit FxPicker(RackProcessor&);
-    void paint(juce::Graphics&) override;
-    void resized() override;
-    void mouseDown(const juce::MouseEvent&) override;
-    bool keyPressed(const juce::KeyPress&) override;
-    void open();
-    std::function<void()> onClose;
-private:
-    struct Row { ReaperHost::Fx fx; juce::String reason; bool chosen = false; };
-    class List final : public juce::Component {
-    public:
-        explicit List(FxPicker& p) : owner(p) {}
-        void paint(juce::Graphics&) override;
-        void mouseUp(const juce::MouseEvent&) override;
-        FxPicker& owner;
-    };
-    static constexpr int rowHeight = 44;
-    RackProcessor& processor;
-    std::vector<Row> rows;
-    std::vector<int> visible;
-    juce::Rectangle<int> card;
-    juce::TextEditor search;
-    juce::Viewport viewport;
-    List list { *this };
-    juce::TextButton cancel { "Cancel" }, add { "Add" };
-    void filter();
-    void close();
-    void commit();
-    int chosen() const;
-};
-
 class RackEditor final : public juce::AudioProcessorEditor, private juce::Timer {
 public:
     explicit RackEditor(RackProcessor&);
@@ -122,14 +90,18 @@ private:
     void timerCallback() override;
     void updateControls();
     void openPicker();
+    void mapParameters(int macro);
+    void select(int macro); // -1 shows the lanes
     void showMenu();
     RackProcessor& plugin;
     theme::Look look;
     LaneView lanes;
-    FxPicker picker;
+    MacroStrip strip;
+    MacroPanel panel;
+    Picker picker;
     Navigator navigator { lanes };
     juce::ComboBox length, grid;
-    juce::TextButton enabled { "Enabled" }, menu { "..." }, add { "+ Add FX" }, undo { "Undo" }, redo { "Redo" }, zoomOut { "-" }, zoomIn { "+" }, fit { "Fit" };
+    juce::TextButton enabled, showMacros { "Macros" }, menu { "..." }, add { "+ Add FX" }, undo { "Undo" }, redo { "Redo" }, zoomOut { "-" }, zoomIn { "+" }, fit { "Fit" };
     juce::TooltipWindow tooltips { this, 600 };
     juce::String track, position, status;
     unsigned shown = ~0u;

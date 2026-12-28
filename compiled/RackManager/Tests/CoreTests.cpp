@@ -164,7 +164,38 @@ static void exchange() {
     CHECK(whole); CHECK(received->origin == 2000);
 }
 
+static void macros() {
+    for (double curve : { -1.0, -.5, 0.0, .3, 1.0 }) {
+        CHECK(shape(0, curve) == 0); CHECK(std::abs(shape(1, curve) - 1) < 1e-12);
+        for (int i = 1; i <= 100; ++i) CHECK(shape(i / 100.0, curve) > shape((i - 1) / 100.0, curve));
+    }
+    CHECK(shape(.5, .5) < .5); CHECK(shape(.5, -.5) > .5); CHECK(shape(.25, 0) == .25);
+    CHECK(valueAt(.8, .2, 0, .5) == .5); CHECK(valueAt(.8, .2, .4, 0) == .8);
+    // Mapping keeps the parameter still where it can, and always leaves a usable range.
+    for (int v = 0; v <= 20; ++v) for (int m = 0; m <= 20; ++m) {
+        const auto [from, to] = fitRange(v / 20.0, m / 20.0);
+        CHECK(from >= 0 && from <= 1 && to >= 0 && to <= 1);
+        const bool full = from == 0 && to == 1;
+        CHECK(full || std::abs(valueAt(from, to, 0, m / 20.0) - v / 20.0) < 1e-9);
+        CHECK(m != 0 || std::abs(from - v / 20.0) < 1e-9); // a fresh macro never moves anything
+        CHECK(std::abs(from - to) >= .25);
+    }
+    Sequence s;
+    CHECK(s.addTarget(0, "a", 3, .5, 0)); CHECK(!s.addTarget(1, "a", 3, .5, 0)); CHECK(!s.addTarget(8, "a", 4, 0, 0)); CHECK(!s.addTarget(0, "", 4, 0, 0));
+    for (int i = 1; i < maxTargets; ++i) CHECK(s.addTarget(i % maxMacros, "b", i, .5, 0));
+    CHECK(!s.addTarget(0, "c", 0, 0, 0));
+    s.macros[0].targets[0] = { 0, "a", "", "", 3, 1, .5, 0, true };
+    auto snap = std::make_unique<Snapshot>();
+    CHECK(Snapshot::compile(s, *snap));
+    std::array<float, maxMacros> knobs {}; knobs[0] = .5f;
+    CHECK(snap->targetValue(0, knobs, 0) == .75f); CHECK(snap->targetValue(1, knobs, 0) == .5f);
+    s.macros[0].targets.clear();
+    CHECK(Snapshot::compile(s, *snap)); CHECK(snap->targetValue(0, knobs, .3f) == .3f);
+    CHECK(s.addTarget(0, "c", 0, 0, 0)->output == 0); // the freed output is used again
+    s.macros[1].targets[0].output = 0; CHECK(!Snapshot::compile(s, *snap));
+}
+
 int main() {
-    time(); editing(); lanes(); playback(); exchange();
+    time(); editing(); lanes(); playback(); exchange(); macros();
     std::cout << checks << " checks passed\n";
 }

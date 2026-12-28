@@ -28,6 +28,7 @@ public:
     // Finds this instance by the tag shown by its Instance parameter, then lists its chain.
     // False if it isn't in a normal track FX chain or a container within one.
     bool scan(const juce::String& tag, int tagParameter);
+    void searchAgain() noexcept { searchWait = searches = 0; }
     bool connected() const noexcept { return selfIndex >= 0; }
     const std::vector<Fx>& chain() const noexcept { return effects; }
     const Fx* find(const std::string& guid) const;
@@ -41,6 +42,21 @@ public:
     bool adoptLinked(rack::Lane&) const;   // after a duplicated track: follow our link to the effect's new id
     void keepWetRange(rack::Lane&);        // the user moved the effect's wet knob while it was linked
     void setWetLevel(const rack::Lane&, double level); // the effect's own knob does nothing while linked
+
+    // The same for macro targets. Releasing one leaves the parameter at its present value.
+    struct Parameter { int index = -1; juce::String name; bool taken = false; }; // taken: already automated or modulated
+    std::vector<Parameter> parameters(const Fx&) const;
+    juce::String parameterName(const std::string& guid, int parameter) const;
+    bool attach(rack::Target&);
+    void release(const rack::Target&);
+    Link linkOf(const rack::Target&) const;
+    bool adoptLinked(rack::Target&) const;
+    double value(const std::string& guid, int parameter) const; // normalized, -1 if the effect is missing
+    juce::String describe(const rack::Target&, double value) const; // such as "440 Hz"
+    // The parameter the user last moved, if it belongs to an effect in this chain.
+    struct Touched { std::string guid; int parameter = -1; bool operator==(const Touched&) const = default; };
+    Touched lastTouched() const;
+
     bool isOn(const rack::Lane&) const;
     void open(const std::string& guid) const;
 
@@ -54,7 +70,9 @@ private:
     int selfIndex = -1;
     bool listChain(const std::vector<int>& addresses, const juce::String& tag, int tagParameter);
     bool listTrack(const juce::String& tag, int tagParameter);
-    int searchWait = 0, searchGap = 1;
-    bool ownsLink(int address, int parameter, int output) const;
+    int searchWait = 0, searches = 0;
+    // source is the number of the plugin parameter that drives the link.
+    bool ownsLink(int address, int parameter, int source) const;
+    bool writeLink(int address, int parameter, int source, double baseline, double scale);
     int linkedParameter(const Fx&, rack::Switching) const;
 };

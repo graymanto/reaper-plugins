@@ -1,9 +1,9 @@
 #include "Editor.h"
 using namespace juce;
 using rack::Tick;
+using theme::utf8;
 
 namespace {
-String utf8(const std::string& s) { return String(CharPointer_UTF8(s.c_str())); }
 constexpr Tick beat = rack::ticksPerQuarter;
 struct GridChoice { const char* name; Tick ticks; };
 constexpr GridChoice grids[] { { "1 bar", 0 }, { "1/2", beat * 2 }, { "1/4", beat }, { "1/8", beat / 2 }, { "1/8 triplet", beat / 3 },
@@ -11,13 +11,6 @@ constexpr GridChoice grids[] { { "1 bar", 0 }, { "1/2", beat * 2 }, { "1/4", bea
 constexpr int bars[] { 1, 2, 4, 8, 16, 32 };
 Tick barOf(const rack::Sequence& s) { return jmax(Tick(1), rack::barsToTicks(1, s.numerator, s.denominator)); }
 Tick beatOf(const rack::Sequence& s) { return jmax(Tick(1), beat * 4 / s.denominator); }
-
-void drawPill(Graphics& g, Rectangle<int> r, const String& label, bool on, Colour onText, Colour onFill, bool over) {
-    const auto f = r.toFloat().reduced(.5f);
-    g.setColour((on ? onFill : theme::control).brighter(over ? .08f : 0.f)); g.fillRoundedRectangle(f, 4);
-    g.setColour(on ? onText.withAlpha(.6f) : theme::border); g.drawRoundedRectangle(f, 4, 1);
-    g.setColour(on ? onText : theme::muted); g.setFont(theme::font(12.5f, true)); g.drawText(label, r, Justification::centred);
-}
 }
 
 // ---- LaneView ----
@@ -174,8 +167,8 @@ void LaneView::drawHeader(Graphics& g, int index) {
     if (on) { g.setColour(theme::accent); g.fillEllipse(dot); }
     else { g.setColour(theme::dim); g.drawEllipse(dot.reduced(.75f), 1.5f); } // hollow, so it doesn't rely on colour
     const auto over = [&](Part p) { return partBounds(index, p).contains(hover); };
-    drawPill(g, partBounds(index, Part::mute), "M", lane.mute, theme::mute, theme::muteDark, over(Part::mute));
-    drawPill(g, partBounds(index, Part::solo), "S", lane.solo, theme::solo, theme::soloDark, over(Part::solo));
+    theme::drawPill(g, partBounds(index, Part::mute), "M", lane.mute, theme::mute, theme::muteDark, over(Part::mute));
+    theme::drawPill(g, partBounds(index, Part::solo), "S", lane.solo, theme::solo, theme::soloDark, over(Part::solo));
     const auto m = partBounds(index, Part::menu);
     if (over(Part::menu)) { g.setColour(theme::control); g.fillRoundedRectangle(m.toFloat(), 4); }
     g.setColour(theme::muted);
@@ -260,7 +253,7 @@ void LaneView::paint(Graphics& g) {
         const bool usable = processor.host.connected();
         g.drawText(usable ? "Choose the effects you want to switch on and off." : "Add Rack Manager to a track's FX chain in REAPER to use it.",
             gridArea().withX(0).withWidth(getWidth()).withSizeKeepingCentre(getWidth(), 24).translated(0, -26), Justification::centred);
-        if (usable) drawPill(g, emptyButton(), "+ Add FX", true, theme::accent, theme::accentDark, emptyButton().contains(hover));
+        if (usable) theme::drawPill(g, emptyButton(), "+ Add FX", true, theme::accent, theme::accentDark, emptyButton().contains(hover));
     }
     g.setColour(theme::border); g.drawRoundedRectangle(getLocalBounds().toFloat().reduced(.5f), 5, 1);
 }
@@ -493,7 +486,7 @@ void LaneView::showMenu(int index) {
     if (processor.linkOf(index) == ReaperHost::Link::ok || processor.linkOf(index) == ReaperHost::Link::late)
         menu.addItem("Release effect", edit("Release effect", [](auto& l, auto&) { l.attached = false; }));
     else
-        menu.addItem("Connect again", present, false, [safe = SafePointer<LaneView>(this), id] { if (safe) safe->processor.reconnect(id); });
+        menu.addItem("Connect again", present, false, [safe = SafePointer<LaneView>(this), id] { if (safe) safe->processor.reconnect(id, RackProcessor::none); });
     menu.addItem("Remove lane", edit("Remove lane", [id](auto&, auto& s) {
         s.lanes.erase(std::remove_if(s.lanes.begin(), s.lanes.end(), [id](const auto& l) { return l.output == id; }), s.lanes.end());
     }));
@@ -526,121 +519,6 @@ void LaneView::finishRename(bool keep) {
     for (int i = 0; i < int(all.size()); ++i) if (all[size_t(i)].output == id) { change(i, "Rename lane", [&](auto& l, auto&) { l.alias = name; }); return; }
 }
 
-// ---- FxPicker ----
-
-FxPicker::FxPicker(RackProcessor& p) : processor(p) {
-    setWantsKeyboardFocus(true);
-    for (auto* c : std::initializer_list<Component*> { &search, &viewport, &cancel, &add }) addAndMakeVisible(c);
-    viewport.setViewedComponent(&list, false);
-    viewport.setScrollBarsShown(true, false);
-    search.setFont(theme::font(14));
-    search.setTextToShowWhenEmpty("Search this FX chain", theme::dim);
-    search.onTextChange = [this] { filter(); };
-    search.onEscapeKey = [this] { close(); };
-    search.onReturnKey = [this] { commit(); };
-    cancel.onClick = [this] { close(); };
-    add.onClick = [this] { commit(); };
-    add.setToggleState(true, dontSendNotification);
-}
-void FxPicker::open() {
-    processor.refreshHost();
-    rows.clear();
-    const auto& lanes = processor.sequence().lanes;
-    for (const auto& fx : processor.host.chain()) {
-        Row row { fx, {}, false };
-        if (fx.self) row.reason = "This plugin";
-        else if (fx.rack) row.reason = "Another Rack Manager";
-        else if (fx.instrument) row.reason = "Instrument";
-        else if (std::any_of(lanes.begin(), lanes.end(), [&](const auto& l) { return l.fxGuid == fx.guid.toStdString(); })) row.reason = "Already added";
-        rows.push_back(std::move(row));
-    }
-    search.setText({}, dontSendNotification);
-    filter();
-    setVisible(true);
-    toFront(false);
-    search.grabKeyboardFocus();
-}
-void FxPicker::filter() {
-    visible.clear();
-    for (int i = 0; i < int(rows.size()); ++i)
-        if (search.isEmpty() || rows[size_t(i)].fx.name.containsIgnoreCase(search.getText().trim())) visible.push_back(i);
-    list.setSize(viewport.getMaximumVisibleWidth(), jmax(rowHeight, int(visible.size()) * rowHeight));
-    const int n = chosen();
-    add.setButtonText(n == 0 ? String("Add") : "Add " + String(n) + " FX");
-    add.setEnabled(n > 0);
-    list.repaint();
-    repaint();
-}
-int FxPicker::chosen() const { return int(std::count_if(rows.begin(), rows.end(), [](const Row& r) { return r.chosen; })); }
-void FxPicker::close() { setVisible(false); if (onClose) onClose(); }
-void FxPicker::commit() {
-    if (chosen() == 0) return;
-    auto next = processor.sequence();
-    for (const auto& row : rows) {
-        if (!row.chosen) continue;
-        const int lane = next.addLane(row.fx.guid.toStdString(), row.fx.name.toStdString(), row.fx.enabled);
-        if (lane < 0) continue;
-        next.lanes[size_t(lane)].attached = true;
-        next.lanes[size_t(lane)].colour = theme::lanes[size_t(next.lanes[size_t(lane)].output) % std::size(theme::lanes)].getARGB();
-    }
-    processor.apply(std::move(next), "Add lanes");
-    close();
-}
-void FxPicker::resized() {
-    card = getLocalBounds().withSizeKeepingCentre(440, jmin(500, getHeight() - 24));
-    auto r = card.reduced(18, 16);
-    r.removeFromTop(50);
-    search.setBounds(r.removeFromTop(34));
-    search.setIndents(10, 8);
-    auto bottom = r.removeFromBottom(34);
-    add.setBounds(bottom.removeFromRight(100));
-    bottom.removeFromRight(8);
-    cancel.setBounds(bottom.removeFromRight(84));
-    r.removeFromTop(10); r.removeFromBottom(12);
-    viewport.setBounds(r);
-    filter();
-}
-void FxPicker::paint(Graphics& g) {
-    g.fillAll(theme::workspace.withAlpha(.72f));
-    g.setColour(theme::panel); g.fillRoundedRectangle(card.toFloat(), 8);
-    g.setColour(theme::border.brighter(.2f)); g.drawRoundedRectangle(card.toFloat().reduced(.5f), 8, 1);
-    auto r = card.reduced(18, 16);
-    g.setColour(theme::text); g.setFont(theme::font(18, true)); g.drawText("Add FX lanes", r.removeFromTop(24), Justification::left);
-    g.setColour(theme::muted); g.setFont(theme::font(13)); g.drawText("Effects in this chain, in order.", r.removeFromTop(20), Justification::left);
-    const int room = rack::maxLanes - int(processor.sequence().lanes.size());
-    g.setColour(chosen() > room ? theme::warning : theme::muted);
-    g.drawText(chosen() > room ? "Only " + String(room) + " more will fit" : String(chosen()) + " selected",
-        card.reduced(18, 16).removeFromBottom(34).withWidth(190), Justification::centredLeft);
-}
-void FxPicker::mouseDown(const MouseEvent& e) { if (!card.contains(e.getPosition())) close(); }
-bool FxPicker::keyPressed(const KeyPress& key) { if (key == KeyPress::escapeKey) { close(); return true; } return false; }
-void FxPicker::List::paint(Graphics& g) {
-    if (owner.visible.empty()) { g.setColour(theme::dim); g.setFont(theme::font(13)); g.drawText("No matching effects", getLocalBounds(), Justification::centred); return; }
-    for (int i = 0; i < int(owner.visible.size()); ++i) {
-        const auto& row = owner.rows[size_t(owner.visible[size_t(i)])];
-        const bool usable = row.reason.isEmpty();
-        const auto r = Rectangle<int>(0, i * rowHeight, getWidth() - 4, rowHeight - 4);
-        if (row.chosen) { g.setColour(theme::accentDark); g.fillRoundedRectangle(r.toFloat(), 5); g.setColour(theme::accent.withAlpha(.5f)); g.drawRoundedRectangle(r.toFloat().reduced(.5f), 5, 1); }
-        const auto tick = Rectangle<float>(17, 17).withCentre({ 20, float(r.getCentreY()) });
-        g.setColour(row.chosen ? theme::accent : usable ? theme::muted : theme::border);
-        if (row.chosen) {
-            g.fillRoundedRectangle(tick, 4);
-            Path p; p.startNewSubPath(tick.getX() + 4.5f, tick.getCentreY()); p.lineTo(tick.getX() + 7.5f, tick.getCentreY() + 3); p.lineTo(tick.getX() + 12.5f, tick.getCentreY() - 3);
-            g.setColour(Colour(0xff0c2a25)); g.strokePath(p, PathStrokeType(2));
-        } else g.drawRoundedRectangle(tick, 4, 1.2f);
-        g.setColour(theme::dim); g.setFont(theme::font(12)); g.drawText(String(row.fx.index + 1).paddedLeft('0', 2), 40, r.getY(), 24, r.getHeight(), Justification::centredLeft);
-        g.setColour(usable ? theme::text : theme::dim); g.setFont(theme::font(14, true)); g.drawText(row.fx.name, 70, r.getY() + 3, getWidth() - 190, 19, Justification::left);
-        g.setColour(theme::dim); g.setFont(theme::font(11.5f)); g.drawText(row.fx.kind + (row.fx.enabled ? "" : " - bypassed"), 70, r.getY() + 21, getWidth() - 190, 15, Justification::left);
-        g.drawText(row.reason, r.withTrimmedRight(10), Justification::centredRight);
-    }
-}
-void FxPicker::List::mouseUp(const MouseEvent& e) {
-    const int i = e.y / rowHeight;
-    if (!isPositiveAndBelow(i, int(owner.visible.size()))) return;
-    auto& row = owner.rows[size_t(owner.visible[size_t(i)])];
-    if (row.reason.isEmpty()) { row.chosen = !row.chosen; owner.filter(); }
-}
-
 // ---- RackEditor ----
 
 void RackEditor::Navigator::paint(Graphics& g) {
@@ -652,10 +530,11 @@ void RackEditor::Navigator::paint(Graphics& g) {
 }
 void RackEditor::Navigator::mouseDrag(const MouseEvent& e) { view.showFraction(double(e.x) / getWidth() - view.viewFraction() / 2); repaint(); }
 
-RackEditor::RackEditor(RackProcessor& p) : AudioProcessorEditor(&p), plugin(p), lanes(p), picker(p) {
+RackEditor::RackEditor(RackProcessor& p) : AudioProcessorEditor(&p), plugin(p), lanes(p), strip(p), panel(p) {
     setLookAndFeel(&look);
     setWantsKeyboardFocus(true);
-    for (auto* c : std::initializer_list<Component*> { &enabled, &menu, &length, &grid, &add, &lanes, &undo, &redo, &navigator, &zoomOut, &zoomIn, &fit }) addAndMakeVisible(c);
+    for (auto* c : std::initializer_list<Component*> { &enabled, &menu, &length, &grid, &add, &lanes, &undo, &redo, &navigator, &zoomOut, &zoomIn, &fit, &strip, &showMacros }) addAndMakeVisible(c);
+    addChildComponent(panel);
     addChildComponent(picker);
     for (int n : bars) length.addItem(String(n) + (n == 1 ? " bar" : " bars"), n);
     for (int i = 0; i < int(std::size(grids)); ++i) grid.addItem(grids[i].name, i + 1);
@@ -683,7 +562,12 @@ RackEditor::RackEditor(RackProcessor& p) : AudioProcessorEditor(&p), plugin(p), 
         lanes.repaint();
     };
     enabled.onClick = [this] { *plugin.enabled = !plugin.enabled->get(); updateControls(); };
-    enabled.setTooltip("Off puts every effect back as it was, and keeps your blocks.");
+    enabled.setTooltip("Off puts every sequenced effect back as it was, and keeps your blocks. Macros keep working.");
+    showMacros.onClick = [this] { plugin.showMacros = !plugin.showMacros; if (!plugin.showMacros) select(-1); resized(); };
+    showMacros.setTooltip("Show or hide the macro knobs");
+    strip.onSelect = [this](int macro) { select(macro == panel.macro() ? -1 : macro); };
+    panel.onClose = [this] { select(-1); };
+    panel.onMap = [this](int macro) { mapParameters(macro); };
     menu.onClick = [this] { showMenu(); };
     add.onClick = lanes.onAdd = [this] { openPicker(); };
     add.setToggleState(true, dontSendNotification);
@@ -692,32 +576,96 @@ RackEditor::RackEditor(RackProcessor& p) : AudioProcessorEditor(&p), plugin(p), 
     zoomOut.onClick = [this] { lanes.zoom(1 / 1.5); };
     zoomIn.onClick = [this] { lanes.zoom(1.5); };
     fit.onClick = [this] { lanes.fit(); };
-    picker.onClose = [this] { lanes.grabKeyboardFocus(); updateControls(); };
+    picker.onClose = [this] { (panel.isVisible() ? static_cast<Component&>(panel) : lanes).grabKeyboardFocus(); updateControls(); };
     setResizable(true, true);
-    setResizeLimits(800, 420, 2400, 1400);
-    setSize(1100, 600);
+    setResizeLimits(800, 500, 2400, 1400);
+    setSize(1100, 690);
+    plugin.host.searchAgain();
     plugin.refreshHost();
     timerCallback();
     startTimerHz(30);
 }
 RackEditor::~RackEditor() { stopTimer(); setLookAndFeel(nullptr); }
 
-void RackEditor::openPicker() { picker.open(); }
+void RackEditor::select(int macro) {
+    panel.show(macro);
+    strip.setSelected(macro);
+    resized();
+    repaint(); // the help line changes too
+    (macro >= 0 ? static_cast<Component&>(panel) : lanes).grabKeyboardFocus();
+}
+
+void RackEditor::openPicker() {
+    plugin.refreshHost();
+    const auto& all = plugin.sequence().lanes;
+    Picker::Request request { "Add FX lanes", "Effects in this chain, in order.", "Search this FX chain", "Add", "FX", {}, rack::maxLanes - int(all.size()), {} };
+    std::vector<ReaperHost::Fx> chain = plugin.host.chain();
+    for (const auto& fx : chain) {
+        Picker::Row row { String(fx.index + 1).paddedLeft('0', 2), fx.name, fx.kind + (fx.enabled ? "" : " - bypassed"), {}, false };
+        if (fx.self) row.reason = "This plugin";
+        else if (fx.rack) row.reason = "Another Rack Manager";
+        else if (fx.instrument) row.reason = "Instrument";
+        else if (std::any_of(all.begin(), all.end(), [&](const auto& l) { return l.fxGuid == fx.guid.toStdString(); })) row.reason = "Already added";
+        request.rows.push_back(std::move(row));
+    }
+    request.done = [this, chain](const std::vector<int>& picked) {
+        auto next = plugin.sequence();
+        for (int i : picked) {
+            const auto& fx = chain[size_t(i)];
+            const int lane = next.addLane(fx.guid.toStdString(), fx.name.toStdString(), fx.enabled);
+            if (lane < 0) continue;
+            next.lanes[size_t(lane)].attached = true;
+            next.lanes[size_t(lane)].colour = theme::lanes[size_t(next.lanes[size_t(lane)].output) % std::size(theme::lanes)].getARGB();
+        }
+        plugin.apply(std::move(next), "Add lanes");
+    };
+    select(-1);
+    picker.open(std::move(request));
+}
+
+void RackEditor::mapParameters(int macro) {
+    plugin.refreshHost();
+    struct Choice { std::string guid; int parameter; };
+    std::vector<Choice> choices;
+    std::map<std::pair<std::string, int>, int> mapped;
+    int used = 0;
+    for (int m = 0; m < rack::maxMacros; ++m) for (const auto& t : plugin.sequence().macros[size_t(m)].targets) { mapped[{ t.fxGuid, t.param }] = m; ++used; }
+    Picker::Request request { "Map to " + MacroPanel::titleOf(plugin, macro), "Every parameter in this chain. Search by effect, parameter or both.",
+        "Search, such as: eq gain", "Map", {}, {}, rack::maxTargets - used, {} };
+    for (const auto& fx : plugin.host.chain()) {
+        if (fx.self || fx.rack) continue;
+        for (const auto& parameter : plugin.host.parameters(fx)) {
+            const auto found = mapped.find({ fx.guid.toStdString(), parameter.index });
+            request.rows.push_back({ String(fx.index + 1).paddedLeft('0', 2), parameter.name, fx.name,
+                found != mapped.end() ? "Macro " + String(found->second + 1) : parameter.taken ? "Already automated" : String(), false });
+            choices.push_back({ fx.guid.toStdString(), parameter.index });
+        }
+    }
+    request.done = [this, macro, choices](const std::vector<int>& picked) {
+        auto next = plugin.sequence();
+        for (int i : picked) MacroPanel::map(plugin, next, macro, choices[size_t(i)].guid, choices[size_t(i)].parameter);
+        plugin.apply(std::move(next), "Map parameters");
+    };
+    picker.open(std::move(request));
+}
 
 void RackEditor::showMenu() {
     PopupMenu m;
     const bool any = !plugin.sequence().lanes.empty();
-    const auto all = [this](const String& name, std::function<void(rack::Lane&, const rack::Sequence&)> f) {
-        return [safe = SafePointer<RackEditor>(this), name, f] {
+    const auto& knobs = plugin.sequence().macros;
+    const bool linked = any || std::any_of(knobs.begin(), knobs.end(), [](const auto& macro) { return !macro.targets.empty(); });
+    const auto all = [this](const String& name, std::function<void(rack::Lane&, const rack::Sequence&)> f, bool macros = false) {
+        return [safe = SafePointer<RackEditor>(this), name, f, macros] {
             if (!safe) return;
             auto next = safe->plugin.sequence();
             for (auto& lane : next.lanes) f(lane, next);
+            if (macros) for (auto& macro : next.macros) for (auto& target : macro.targets) target.attached = false;
             safe->plugin.apply(std::move(next), name);
         };
     };
     m.addSectionHeader("Before removing Rack Manager while playing");
-    m.addItem("Release all effects", any, false, all("Release all effects", [](auto& l, const auto&) { l.attached = false; }));
-    m.addItem("Connect all effects", any, false, [safe = SafePointer<RackEditor>(this)] { if (safe) safe->plugin.reconnect(-1); });
+    m.addItem("Release all effects", linked, false, all("Release all effects", [](auto& l, const auto&) { l.attached = false; }, true));
+    m.addItem("Connect all effects", linked, false, [safe = SafePointer<RackEditor>(this)] { if (safe) safe->plugin.reconnect(RackProcessor::all, RackProcessor::all); });
     m.addSeparator();
     m.addItem("Clear all lanes", any, false, all("Clear all lanes", [](auto& l, const auto&) { l.blocks.clear(); }));
     m.setLookAndFeel(&look);
@@ -726,6 +674,7 @@ void RackEditor::showMenu() {
 
 bool RackEditor::keyPressed(const KeyPress& key) {
     if (picker.isVisible()) return false;
+    if (key == KeyPress::escapeKey && panel.isVisible()) { select(-1); return true; }
     if (key == KeyPress('z', ModifierKeys::commandModifier, 0)) { plugin.undo(); return true; }
     if (key == KeyPress('z', ModifierKeys::commandModifier | ModifierKeys::shiftModifier, 0)) { plugin.redo(); return true; }
     return false;
@@ -740,7 +689,8 @@ void RackEditor::updateControls() {
     for (int i = 0; i < int(std::size(grids)); ++i) if ((grids[i].ticks > 0 ? grids[i].ticks : barOf(s)) == s.grid) { choice = i + 1; break; }
     grid.setSelectedId(choice, dontSendNotification);
     enabled.setToggleState(plugin.enabled->get(), dontSendNotification);
-    enabled.setButtonText(plugin.enabled->get() ? "Enabled" : "Off");
+    enabled.setButtonText(plugin.enabled->get() ? "Sequencer on" : "Sequencer off");
+    showMacros.setToggleState(plugin.showMacros, dontSendNotification);
     undo.setEnabled(plugin.canUndo());
     redo.setEnabled(plugin.canRedo());
     add.setEnabled(plugin.host.connected() && int(s.lanes.size()) < rack::maxLanes);
@@ -752,7 +702,10 @@ void RackEditor::timerCallback() {
     const auto newTrack = plugin.host.trackName(), newPosition = transport.position;
     const auto newStatus = plugin.host.connected() ? String("REAPER connected") : String("Not in a REAPER track FX chain");
     if (newTrack != track || newPosition != position || newStatus != status) { track = newTrack; position = newPosition; status = newStatus; repaint(); }
-    lanes.tick(transport);
+    if (lanes.isVisible()) lanes.tick(transport);
+    if (strip.isVisible() != plugin.showMacros) resized(); // changed by loading a project
+    strip.repaint();
+    panel.tick();
     if (shown != plugin.revision() || enabled.getToggleState() != plugin.enabled->get()) shown = plugin.revision();
     updateControls();
 }
@@ -781,17 +734,27 @@ void RackEditor::paint(Graphics& g) {
     g.setColour(theme::muted); g.setFont(theme::font(12)); g.drawText(status, 32, y, 280, 32, Justification::left);
     if (transport.valid) g.drawText(String(transport.bpm, 1).replace(".0", "") + " BPM   " + String(transport.numerator) + "/" + String(transport.denominator), getWidth() - 218, y, 200, 32, Justification::right);
     g.setColour(theme::dim);
-    if (getWidth() > 900) g.drawText("Drag to draw, right-drag to erase, drag an edge to resize", 178, y - 42, 380, 32, Justification::left);
+    if (getWidth() > 900) g.drawText(panel.isVisible() ? "Drag the ends of a range, and drag a curve up or down" : "Drag to draw, right-drag to erase, drag an edge to resize", 178, y - 42, 380, 32, Justification::left);
 }
 
 void RackEditor::resized() {
     menu.setBounds(getWidth() - 50, 14, 32, 30);
-    enabled.setBounds(getWidth() - 152, 14, 94, 30);
+    enabled.setBounds(getWidth() - 178, 14, 120, 30);
     length.setBounds(58, 69, 104, 30);
     grid.setBounds(218, 69, 118, 30);
     add.setBounds(354, 69, 96, 30);
+    showMacros.setBounds(458, 69, 84, 30);
     const int utility = getHeight() - 32 - 42;
-    lanes.setBounds(18, 124, getWidth() - 36, utility - 124 - 6);
+    const bool mapping = panel.macro() >= 0;
+    int top = 124;
+    strip.setVisible(plugin.showMacros);
+    if (plugin.showMacros) { strip.setBounds(18, top, getWidth() - 36, MacroStrip::height); top += MacroStrip::height + 10; }
+    const Rectangle<int> work(18, top, getWidth() - 36, utility - top - 6);
+    lanes.setBounds(work);
+    panel.setBounds(work);
+    lanes.setVisible(!mapping);
+    panel.setVisible(mapping);
+    for (auto* c : std::initializer_list<Component*> { &navigator, &zoomOut, &zoomIn, &fit }) c->setVisible(!mapping);
     undo.setBounds(18, utility + 2, 70, 28);
     redo.setBounds(94, utility + 2, 70, 28);
     fit.setBounds(getWidth() - 72, utility + 2, 54, 28);

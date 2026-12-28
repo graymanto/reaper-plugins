@@ -8,6 +8,23 @@ constexpr int timerHz = 20, scansPerSecond = 4;
 constexpr uint32 idleAfterMs = 300;
 }
 
+MacroParameter::MacroParameter(int index)
+    : AudioParameterFloat(ParameterID { "macro" + String(index + 1), 1 }, "Macro " + String(index + 1), NormalisableRange<float> { 0, 1 }, 0,
+        AudioParameterFloatAttributes().withLabel("%")
+            .withStringFromValueFunction([](float v, int) { return String(v * 100, 1); })
+            .withValueFromStringFunction([](const String& s) { return s.getFloatValue() / 100; })),
+      plain("Macro " + String(index + 1)) {}
+String MacroParameter::getName(int maximumLength) const {
+    const ScopedLock hold(lock);
+    return (title.isEmpty() ? plain : plain + " - " + title).substring(0, maximumLength);
+}
+bool MacroParameter::setTitle(const String& next) {
+    const ScopedLock hold(lock);
+    if (title == next) return false;
+    title = next;
+    return true;
+}
+
 RackProcessor::RackProcessor()
     : AudioProcessor(BusesProperties().withInput("Input", AudioChannelSet::stereo(), true)
                                       .withOutput("Output", AudioChannelSet::stereo(), true)) {
@@ -20,6 +37,11 @@ RackProcessor::RackProcessor()
     // Its text is how this instance recognises itself in REAPER's list of effects.
     addParameter(new AudioParameterFloat(ParameterID { "instance", 1 }, "Instance", NormalisableRange<float> { 0, 1 }, 0,
         AudioParameterFloatAttributes(hidden).withStringFromValueFunction([text = tag](float, int) { return text; })));
+    for (int n = 0; n < rack::maxMacros; ++n) addParameter(macros[size_t(n)] = new MacroParameter(n));
+    for (int n = 0; n < rack::maxTargets; ++n)
+        addParameter(targetOutputs[size_t(n)] = new AudioParameterFloat(ParameterID { "target" + String(n + 1), 1 },
+            "Macro output " + String(n + 1), NormalisableRange<float> { 0, 1 }, 0, hidden));
+    targetLinks.fill(ReaperHost::Link::released);
     publish();
     startTimerHz(timerHz);
 }
@@ -42,6 +64,11 @@ void RackProcessor::processBlock(AudioBuffer<float>& buffer, MidiBuffer&) {
     // Compared with the parameter, not our last value, because the message thread also writes it when we're idle.
     for (size_t n = 0; n < outputs.size(); ++n)
         if (values[n] != outputs[n]->get()) outputs[n]->setValueNotifyingHost(values[n]);
+    const auto positions = knobs();
+    for (size_t n = 0; n < targetOutputs.size(); ++n) {
+        const float value = playing->targetValue(int(n), positions, targetOutputs[n]->get());
+        if (value != targetOutputs[n]->get()) targetOutputs[n]->setValueNotifyingHost(value);
+    }
     lastProcessed.store(jmax(uint32(1), Time::getMillisecondCounter()), std::memory_order_relaxed);
 }
 
@@ -52,7 +79,22 @@ void RackProcessor::timerCallback() {
     if (--ticksUntilScan <= 0) refreshHost();
 }
 
+std::array<float, rack::maxMacros> RackProcessor::knobs() const {
+    std::array<float, rack::maxMacros> result {};
+    for (size_t n = 0; n < result.size(); ++n) result[n] = macros[n]->get();
+    return result;
+}
+
+void RackProcessor::restTargets() {
+    const auto positions = knobs();
+    for (size_t n = 0; n < targetOutputs.size(); ++n) {
+        const float value = scratch->targetValue(int(n), positions, targetOutputs[n]->get());
+        if (value != targetOutputs[n]->get()) targetOutputs[n]->setValueNotifyingHost(value);
+    }
+}
+
 void RackProcessor::restOutputs() {
+    restTargets(); // macros keep working while the audio is idle
     std::array<float, rack::maxLanes> resting {};
     for (const auto& lane : model.lanes) resting[size_t(lane.output)] = lane.restingOff ? 1.0f : 0.0f;
     for (size_t n = 0; n < outputs.size(); ++n)
@@ -63,45 +105,76 @@ void RackProcessor::refreshHost() {
     ticksUntilScan = timerHz / scansPerSecond;
     links.assign(model.lanes.size(), ReaperHost::Link::released);
     if (!host.scan(tag, tagParameter)) return;
+    if (replaced) {
+        // On a normal chain REAPER's undo restores the links along with our state. In a container it
+        // restores only our state, so remove the links that no longer belong and add the missing ones.
+        const auto old = std::move(*replaced);
+        replaced.reset();
+        auto fixed = model;
+        moveLinks(old, fixed);
+        adopt(fixed);
+    }
     auto next = model;
     for (auto& lane : next.lanes) {
         host.adoptLinked(lane);
         host.keepWetRange(lane);
     }
-    if (next != model) preview(next); // follows REAPER, so it isn't an edit to undo
+    for (auto& macro : next.macros) for (auto& target : macro.targets) host.adoptLinked(target);
+    if (next != model) adopt(next); // follows REAPER, so it isn't an edit to undo
     for (size_t i = 0; i < model.lanes.size(); ++i) links[i] = host.linkOf(model.lanes[i]);
+    for (const auto& macro : model.macros) for (const auto& target : macro.targets) targetLinks[size_t(target.output)] = host.linkOf(target);
 }
 
 void RackProcessor::publish() {
     if (rack::Snapshot::compile(model, *scratch)) exchange->publish(*scratch);
 }
 
-void RackProcessor::preview(const rack::Sequence& next) {
+void RackProcessor::adopt(const rack::Sequence& next) {
     { const ScopedLock lock(modelLock); model = next; }
     ++changes;
     publish();
 }
 
+void RackProcessor::preview(const rack::Sequence& next) {
+    adopt(next);
+    bool renamed = false;
+    for (size_t n = 0; n < macros.size(); ++n) renamed = macros[n]->setTitle(String::fromUTF8(model.macros[n].name.c_str())) || renamed;
+    if (renamed) updateHostDisplay(ChangeDetails().withParameterInfoChanged(true));
+}
+
+// Releases the links only `from` has, then makes the ones only `to` has. Needs a recent scan.
+void RackProcessor::moveLinks(const rack::Sequence& from, rack::Sequence& to) {
+    const auto links = [](auto& sequence) {
+        std::pair<std::vector<decltype(&sequence.lanes[0])>, std::vector<decltype(&sequence.macros[0].targets[0])>> found;
+        for (auto& lane : sequence.lanes) if (lane.attached) found.first.push_back(&lane);
+        for (auto& macro : sequence.macros) for (auto& target : macro.targets) if (target.attached) found.second.push_back(&target);
+        return found;
+    };
+    const auto same = [](const auto& a, const auto& b) {
+        if constexpr (std::is_same_v<std::decay_t<decltype(a)>, rack::Lane>) return a.output == b.output && a.fxGuid == b.fxGuid && a.switching == b.switching;
+        else return a.output == b.output && a.fxGuid == b.fxGuid && a.param == b.param; // the range and curve are ours, not the link's
+    };
+    const auto within = [&](const auto& list, const auto& item) { return std::any_of(list.begin(), list.end(), [&](const auto* other) { return same(*other, item); }); };
+    const auto [oldLanes, oldTargets] = links(from);
+    const auto [newLanes, newTargets] = links(to);
+    for (const auto* target : oldTargets) if (!within(newTargets, *target)) host.release(*target);
+    for (const auto* lane : oldLanes) if (!within(newLanes, *lane)) host.release(*lane);
+    for (auto* lane : newLanes) if (!within(oldLanes, *lane)) lane->attached = host.attach(*lane);
+    // The outputs need their values before the links exist, or the parameters would jump for a moment.
+    adopt(to);
+    restTargets();
+    for (auto* target : newTargets) if (!within(oldTargets, *target)) target->attached = host.attach(*target);
+}
+
 void RackProcessor::changeLinks(const rack::Sequence& from, rack::Sequence& to, const String& name) {
-    const auto sameLink = [](const rack::Lane& a, const rack::Lane& b) {
-        return a.attached == b.attached && a.output == b.output && a.fxGuid == b.fxGuid && a.switching == b.switching;
-    };
-    const auto keeps = [&](const std::vector<rack::Lane>& lanes, const rack::Lane& lane) {
-        return std::any_of(lanes.begin(), lanes.end(), [&](const auto& other) { return sameLink(lane, other); });
-    };
-    std::vector<const rack::Lane*> gone;
-    std::vector<rack::Lane*> added;
-    for (const auto& lane : from.lanes) if (lane.attached && !keeps(to.lanes, lane)) gone.push_back(&lane);
-    for (auto& lane : to.lanes) if (lane.attached && !keeps(from.lanes, lane)) added.push_back(&lane);
     if (!host.scan(tag, tagParameter)) { // no REAPER to change: just say the project needs saving
         preview(to);
         updateHostDisplay(ChangeDetails().withNonParameterStateChanged(true));
         return;
     }
-    // One named step in REAPER's undo list holds both the lanes and their links.
+    // One named step in REAPER's undo list holds both the edit and its links.
     host.beginUndo();
-    for (const auto* lane : gone) host.release(*lane);
-    for (auto* lane : added) lane->attached = host.attach(*lane);
+    moveLinks(from, to);
     preview(to);
     host.endUndo("Rack Manager: " + name);
 }
@@ -115,15 +188,21 @@ void RackProcessor::applyFrom(const rack::Sequence& before, rack::Sequence next,
     refreshHost();
 }
 
-// Attaches a lane whose link failed or was removed, which apply() would see as no change.
-void RackProcessor::reconnect(int output) {
+// Attaches a link that failed or was removed, which apply() would see as no change.
+void RackProcessor::reconnect(int laneOutput, int targetOutput) {
     auto from = model;
     auto next = model;
+    const auto broken = [](ReaperHost::Link link) { return link != ReaperHost::Link::ok && link != ReaperHost::Link::late; };
     for (size_t i = 0; i < next.lanes.size(); ++i) {
-        const auto link = linkOf(int(i));
-        if ((output >= 0 && next.lanes[i].output != output) || link == ReaperHost::Link::ok || link == ReaperHost::Link::late) continue;
+        if ((laneOutput != all && next.lanes[i].output != laneOutput) || !broken(linkOf(int(i)))) continue;
         from.lanes[i].attached = false;
         next.lanes[i].attached = true;
+    }
+    for (size_t m = 0; m < next.macros.size(); ++m) for (size_t i = 0; i < next.macros[m].targets.size(); ++i) {
+        auto& target = next.macros[m].targets[i];
+        if ((targetOutput != all && target.output != targetOutput) || !broken(targetLink(target.output))) continue;
+        from.macros[m].targets[i].attached = false;
+        target.attached = true;
     }
     changeLinks(from, next, "Connect effects");
     refreshHost();
@@ -146,6 +225,8 @@ void RackProcessor::getStateInformation(MemoryBlock& data) {
     const ScopedLock lock(modelLock);
     auto root = rack::toTree(model);
     root.setProperty("enabled", enabled->get(), nullptr);
+    root.setProperty("showMacros", showMacros, nullptr);
+    for (int n = 0; n < rack::maxMacros; ++n) root.setProperty("macro" + String(n + 1), macros[size_t(n)]->get(), nullptr);
     if (const auto xml = root.createXml()) copyXmlToBinary(*xml, data);
 }
 
@@ -155,8 +236,19 @@ void RackProcessor::setStateInformation(const void* data, int size) {
     if (!xml || !rack::fromTree(ValueTree::fromXml(*xml), loaded)) return;
     // REAPER restores the links itself, both on load and on undo.
     *enabled = xml->getBoolAttribute("enabled", true);
+    showMacros = xml->getBoolAttribute("showMacros", true);
     history = rack::History<rack::Sequence>();
+    if (!replaced && model != rack::Sequence()) replaced = model; // an undo or a preset, not a project opening
     preview(loaded);
+    // Set quietly: the host reads every value again after loading. The outputs have to be right
+    // straight away, because linked parameters follow them before the audio starts.
+    for (int n = 0; n < rack::maxMacros; ++n) {
+        const auto value = float(xml->getDoubleAttribute("macro" + String(n + 1), 0));
+        static_cast<AudioProcessorParameter*>(macros[size_t(n)])->setValue(std::isfinite(value) ? jlimit(0.f, 1.f, value) : 0.f);
+    }
+    const auto positions = knobs();
+    for (int n = 0; n < rack::maxTargets; ++n)
+        static_cast<AudioProcessorParameter*>(targetOutputs[size_t(n)])->setValue(scratch->targetValue(n, positions, targetOutputs[size_t(n)]->get()));
     ticksUntilScan = 0;
 }
 

@@ -18,6 +18,8 @@ struct Snapshot {
         Tick length = 0;
         int first = 0, count = 0;
     };
+    struct TargetData { int macro = -1; double from = 0, to = 1, curve = 0; }; // macro is -1 when unused
+    std::array<TargetData, maxTargets> targets {};
     bool anySolo = false;
     Tick origin = 0;
     std::array<LaneData, maxLanes> outputs {}; // by output number, not display order
@@ -43,7 +45,19 @@ struct Snapshot {
             }
             target.anySolo = target.anySolo || (lane.solo && !lane.mute);
         }
+        for (int m = 0; m < maxMacros; ++m) for (const auto& t : source.macros[std::size_t(m)].targets) {
+            if (t.output < 0 || t.output >= maxTargets) return false;
+            auto& out = target.targets[std::size_t(t.output)];
+            if (out.macro >= 0) return false;
+            out = { m, t.from, t.to, t.curve };
+        }
         return true;
+    }
+
+    // An output nothing uses keeps its value, so a link that outlives its target for a moment stays put.
+    float targetValue(int output, const std::array<float, maxMacros>& knobs, float unused) const noexcept {
+        const auto& t = targets[std::size_t(output)];
+        return t.macro < 0 ? unused : float(valueAt(t.from, t.to, t.curve, double(knobs[std::size_t(t.macro)])));
     }
 
     enum class State { resting, off, on };

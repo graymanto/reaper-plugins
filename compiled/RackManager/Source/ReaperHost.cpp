@@ -47,12 +47,18 @@ struct ReaperHost::Api {
     RACK_API(MediaTrack*, trackAt, "GetTrack", ReaProject*, int);
     RACK_API(MediaTrack*, master, "GetMasterTrack", ReaProject*);
     RACK_API(bool, valid, "ValidatePtr2", ReaProject*, void*, const char*);
+    RACK_API(int, paramCount, "TrackFX_GetNumParams", MediaTrack*, int);
+    RACK_API(bool, paramName, "TrackFX_GetParamName", MediaTrack*, int, int, char*, int);
+    RACK_API(double, paramRange, "TrackFX_GetParam", MediaTrack*, int, int, double*, double*);
+    RACK_API(bool, format, "TrackFX_FormatParamValueNormalized", MediaTrack*, int, int, double, char*, int);
+    RACK_API(bool, touched, "GetTouchedOrFocusedFX", int, int*, int*, int*, int*, int*);
 #undef RACK_API
 
     bool ready() const {
         return count && fxName && fxGuid && guidToString && getConfig && setConfig && valueText && findParam && getValue
             && setValue && getEnabled && setEnabled && show && envelope && trackName && playState && playPosition
-            && cursor && toQuarters && toBeats && meter && undoBegin && undoEnd && projectAt && trackCount && trackAt && master && valid;
+            && cursor && toQuarters && toBeats && meter && undoBegin && undoEnd && projectAt && trackCount && trackAt && master && valid
+            && paramCount && paramName && paramRange && format;
     }
     // Asked for each time, because REAPER can move or delete either.
     MediaTrack* track() const {
@@ -102,16 +108,16 @@ bool ReaperHost::scan(const String& tag, int tagParameter) {
     effects.clear();
     selfIndex = -1;
     if (!api) return false;
-    if (listTrack(tag, tagParameter)) { searchWait = 0; searchGap = 1; return true; }
+    if (listTrack(tag, tagParameter)) { searchAgain(); return true; }
     if (api->given()) return false;
-    // Looking through every project is slow, so look less often while there is nothing to find.
+    // Looking through every project is slow, so look less often once there is probably nothing to find.
     if (searchWait-- > 0) return false;
-    searchWait = searchGap = jmin(64, searchGap * 2);
+    searchWait = ++searches < 20 ? 1 : 40;
     for (int p = 0; auto* project = api->projectAt(p, nullptr, 0); ++p) {
         api->foundProject = project;
         for (int t = -1; t < api->trackCount(project); ++t) {
             api->foundTrack = t < 0 ? api->master(project) : api->trackAt(project, t);
-            if (listTrack(tag, tagParameter)) { searchWait = 0; searchGap = 1; return true; }
+            if (listTrack(tag, tagParameter)) { searchAgain(); return true; }
         }
     }
     api->foundTrack = nullptr;
@@ -207,11 +213,20 @@ int ReaperHost::linkedParameter(const Fx& fx, rack::Switching switching) const {
     return api->findParam(api->track(), fx.address, switching == rack::Switching::bypass ? ":bypass" : ":wet");
 }
 
-bool ReaperHost::ownsLink(int address, int parameter, int output) const {
+bool ReaperHost::ownsLink(int address, int parameter, int source) const {
     return api->modulated(address, parameter)
         && api->config(address, Api::key(parameter, "plink.active")).getIntValue() == 1
         && api->config(address, Api::key(parameter, "plink.effect")) == String(selfIndex)
-        && api->config(address, Api::key(parameter, "plink.param")) == String(output);
+        && api->config(address, Api::key(parameter, "plink.param")) == String(source);
+}
+
+bool ReaperHost::writeLink(int address, int parameter, int source, double baseline, double scale) {
+    const std::pair<const char*, String> fields[] {
+        { "mod.active", "1" }, { "mod.baseline", String(baseline, 9) },
+        { "plink.effect", String(selfIndex) }, { "plink.param", String(source) },
+        { "plink.scale", String(scale, 6) }, { "plink.offset", "0" }, { "plink.active", "1" } };
+    for (const auto& [field, value] : fields) api->set(address, Api::key(parameter, field), value);
+    return ownsLink(address, parameter, source);
 }
 
 bool ReaperHost::attach(rack::Lane& lane) {
@@ -232,12 +247,7 @@ bool ReaperHost::attach(rack::Lane& lane) {
         scale = -lane.restingWet;
         if (lane.restingOff) api->setEnabled(track, fx->address, true); // the wet level does the switching now
     }
-    const std::pair<const char*, String> fields[] {
-        { "mod.active", "1" }, { "mod.baseline", String(baseline, 6) },
-        { "plink.effect", String(selfIndex) }, { "plink.param", String(lane.output) },
-        { "plink.scale", String(scale, 6) }, { "plink.offset", "0" }, { "plink.active", "1" } };
-    for (const auto& [field, value] : fields) api->set(fx->address, Api::key(parameter, field), value);
-    return ownsLink(fx->address, parameter, lane.output);
+    return writeLink(fx->address, parameter, lane.output, baseline, scale);
 }
 
 void ReaperHost::release(const rack::Lane& lane) {
@@ -295,6 +305,89 @@ void ReaperHost::setWetLevel(const rack::Lane& lane, double level) {
     api->set(fx->address, Api::key(parameter, "mod.baseline"), String(level, 6));
     api->set(fx->address, Api::key(parameter, "plink.scale"), String(-level, 6));
     endUndo("Rack Manager: Wet level");
+}
+
+std::vector<ReaperHost::Parameter> ReaperHost::parameters(const Fx& fx) const {
+    std::vector<Parameter> result;
+    auto* track = api ? api->track() : nullptr;
+    if (!track) return result;
+    // Lanes switch the effect itself, and Delta is for listening, so neither suits a knob.
+    const int skipped[] { api->findParam(track, fx.address, ":bypass"), api->findParam(track, fx.address, ":delta") };
+    for (int p = 0; p < api->paramCount(track, fx.address); ++p) {
+        if (p == skipped[0] || p == skipped[1]) continue;
+        const auto name = parameterName(fx.guid.toStdString(), p);
+        if (name.isEmpty() || (p < skipped[0] && name == "Bypass")) continue; // some plugins list their own copy
+        result.push_back({ p, name, api->modulated(fx.address, p) || api->envelope(track, fx.address, p, false) != nullptr });
+    }
+    return result;
+}
+String ReaperHost::parameterName(const std::string& guid, int parameter) const {
+    char text[512] {};
+    const auto* fx = find(guid);
+    return fx && api->paramName(api->track(), fx->address, parameter, text, int(sizeof text)) ? String::fromUTF8(text) : String();
+}
+
+bool ReaperHost::attach(rack::Target& target) {
+    const auto* fx = find(target.fxGuid);
+    auto* track = connected() ? api->track() : nullptr;
+    if (!track || !fx || fx->rack || target.param < 0 || target.param >= api->paramCount(track, fx->address)) return false;
+    const int source = rack::firstTargetParameter + target.output;
+    if (ownsLink(fx->address, target.param, source)) return true;
+    if (api->modulated(fx->address, target.param) || api->envelope(track, fx->address, target.param, false)) return false;
+    // REAPER takes the baseline in the parameter's own units but adds the source in normalized ones,
+    // and the two don't always match up linearly. Starting from the minimum at full scale makes the
+    // parameter equal our output exactly, so the range and curve stay on our side.
+    double low = 0, high = 1;
+    api->paramRange(track, fx->address, target.param, &low, &high);
+    return writeLink(fx->address, target.param, source, low, 1);
+}
+void ReaperHost::release(const rack::Target& target) {
+    const auto* fx = find(target.fxGuid);
+    if (!connected() || !fx || !ownsLink(fx->address, target.param, rack::firstTargetParameter + target.output)) return;
+    api->set(fx->address, Api::key(target.param, "plink.active"), "0");
+    api->set(fx->address, Api::key(target.param, "mod.active"), "0");
+}
+ReaperHost::Link ReaperHost::linkOf(const rack::Target& target) const {
+    const auto* fx = find(target.fxGuid);
+    if (!fx || target.param < 0 || target.param >= api->paramCount(api->track(), fx->address)) return Link::missing;
+    if (target.attached && ownsLink(fx->address, target.param, rack::firstTargetParameter + target.output)) return Link::ok;
+    if (api->modulated(fx->address, target.param) || api->envelope(api->track(), fx->address, target.param, false)) return Link::conflict;
+    return target.attached ? Link::lost : Link::released;
+}
+bool ReaperHost::adoptLinked(rack::Target& target) const {
+    if (!connected() || !target.attached || find(target.fxGuid)) return false;
+    for (const auto& fx : effects) {
+        if (fx.self || target.param < 0 || !ownsLink(fx.address, target.param, rack::firstTargetParameter + target.output)) continue;
+        target.fxGuid = fx.guid.toStdString();
+        target.fxName = fx.name.toStdString();
+        return true;
+    }
+    return false;
+}
+double ReaperHost::value(const std::string& guid, int parameter) const {
+    const auto* fx = find(guid);
+    return fx ? api->getValue(api->track(), fx->address, parameter) : -1.0;
+}
+String ReaperHost::describe(const rack::Target& target, double value) const {
+    char text[256] {};
+    if (const auto* fx = find(target.fxGuid))
+        if (api->format(api->track(), fx->address, target.param, value, text, int(sizeof text)) && text[0] != 0)
+        {
+            const auto words = String::fromUTF8(text).trim();
+            // Some JSFX show every decimal of a bare number.
+            const bool bare = words.containsOnly("+-.0123456789") && words.fromFirstOccurrenceOf(".", false, false).length() > 2;
+            return bare ? String(words.getDoubleValue(), 2) : words;
+        }
+    return String(roundToInt(value * 100)) + "%";
+}
+ReaperHost::Touched ReaperHost::lastTouched() const {
+    int track = -1, item = -1, take = -1, address = -1, parameter = -1;
+    if (!connected() || !api->touched || !api->touched(0, &track, &item, &take, &address, &parameter) || item >= 0) return {};
+    auto* owner = track < 0 ? api->master(api->project()) : api->trackAt(api->project(), track);
+    if (owner != api->track()) return {};
+    for (const auto& fx : effects)
+        if (fx.address == address && !fx.self && !fx.rack) return { fx.guid.toStdString(), parameter };
+    return {};
 }
 
 bool ReaperHost::isOn(const rack::Lane& lane) const {

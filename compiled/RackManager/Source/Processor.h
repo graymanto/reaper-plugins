@@ -2,6 +2,18 @@
 #include "../Core/Engine.h"
 #include "ReaperHost.h"
 
+// A macro knob. REAPER lists it as "Macro 1 - Brightness" once it has a name.
+class MacroParameter final : public juce::AudioParameterFloat {
+public:
+    explicit MacroParameter(int index);
+    juce::String getName(int maximumLength) const override;
+    bool setTitle(const juce::String&); // true if it changed
+private:
+    const juce::String plain;
+    juce::String title;
+    juce::CriticalSection lock; // the host may ask from any thread
+};
+
 class RackProcessor final : public juce::AudioProcessor, private juce::Timer {
 public:
     RackProcessor();
@@ -33,7 +45,9 @@ public:
     // Finishes an edit. Lanes that appeared, vanished or changed effect are linked or released.
     void apply(rack::Sequence next, const juce::String& name);
     void applyFrom(const rack::Sequence& before, rack::Sequence next, const juce::String& name);
-    void reconnect(int output); // every lane if output is -1
+    // Lanes and macro targets by output number; none for neither, all for every one.
+    static constexpr int none = -2, all = -1;
+    void reconnect(int lane, int target);
     void undo();
     void redo();
     bool canUndo() const noexcept { return history.canUndo(); }
@@ -41,17 +55,25 @@ public:
 
     void refreshHost();
     ReaperHost::Link linkOf(int lane) const { return juce::isPositiveAndBelow(lane, int(links.size())) ? links[size_t(lane)] : ReaperHost::Link::released; }
+    ReaperHost::Link targetLink(int output) const { return targetLinks[size_t(output)]; }
     ReaperHost host;
     juce::AudioParameterBool* enabled = nullptr;
+    std::array<MacroParameter*, rack::maxMacros> macros {};
+    bool showMacros = true; // saved with the project, but not an edit to undo
 
 private:
     void timerCallback() override;
     void publish();
+    void moveLinks(const rack::Sequence& from, rack::Sequence& to);
     void changeLinks(const rack::Sequence& from, rack::Sequence& to, const juce::String& name);
     void restOutputs();
+    void restTargets();
+    void adopt(const rack::Sequence&);
+    std::array<float, rack::maxMacros> knobs() const;
 
     // Parameter order is saved in projects as link sources: outputs first, and only ever add at the end.
     std::array<juce::AudioParameterFloat*, rack::maxLanes> outputs {};
+    std::array<juce::AudioParameterFloat*, rack::maxTargets> targetOutputs {};
     static constexpr int tagParameter = rack::maxLanes + 1;
     const juce::String tag = juce::Uuid().toString();
 
@@ -60,7 +82,9 @@ private:
     unsigned changes = 0;
     rack::History<rack::Sequence> history;
     std::vector<ReaperHost::Link> links;
+    std::array<ReaperHost::Link, rack::maxTargets> targetLinks {};
     int ticksUntilScan = 0;
+    std::optional<rack::Sequence> replaced; // what a loaded state took the place of, until its links are checked
 
     std::unique_ptr<rack::Snapshot> scratch = std::make_unique<rack::Snapshot>(), playing = std::make_unique<rack::Snapshot>();
     std::unique_ptr<rack::SnapshotExchange> exchange = std::make_unique<rack::SnapshotExchange>();

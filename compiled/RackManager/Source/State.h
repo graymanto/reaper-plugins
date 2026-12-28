@@ -30,6 +30,24 @@ inline juce::ValueTree toTree(const Sequence& s) {
         for (const auto& [name, value] : properties) node.setProperty(name, value, nullptr);
         root.addChild(node, -1, nullptr);
     }
+    for (int m = 0; m < maxMacros; ++m) {
+        const auto& macro = s.macros[std::size_t(m)];
+        if (macro == Macro()) continue;
+        juce::ValueTree node("Macro");
+        node.setProperty("index", m, nullptr);
+        node.setProperty("name", juce::String(juce::CharPointer_UTF8(macro.name.c_str())), nullptr);
+        for (const auto& t : macro.targets) {
+            juce::ValueTree child("Target");
+            const std::pair<const char*, juce::var> properties[] {
+                { "output", t.output }, { "fx", juce::String(juce::CharPointer_UTF8(t.fxGuid.c_str())) },
+                { "fxName", juce::String(juce::CharPointer_UTF8(t.fxName.c_str())) },
+                { "paramName", juce::String(juce::CharPointer_UTF8(t.paramName.c_str())) }, { "param", t.param },
+                { "from", t.from }, { "to", t.to }, { "curve", t.curve }, { "attached", t.attached } };
+            for (const auto& [name, value] : properties) child.setProperty(name, value, nullptr);
+            node.addChild(child, -1, nullptr);
+        }
+        root.addChild(node, -1, nullptr);
+    }
     root.addChild(juce::ValueTree("End"), -1, nullptr); // missing if the data was cut short
     return root;
 }
@@ -72,6 +90,28 @@ inline bool fromTree(const juce::ValueTree& root, Sequence& result) {
                                    text.fromFirstOccurrenceOf(":", false, false).getLargeIntValue() });
         lane.blocks = Blocks::fromUntrusted(blocks, longestLoop);
         s.lanes.push_back(std::move(lane));
+    }
+    std::array<bool, maxTargets> used {};
+    for (const auto& node : root) {
+        const int index = int(node.getProperty("index", -1));
+        if (!node.hasType("Macro") || index < 0 || index >= maxMacros) continue;
+        auto& macro = s.macros[std::size_t(index)];
+        macro.name = node["name"].toString().substring(0, 200).toStdString();
+        for (const auto& child : node) {
+            Target t;
+            t.output = int(child.getProperty("output", -1));
+            if (!child.hasType("Target") || t.output < 0 || t.output >= maxTargets || used[std::size_t(t.output)]) continue;
+            used[std::size_t(t.output)] = true;
+            t.fxGuid = child["fx"].toString().toStdString();
+            t.fxName = child["fxName"].toString().substring(0, 200).toStdString();
+            t.paramName = child["paramName"].toString().substring(0, 200).toStdString();
+            t.param = int(child.getProperty("param", -1));
+            t.from = number(child["from"], 0, 1, 0);
+            t.to = number(child["to"], 0, 1, 1);
+            t.curve = number(child["curve"], -1, 1, 0);
+            t.attached = child["attached"];
+            macro.targets.push_back(std::move(t));
+        }
     }
     result = std::move(s);
     return true;

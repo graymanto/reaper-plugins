@@ -1,6 +1,6 @@
 # Rack Manager design
 
-**Status:** version 0.1 is a working VST3 with the loop sequencer. See the [guide](../compiled/RackManager/README.md). Macros come next.
+**Status:** version 0.2 is a working VST3 with the loop sequencer and macros. See the [guide](../compiled/RackManager/README.md).
 
 Rack Manager is the REAPER equivalent of an Ableton Rack or a Bitwig container. It sits in a REAPER 7 FX container and gives you macros for the effects inside, plus a step sequencer that switches those effects on and off in the style of Infiltrator 2. Turning effects on and off in REAPER is fiddly, and the sequencer is the main reason for building this first.
 
@@ -106,9 +106,11 @@ Rules taken from the handoff, adapted to links:
 ## Macros
 
 - **Agreed:** each macro drives many parameters, and each target has its own range and curve.
-- **Proposed:** 8 macros in version 1. The roadmap allows for 8 to 16.
+- **Built:** 8 macros sharing 64 targets. A parameter can belong to one macro only.
 
-REAPER's links offer a scale and offset but no curve. A target with a curve therefore needs its own read-only output parameter, carrying the value after the curve is applied. How many outputs to provide is still open.
+Each target has its own read-only output, which carries the finished value after range and curve. REAPER's links have a scale and offset but no curve. They also take the baseline in the parameter's own units but add the source in normalised units, and the two don't always line up (ReaEQ's gain, for example). So every link uses the parameter's minimum as its baseline and a scale of 1, and changing a range or curve never touches the link.
+
+The cost is that taking Rack Manager offline sends every mapped parameter to its minimum until it's back online.
 
 ## Build rack
 
@@ -213,7 +215,32 @@ Two REAPER behaviours shaped the code:
 
 Not tested yet: other live buffer sizes, effects with latency, Windows, the fades by ear, and these controls in REAPER: right-drag, Alt, Escape, rename and the keyboard undo shortcuts.
 
+## Macro tests
+
+Run on 28 December 2026 with 0.2 builds, on the same setup. The targets were ReaEQ's gain, whose scale isn't linear, and a JSFX volume in dB.
+
+| Check | Result |
+| --- | --- |
+| Map by picker and by Learn | Neither moved the parameter |
+| Five macro positions, stopped and playing | Parameters matched the outputs to within 0.0002 of their travel |
+| Macro moved while paused | Parameters don't follow until playback resumes or stops |
+| Sequencer while a macro moves | 0 of 375 blocks wrong on a track, 0 of 584 in a container |
+| Playing in Latch mode | Only the macro was recorded |
+| Save and reopen | Same values at once, and the project isn't marked as changed |
+| Duplicated track | The copy's macro moves only the copy |
+| Mapped effect deleted then restored by undo, or moved above Rack Manager | The macro still works |
+| Rack Manager bypassed | Macros still work |
+| Parameter that already has an LFO | Left alone, and the macro says so |
+| Release all, then Connect all | Links removed then restored, with no value change |
+| Mapping undone and redone in a container, with Learn on | Links and values correct |
+| Offline render of an automated macro | Level within 0.05 dB on a ramp. Steps 13 to 16 ms late, through a JSFX that isn't sample accurate |
+| Vital, with 2,858 parameters | No interface stall over 80 ms while listing, searching and mapping |
+
+In a container, REAPER's undo restores Rack Manager's state but not the links on the other effects. Rack Manager therefore repairs the links itself after any state change.
+
+Not tested: right-click and other macro menus, renaming, Shift-drag, other buffer sizes and Windows.
+
 ## Next steps
 
-1. Add the macros, then the "Build rack" button.
+1. Add the "Build rack" button.
 2. Add patterns, then the song timeline.

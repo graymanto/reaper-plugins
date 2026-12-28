@@ -1,17 +1,21 @@
 #pragma once
+#include "Macro.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <tuple>
 #include <vector>
 
-// The sequence as the user edits it. Nothing here depends on JUCE or REAPER.
+// Everything the user edits: the sequence and the macros. Nothing here depends on JUCE or REAPER.
 namespace rack {
 using Tick = std::int64_t;
 constexpr Tick ticksPerQuarter = 960;
 constexpr int maxLanes = 16; // one plugin output parameter each
+// The plugin's parameters in order: lane outputs, Enabled, Instance, macro knobs, macro outputs.
+constexpr int firstMacroParameter = maxLanes + 2, firstTargetParameter = firstMacroParameter + maxMacros;
 
 constexpr Tick floorDiv(Tick a, Tick b) noexcept { return a / b - (a % b != 0 && (a < 0) != (b < 0)); }
 constexpr Tick floorMod(Tick a, Tick b) noexcept { return a - floorDiv(a, b) * b; }
@@ -114,6 +118,7 @@ struct Sequence {
     Tick origin = 0, length = barsToTicks(4, 4, 4), grid = ticksPerQuarter / 2;
     int numerator = 4, denominator = 4; // the meter the length was chosen in, for drawing bars
     std::vector<Lane> lanes;   // in display order, which is separate from the FX chain order
+    std::array<Macro, maxMacros> macros;
     bool operator==(const Sequence&) const = default;
 
     int freeOutput() const noexcept {
@@ -135,6 +140,26 @@ struct Sequence {
         if (effectIsOn) lane.blocks.paint(0, length);
         lanes.push_back(std::move(lane));
         return int(lanes.size()) - 1;
+    }
+    // Adds a parameter to a macro without moving it. The new target, or null if there is no room
+    // or a macro already drives that parameter.
+    Target* addTarget(int macro, const std::string& guid, int param, double value, double macroValue) {
+        if (macro < 0 || macro >= maxMacros || guid.empty() || param < 0) return nullptr;
+        std::array<bool, maxTargets> taken {};
+        for (const auto& m : macros) for (const auto& t : m.targets) {
+            if (t.fxGuid == guid && t.param == param) return nullptr;
+            taken[std::size_t(t.output)] = true;
+        }
+        const auto free = std::find(taken.begin(), taken.end(), false);
+        if (free == taken.end()) return nullptr;
+        Target target;
+        target.output = int(free - taken.begin());
+        target.fxGuid = guid;
+        target.param = param;
+        std::tie(target.from, target.to) = fitRange(value, macroValue);
+        auto& list = macros[std::size_t(macro)].targets;
+        list.push_back(std::move(target));
+        return &list.back();
     }
     void moveLane(int from, int to) {
         const int count = int(lanes.size());

@@ -19,6 +19,21 @@ inline juce::Font font(float height, bool bold = false) {
     return juce::Font(juce::FontOptions("Funnel Sans", bold ? "SemiBold" : "Regular", height * 1.09f));
 }
 
+inline juce::String utf8(const std::string& s) { return juce::String(juce::CharPointer_UTF8(s.c_str())); }
+
+inline void drawPill(juce::Graphics& g, juce::Rectangle<int> r, const juce::String& label, bool on, juce::Colour onText, juce::Colour onFill, bool over) {
+    const auto f = r.toFloat().reduced(.5f);
+    g.setColour((on ? onFill : control).brighter(over ? .08f : 0.f)); g.fillRoundedRectangle(f, 4);
+    g.setColour(on ? onText.withAlpha(.6f) : border); g.drawRoundedRectangle(f, 4, 1);
+    g.setColour(on ? onText : muted); g.setFont(font(12.5f, true)); g.drawText(label, r, juce::Justification::centred);
+}
+
+inline void drawDots(juce::Graphics& g, juce::Rectangle<int> r, bool over) { // a menu button
+    if (over) { g.setColour(control); g.fillRoundedRectangle(r.toFloat(), 4); }
+    g.setColour(muted);
+    for (int i = -1; i < 2; ++i) g.fillEllipse(juce::Rectangle<float>(3, 3).withCentre({ float(r.getCentreX()), float(r.getCentreY() + i * 6) }));
+}
+
 class Look final : public juce::LookAndFeel_V4 {
 public:
     Look() {

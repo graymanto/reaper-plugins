@@ -20,7 +20,7 @@ int main(int argc, char** argv) {
     RackProcessor p;
     Head head; p.setPlayHead(&head);
     p.prepareToPlay(48000, 512);
-    check(p.getParameters().size() == rack::maxLanes + 2, "parameter count");
+    check(p.getParameters().size() == rack::firstTargetParameter + rack::maxTargets, "parameter count");
     check(p.getParameters()[rack::maxLanes]->getName(50) == "Enabled", "outputs come first");
 
     rack::Sequence s;
@@ -30,7 +30,13 @@ int main(int argc, char** argv) {
     const std::vector<rack::Block> drawn[] { { { 0, 2880 }, { 4800, 6720 }, { 7680, 10080 } }, { { 3360, 4800 }, { 6720, 7680 } }, { { 2880, 3840 }, { 7200, 7680 }, { 14400, 15360 } }, { { 0, 1920 } }, { { 480, 960 }, { 1440, 1920 } } };
     for (size_t i = 0; i < 5; ++i) for (auto b : drawn[i]) s.lanes[i].blocks.paint(b.start, b.end);
     s.lanes[4].length = 2880; s.lanes[1].mute = true;
+    const auto map = [&](int macro, const char* fx, const char* name, int param, double from, double to, double curve) {
+        auto* t = s.addTarget(macro, fx, param, 0, 0); check(t != nullptr, "map"); t->fxName = fx; t->paramName = name; t->from = from; t->to = to; t->curve = curve; };
+    s.macros[0].name = "Brightness"; s.macros[1].name = "Space";
+    map(0, "ReaEQ", "Freq-High Shelf", 4, .2, .9, .5); map(0, "ReaDelay", "Feedback", 7, .1, .6, 0); map(0, "JS: Saturation", "Amount", 0, .8, .1, -.4); map(1, "ReaVerbate", "Room size", 2, .3, 1, 0);
     p.preview(s);
+    check(p.getParameters()[rack::firstMacroParameter]->getName(50) == "Macro 1 - Brightness", "macro name reaches the host");
+    p.macros[0]->setValueNotifyingHost(.5f); p.macros[1]->setValueNotifyingHost(.7f);
 
     AudioBuffer<float> audio(2, 512); MidiBuffer midi;
     for (int c = 0; c < 2; ++c) for (int i = 0; i < 512; ++i) audio.setSample(c, i, float(i) * .001f + float(c));
@@ -39,6 +45,8 @@ int main(int argc, char** argv) {
     p.processBlock(audio, midi);
     for (int c = 0; c < 2; ++c) for (int i = 0; i < 512; ++i) check(audio.getSample(c, i) == copy.getSample(c, i), "audio passes through");
     check(off(0) == 0 && off(1) == 1 && off(2) == 1 && off(4) == 1, "states at the start of the loop");
+    const auto target = [&](int n) { return p.getParameters()[rack::firstTargetParameter + n]->getValue(); };
+    check(std::abs(target(1) - .35f) < 1e-5f && target(0) < .4f && target(2) < .45f, "macro outputs follow range and curve");
     head.quarters = 3; p.processBlock(audio, midi); check(off(0) == 1 && off(2) == 0, "states on beat 4");
     head.playing = false; p.processBlock(audio, midi); check(off(0) == 0 && off(2) == 1, "stopped: as each effect was");
     head.playing = true; *p.enabled = false; p.processBlock(audio, midi); check(off(0) == 0 && off(1) == 0, "disabled: as each effect was"); *p.enabled = true;
@@ -46,6 +54,7 @@ int main(int argc, char** argv) {
     MemoryBlock saved; p.getStateInformation(saved);
     RackProcessor q; q.setStateInformation(saved.getData(), int(saved.getSize()));
     check(q.sequence() == p.sequence(), "state survives a round trip");
+    check(q.macros[0]->get() == .5f && std::abs(q.getParameters()[rack::firstTargetParameter + 1]->getValue() - .35f) < 1e-5f, "macro outputs are right as soon as a project loads");
     for (size_t cut = 0; cut < saved.getSize(); cut += 97) q.setStateInformation(saved.getData(), int(cut));
     check(q.sequence() == p.sequence(), "damaged state is ignored");
     auto tree = rack::toTree(p.sequence());
@@ -61,7 +70,10 @@ int main(int argc, char** argv) {
         const File folder { String(argv[1]) }; folder.createDirectory();
         std::unique_ptr<AudioProcessorEditor> editor(p.createEditor());
         picture(*editor, folder.getChildFile("editor.png"));
-        editor->setSize(800, 420); picture(*editor, folder.getChildFile("small.png"));
+        editor->setSize(800, 500); picture(*editor, folder.getChildFile("small.png"));
+        for (auto* c : editor->getChildren()) if (auto* strip = dynamic_cast<MacroStrip*>(c)) strip->onSelect(0);
+        editor->setSize(1100, 690); picture(*editor, folder.getChildFile("macro.png"));
+        editor->setSize(800, 500); picture(*editor, folder.getChildFile("macro-small.png"));
         RackProcessor empty; std::unique_ptr<AudioProcessorEditor> blank(empty.createEditor()); picture(*blank, folder.getChildFile("empty.png"));
     }
     std::cout << "plugin smoke test passed\n";
