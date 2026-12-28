@@ -14,8 +14,10 @@ namespace rack {
 using Tick = std::int64_t;
 constexpr Tick ticksPerQuarter = 960;
 constexpr int maxLanes = 16; // one plugin output parameter each
-// The plugin's parameters in order: lane outputs, Enabled, Instance, macro knobs, macro outputs.
-constexpr int firstMacroParameter = maxLanes + 2, firstTargetParameter = firstMacroParameter + maxMacros;
+constexpr int maxPatterns = 16; // fixed, because automation stores the Pattern parameter as a fraction of it
+// The plugin's parameters in order: lane outputs, Enabled, Instance, macro knobs, macro outputs, Pattern.
+constexpr int firstMacroParameter = maxLanes + 2, firstTargetParameter = firstMacroParameter + maxMacros,
+    patternParameter = firstTargetParameter + maxTargets;
 
 constexpr Tick floorDiv(Tick a, Tick b) noexcept { return a / b - (a % b != 0 && (a < 0) != (b < 0)); }
 constexpr Tick floorMod(Tick a, Tick b) noexcept { return a - floorDiv(a, b) * b; }
@@ -114,7 +116,30 @@ struct Lane {
     bool operator==(const Lane&) const = default;
 };
 
+// One lane's part in a pattern that isn't open for editing.
+struct Part {
+    int output = 0;
+    Tick length = 0; // 0 follows the pattern's loop length
+    Blocks blocks;
+    bool operator==(const Part&) const = default;
+};
+// A pattern is a loop length and the lanes' blocks. Effects, mute, solo and macros are shared.
+// Its number never changes, even when others are deleted, because automation refers to it.
+struct Pattern {
+    int number = 0;
+    std::string name;
+    Tick length = 0;
+    int numerator = 4, denominator = 4;
+    std::vector<Part> parts;
+    bool operator==(const Pattern&) const = default;
+};
+
+// The pattern open for editing lives in the lanes themselves; the rest wait in others.
 struct Sequence {
+    int pattern = 0;
+    std::string patternName;
+    std::vector<Pattern> others; // in number order
+    bool switchAtBar = true;     // or as soon as the Pattern parameter changes
     Tick origin = 0, length = barsToTicks(4, 4, 4), grid = ticksPerQuarter / 2;
     int numerator = 4, denominator = 4; // the meter the length was chosen in, for drawing bars
     std::vector<Lane> lanes;   // in display order, which is separate from the FX chain order
@@ -138,6 +163,12 @@ struct Sequence {
         lane.fxName = lane.alias = name;
         lane.restingOff = !effectIsOn;
         if (effectIsOn) lane.blocks.paint(0, length);
+        for (auto& other : others) { // the output may have belonged to a deleted lane
+            std::erase_if(other.parts, [output](const Part& p) { return p.output == output; });
+            Part part { output, 0, {} };
+            if (effectIsOn) part.blocks.paint(0, other.length);
+            other.parts.push_back(std::move(part));
+        }
         lanes.push_back(std::move(lane));
         return int(lanes.size()) - 1;
     }
@@ -167,7 +198,76 @@ struct Sequence {
         if (from < to) std::rotate(lanes.begin() + from, lanes.begin() + from + 1, lanes.begin() + to + 1);
         else std::rotate(lanes.begin() + to, lanes.begin() + from, lanes.begin() + from + 1);
     }
+    // Patterns, by number from 0.
+    const Pattern* other(int number) const noexcept {
+        const auto it = std::find_if(others.begin(), others.end(), [number](const Pattern& p) { return p.number == number; });
+        return it == others.end() ? nullptr : &*it;
+    }
+    bool hasPattern(int number) const noexcept { return number == pattern || other(number); }
+    int patternCount() const noexcept { return int(others.size()) + 1; }
+    std::string* nameOf(int number) noexcept {
+        return number == pattern ? &patternName : other(number) ? &const_cast<Pattern*>(other(number))->name : nullptr;
+    }
+    const std::string* nameOf(int number) const noexcept { return const_cast<Sequence*>(this)->nameOf(number); }
+    // Opens a pattern for editing. This only changes where it's kept, never what plays.
+    bool openPattern(int number) {
+        if (number == pattern) return true;
+        const auto it = std::find_if(others.begin(), others.end(), [number](const Pattern& p) { return p.number == number; });
+        if (it == others.end()) return false;
+        const Pattern next = std::move(*it);
+        others.erase(it);
+        keep(closed());
+        pattern = next.number;
+        patternName = next.name;
+        length = next.length;
+        numerator = next.numerator;
+        denominator = next.denominator;
+        for (auto& lane : lanes) {
+            const auto part = std::find_if(next.parts.begin(), next.parts.end(), [&](const Part& p) { return p.output == lane.output; });
+            lane.length = part == next.parts.end() ? 0 : part->length;
+            lane.blocks = part == next.parts.end() ? Blocks() : part->blocks;
+        }
+        return true;
+    }
+    // Adds a pattern in the first free number and opens it: a copy of the open one, or a blank one
+    // that leaves every effect as it was before Rack Manager. Returns its number, or -1 if full.
+    int addPattern(bool copy) {
+        int number = 0;
+        while (number < maxPatterns && hasPattern(number)) ++number;
+        if (number == maxPatterns) return -1;
+        keep(closed());
+        pattern = number;
+        if (copy && !patternName.empty()) patternName += " copy";
+        else patternName.clear();
+        if (!copy) for (auto& lane : lanes) {
+            lane.length = 0;
+            lane.blocks.clear();
+            if (!lane.restingOff) lane.blocks.paint(0, length);
+        }
+        return number;
+    }
+    // The last pattern can't be deleted. Deleting the open one opens the nearest.
+    bool removePattern(int number) {
+        if (others.empty() || !hasPattern(number)) return false;
+        if (number == pattern) {
+            const auto nearest = std::min_element(others.begin(), others.end(), [number](const Pattern& a, const Pattern& b) {
+                return std::abs(a.number - number) < std::abs(b.number - number); });
+            openPattern(nearest->number);
+        }
+        std::erase_if(others, [number](const Pattern& p) { return p.number == number; });
+        return true;
+    }
     Tick lengthOf(const Lane& lane) const noexcept { return lane.length > 0 ? lane.length : length; }
+
+private:
+    Pattern closed() const {
+        Pattern p { pattern, patternName, length, numerator, denominator, {} };
+        for (const auto& lane : lanes) p.parts.push_back({ lane.output, lane.length, lane.blocks });
+        return p;
+    }
+    void keep(Pattern p) {
+        others.insert(std::upper_bound(others.begin(), others.end(), p, [](const Pattern& a, const Pattern& b) { return a.number < b.number; }), std::move(p));
+    }
 };
 
 // Undo by whole copies. Call commit() once per finished gesture.

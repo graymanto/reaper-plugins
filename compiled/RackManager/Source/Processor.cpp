@@ -41,6 +41,12 @@ RackProcessor::RackProcessor()
     for (int n = 0; n < rack::maxTargets; ++n)
         addParameter(targetOutputs[size_t(n)] = new AudioParameterFloat(ParameterID { "target" + String(n + 1), 1 },
             "Macro output " + String(n + 1), NormalisableRange<float> { 0, 1 }, 0, hidden));
+    addParameter(pattern = new AudioParameterInt(ParameterID { "pattern", 1 }, "Pattern", 1, rack::maxPatterns, 1,
+        AudioParameterIntAttributes().withStringFromValueFunction([this](int value, int) {
+            const ScopedLock hold(namesLock);
+            const auto& name = patternNames[size_t(jlimit(1, rack::maxPatterns, value) - 1)];
+            return name.isEmpty() ? String(value) : String(value) + " - " + name;
+        })));
     targetLinks.fill(ReaperHost::Link::released);
     publish();
     startTimerHz(timerHz);
@@ -55,12 +61,20 @@ void RackProcessor::prepareToPlay(double sampleRate, int) { engine.prepare(sampl
 // Audio and MIDI pass through untouched.
 void RackProcessor::processBlock(AudioBuffer<float>& buffer, MidiBuffer&) {
     exchange->tryRead(*playing, playingRevision);
-    double quarters = 0;
+    double quarters = 0, bar = 0;
     bool running = false;
     if (auto* head = getPlayHead())
         if (const auto position = head->getPosition())
-            if (const auto ppq = position->getPpqPosition()) { quarters = *ppq; running = position->getIsPlaying(); }
-    const auto& values = engine.process(*playing, quarters, running && enabled->get(), buffer.getNumSamples());
+            if (const auto ppq = position->getPpqPosition()) {
+                quarters = *ppq;
+                running = position->getIsPlaying();
+                const auto meter = position->getTimeSignature().orFallback(AudioPlayHead::TimeSignature { 4, 4 });
+                const double length = 4.0 * jmax(1, meter.numerator) / jmax(1, meter.denominator);
+                bar = position->getPpqPositionOfLastBarStart().orFallback(std::floor(quarters / length) * length);
+            }
+    const int number = patternSwitch.next(pattern->get() - 1, playing->switchAtBar, running, quarters, bar);
+    playingNow.store(number, std::memory_order_relaxed);
+    const auto& values = engine.process(*playing, quarters, running && enabled->get(), buffer.getNumSamples(), number);
     // Compared with the parameter, not our last value, because the message thread also writes it when we're idle.
     for (size_t n = 0; n < outputs.size(); ++n)
         if (values[n] != outputs[n]->get()) outputs[n]->setValueNotifyingHost(values[n]);
@@ -72,10 +86,30 @@ void RackProcessor::processBlock(AudioBuffer<float>& buffer, MidiBuffer&) {
     lastProcessed.store(jmax(uint32(1), Time::getMillisecondCounter()), std::memory_order_relaxed);
 }
 
+bool RackProcessor::audioIdle() const {
+    const auto last = lastProcessed.load(std::memory_order_relaxed);
+    return last == 0 || Time::getMillisecondCounter() - last > idleAfterMs;
+}
+
+int RackProcessor::playingPattern() const { return audioIdle() ? chosenPattern() : playingNow.load(std::memory_order_relaxed); }
+void RackProcessor::choosePattern(int number) {
+    if (fromMidi || number == chosenPattern() || number < 0 || number >= rack::maxPatterns) return;
+    pattern->beginChangeGesture();
+    *pattern = number + 1;
+    pattern->endChangeGesture();
+}
+void RackProcessor::openPattern(int number) {
+    auto next = model;
+    if (number != model.pattern && next.openPattern(number)) adopt(next);
+}
+// Undo opens the pattern it changed. Play it too, or following would hide the change straight away.
+void RackProcessor::showOpenPattern() {
+    if (follow || !model.hasPattern(chosenPattern())) choosePattern(model.pattern);
+}
+
 void RackProcessor::timerCallback() {
     // REAPER stops running us when paused, bypassed or offline, which would leave effects as they were.
-    const auto last = lastProcessed.load(std::memory_order_relaxed);
-    if (!isNonRealtime() && (last == 0 || Time::getMillisecondCounter() - last > idleAfterMs)) restOutputs();
+    if (!isNonRealtime() && audioIdle()) restOutputs();
     if (!rackToBuild.empty()) {
         const auto guids = std::exchange(rackToBuild, {});
         if (host.scan(tag, tagParameter)) host.buildRack(guids);
@@ -110,6 +144,7 @@ void RackProcessor::refreshHost() {
     ticksUntilScan = timerHz / scansPerSecond;
     links.assign(model.lanes.size(), ReaperHost::Link::released);
     if (!host.scan(tag, tagParameter)) return;
+    fromMidi = host.midiPatterns() == ReaperHost::Midi::on;
     if (replaced) {
         // On a normal chain REAPER's undo restores the links along with our state. In a container it
         // restores only our state, so remove the links that no longer belong and add the missing ones.
@@ -144,6 +179,15 @@ void RackProcessor::preview(const rack::Sequence& next) {
     adopt(next);
     bool renamed = false;
     for (size_t n = 0; n < macros.size(); ++n) renamed = macros[n]->setTitle(String::fromUTF8(model.macros[n].name.c_str())) || renamed;
+    {
+        const ScopedLock hold(namesLock);
+        for (int n = 0; n < rack::maxPatterns; ++n) {
+            const auto* name = model.nameOf(n);
+            const auto text = name ? String::fromUTF8(name->c_str()) : String("(empty)");
+            renamed = renamed || patternNames[size_t(n)] != text;
+            patternNames[size_t(n)] = text;
+        }
+    }
     if (renamed) updateHostDisplay(ChangeDetails().withParameterInfoChanged(true));
 }
 
@@ -217,12 +261,14 @@ void RackProcessor::undo() {
     auto target = model;
     if (!history.undo(target)) return;
     changeLinks(rack::Sequence(model), target, "Undo");
+    showOpenPattern();
     refreshHost();
 }
 void RackProcessor::redo() {
     auto target = model;
     if (!history.redo(target)) return;
     changeLinks(rack::Sequence(model), target, "Redo");
+    showOpenPattern();
     refreshHost();
 }
 
@@ -231,6 +277,8 @@ void RackProcessor::getStateInformation(MemoryBlock& data) {
     auto root = rack::toTree(model);
     root.setProperty("enabled", enabled->get(), nullptr);
     root.setProperty("showMacros", showMacros, nullptr);
+    root.setProperty("follow", follow, nullptr);
+    root.setProperty("pattern", pattern->get(), nullptr);
     for (int n = 0; n < rack::maxMacros; ++n) root.setProperty("macro" + String(n + 1), macros[size_t(n)]->get(), nullptr);
     if (const auto xml = root.createXml()) copyXmlToBinary(*xml, data);
 }
@@ -242,6 +290,7 @@ void RackProcessor::setStateInformation(const void* data, int size) {
     // REAPER restores the links itself, both on load and on undo.
     *enabled = xml->getBoolAttribute("enabled", true);
     showMacros = xml->getBoolAttribute("showMacros", true);
+    follow = xml->getBoolAttribute("follow", true);
     history = rack::History<rack::Sequence>();
     if (!replaced && model != rack::Sequence()) replaced = model; // an undo or a preset, not a project opening
     preview(loaded);
@@ -251,6 +300,7 @@ void RackProcessor::setStateInformation(const void* data, int size) {
         const auto value = float(xml->getDoubleAttribute("macro" + String(n + 1), 0));
         static_cast<AudioProcessorParameter*>(macros[size_t(n)])->setValue(std::isfinite(value) ? jlimit(0.f, 1.f, value) : 0.f);
     }
+    static_cast<AudioProcessorParameter*>(pattern)->setValue(pattern->convertTo0to1(float(jlimit(1, rack::maxPatterns, xml->getIntAttribute("pattern", 1)))));
     const auto positions = knobs();
     for (int n = 0; n < rack::maxTargets; ++n)
         static_cast<AudioProcessorParameter*>(targetOutputs[size_t(n)])->setValue(scratch->targetValue(n, positions, targetOutputs[size_t(n)]->get()));

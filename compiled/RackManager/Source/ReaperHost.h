@@ -66,6 +66,11 @@ public:
     bool nested() const noexcept { return selfIndex >= 0 && effects[size_t(selfIndex)].address >= insideContainer; }
     bool buildRack(const std::vector<std::string>& guids);
 
+    // REAPER can drive our Pattern parameter from MIDI program changes: program 1 picks pattern 1.
+    enum class Midi { off, on, taken }; // taken: the parameter already has automation or modulation
+    Midi midiPatterns() const;
+    void setMidiPatterns(bool on);
+
     void beginUndo() const;
     void endUndo(const juce::String& name) const;
 

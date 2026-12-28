@@ -7,6 +7,20 @@ namespace rack {
 constexpr int stateVersion = 1;
 constexpr Tick longestLoop = barsToTicks(256, 16, 4);
 
+inline juce::String blocksToText(const Blocks& blocks) {
+    juce::StringArray list;
+    for (const auto& b : blocks.all()) list.add(juce::String(juce::int64(b.start)) + ":" + juce::String(juce::int64(b.end)));
+    return list.joinIntoString(" ");
+}
+inline Blocks blocksFromText(const juce::String& source) {
+    std::vector<Block> blocks;
+    for (const auto& text : juce::StringArray::fromTokens(source, " ", ""))
+        if (text.containsChar(':') && blocks.size() < 8192)
+            blocks.push_back({ text.upToFirstOccurrenceOf(":", false, false).getLargeIntValue(),
+                               text.fromFirstOccurrenceOf(":", false, false).getLargeIntValue() });
+    return Blocks::fromUntrusted(blocks, longestLoop);
+}
+
 inline juce::ValueTree toTree(const Sequence& s) {
     juce::ValueTree root("RackManager");
     root.setProperty("version", stateVersion, nullptr);
@@ -15,10 +29,11 @@ inline juce::ValueTree toTree(const Sequence& s) {
     root.setProperty("grid", juce::int64(s.grid), nullptr);
     root.setProperty("numerator", s.numerator, nullptr);
     root.setProperty("denominator", s.denominator, nullptr);
+    root.setProperty("open", s.pattern, nullptr);
+    root.setProperty("openName", juce::String(juce::CharPointer_UTF8(s.patternName.c_str())), nullptr);
+    root.setProperty("switchAtBar", s.switchAtBar, nullptr);
     for (const auto& lane : s.lanes) {
         juce::ValueTree node("Lane");
-        juce::StringArray blocks;
-        for (const auto& b : lane.blocks.all()) blocks.add(juce::String(juce::int64(b.start)) + ":" + juce::String(juce::int64(b.end)));
         const std::pair<const char*, juce::var> properties[] {
             { "output", lane.output }, { "fx", juce::String(juce::CharPointer_UTF8(lane.fxGuid.c_str())) },
             { "fxName", juce::String(juce::CharPointer_UTF8(lane.fxName.c_str())) },
@@ -26,8 +41,23 @@ inline juce::ValueTree toTree(const Sequence& s) {
             { "colour", juce::int64(lane.colour) }, { "mute", lane.mute }, { "solo", lane.solo },
             { "restingOff", lane.restingOff }, { "restingWet", lane.restingWet }, { "attached", lane.attached },
             { "switching", int(lane.switching) }, { "fadeMs", lane.fadeMs }, { "length", juce::int64(lane.length) },
-            { "blocks", blocks.joinIntoString(" ") } };
+            { "blocks", blocksToText(lane.blocks) } };
         for (const auto& [name, value] : properties) node.setProperty(name, value, nullptr);
+        root.addChild(node, -1, nullptr);
+    }
+    for (const auto& other : s.others) {
+        juce::ValueTree node("Pattern");
+        const std::pair<const char*, juce::var> properties[] {
+            { "number", other.number }, { "name", juce::String(juce::CharPointer_UTF8(other.name.c_str())) },
+            { "length", juce::int64(other.length) }, { "numerator", other.numerator }, { "denominator", other.denominator } };
+        for (const auto& [name, value] : properties) node.setProperty(name, value, nullptr);
+        for (const auto& part : other.parts) {
+            juce::ValueTree child("Part");
+            child.setProperty("output", part.output, nullptr);
+            child.setProperty("length", juce::int64(part.length), nullptr);
+            child.setProperty("blocks", blocksToText(part.blocks), nullptr);
+            node.addChild(child, -1, nullptr);
+        }
         root.addChild(node, -1, nullptr);
     }
     for (int m = 0; m < maxMacros; ++m) {
@@ -65,6 +95,9 @@ inline bool fromTree(const juce::ValueTree& root, Sequence& result) {
     s.grid = Tick(number(root["grid"], 1, double(longestLoop), double(s.grid)));
     s.numerator = int(number(root["numerator"], 1, 64, 4));
     s.denominator = int(number(root["denominator"], 1, 64, 4));
+    s.pattern = int(number(root["open"], 0, maxPatterns - 1, 0));
+    s.patternName = root["openName"].toString().substring(0, 200).toStdString();
+    s.switchAtBar = root.getProperty("switchAtBar", true);
     std::array<bool, maxLanes> taken {};
     for (const auto& node : root) {
         Lane lane;
@@ -83,14 +116,27 @@ inline bool fromTree(const juce::ValueTree& root, Sequence& result) {
         lane.switching = int(node["switching"]) == 1 ? Switching::wetFade : Switching::bypass;
         lane.fadeMs = number(node["fadeMs"], 0, 10000, 20);
         lane.length = Tick(number(node["length"], 0, double(longestLoop), 0));
-        std::vector<Block> blocks;
-        for (const auto& text : juce::StringArray::fromTokens(node["blocks"].toString(), " ", ""))
-            if (text.containsChar(':') && blocks.size() < 8192)
-                blocks.push_back({ text.upToFirstOccurrenceOf(":", false, false).getLargeIntValue(),
-                                   text.fromFirstOccurrenceOf(":", false, false).getLargeIntValue() });
-        lane.blocks = Blocks::fromUntrusted(blocks, longestLoop);
+        lane.blocks = blocksFromText(node["blocks"].toString());
         s.lanes.push_back(std::move(lane));
     }
+    for (const auto& node : root) {
+        Pattern p;
+        p.number = int(node.getProperty("number", -1));
+        if (!node.hasType("Pattern") || p.number < 0 || p.number >= maxPatterns || s.hasPattern(p.number)) continue;
+        p.name = node["name"].toString().substring(0, 200).toStdString();
+        p.length = Tick(number(node["length"], 1, double(longestLoop), double(s.length)));
+        p.numerator = int(number(node["numerator"], 1, 64, 4));
+        p.denominator = int(number(node["denominator"], 1, 64, 4));
+        std::array<bool, maxLanes> has {};
+        for (const auto& child : node) {
+            const int output = int(child.getProperty("output", -1));
+            if (!child.hasType("Part") || output < 0 || output >= maxLanes || has[std::size_t(output)]) continue;
+            has[std::size_t(output)] = true;
+            p.parts.push_back({ output, Tick(number(child["length"], 0, double(longestLoop), 0)), blocksFromText(child["blocks"].toString()) });
+        }
+        s.others.push_back(std::move(p));
+    }
+    std::sort(s.others.begin(), s.others.end(), [](const Pattern& a, const Pattern& b) { return a.number < b.number; });
     std::array<bool, maxTargets> used {};
     for (const auto& node : root) {
         const int index = int(node.getProperty("index", -1));

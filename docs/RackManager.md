@@ -1,6 +1,6 @@
 # Rack Manager design
 
-**Status:** version 0.3 is a working VST3 with the loop sequencer, macros and the "Build rack" button. See the [guide](../compiled/RackManager/README.md).
+**Status:** version 0.4 is a working VST3 with the loop sequencer, patterns, macros and the "Build rack" button. See the [guide](../compiled/RackManager/README.md).
 
 Rack Manager is the REAPER equivalent of an Ableton Rack or a Bitwig container. It sits in a REAPER 7 FX container and gives you macros for the effects inside, plus a step sequencer that switches those effects on and off in the style of Infiltrator 2. Turning effects on and off in REAPER is fiddly, and the sequencer is the main reason for building this first.
 
@@ -13,7 +13,7 @@ Items marked **agreed** were chosen on 12 December 2026. The rest are proposals 
 | FX on/off sequencer, loop mode | 1 | Agreed, with block editing |
 | Macros with per-target range and curve | 1 | Agreed |
 | "Build rack" button | 1 | Built |
-| Several patterns, switchable by automation or MIDI | After loop mode | Proposed |
+| Several patterns, switchable by automation or MIDI | 1 | Built |
 | Song timeline mode | After patterns | Handoff |
 | Chain selector for parallel chains | 2 | Agreed as a later step |
 | Rack presets that keep their mappings | Not assigned | On the roadmap |
@@ -81,9 +81,16 @@ This changes our earlier plan of up to 32 fixed steps per row. Lanes hold **bloc
 
 A second view over the whole project, showing REAPER's regions above the lanes (**handoff**). It keeps its own blocks, so switching between Loop and Timeline never converts or loses anything. Moving a region doesn't move the blocks under it.
 
-### Patterns (after loop mode)
+### Patterns
 
-Several named patterns, switchable from automation or MIDI, like ModHub scenes.
+Up to 16 named patterns, chosen by an automatable Pattern parameter. The count is fixed because automation stores the parameter as a fraction of its range.
+
+- A pattern holds a loop length and each lane's length and blocks. Everything else is shared, so switching never changes a link.
+- **Agreed:** a change waits for the next bar by default, with an option to switch at once.
+- Automation drawn on a bar line reaches the plugin up to a block late. A strict next-bar rule would hold it for a whole bar, so a change within a 1/16 note after the line counts as on time. With very large audio blocks the allowance grows to two blocks.
+- Starting playback, or jumping to another bar, uses the chosen pattern immediately.
+- Pattern numbers never change, so deleting one can't redirect automation. An unused number leaves every effect as it was.
+- MIDI uses REAPER's own link from program changes to the Pattern parameter, scaled by 127/15 so that 16 programs cover the range. The plugin needs no MIDI input.
 
 ## Switching the effects
 
@@ -263,7 +270,23 @@ Run on 28 December 2026 with 0.3 builds, on a 4-channel track with three lanes a
 
 REAPER's redo was tested on a scripted version of the same move, not on the button. Not tested: listening to a real sidechain through the rack, saving the rack as an FX chain, and Windows.
 
+## Pattern tests
+
+Run on 28 December 2026 with 0.4 builds.
+
+| Check | Result |
+| --- | --- |
+| Offline render, Pattern automated on five bar lines and once mid-bar | 16 of 16 edges right, 1 to 192 samples late. The mid-bar change waited for the next bar |
+| Changed mid-bar during playback | Waited for the bar line |
+| Program changes on channels 1, 3 and 10 | Right pattern each time |
+| Project saved by an earlier build | Opens as pattern 1, with links intact |
+| Save and reopen | Patterns and links correct, and the project isn't marked as changed |
+| Undo after leaving the edited pattern | Returns to that pattern and undoes the edit |
+| Follow under automation | The editor shows the playing pattern |
+
+Not tested in REAPER: Switch at once, the tab's right-click menu, time-signature changes, recording pattern changes as automation, and a MIDI controller played live. Switch at once is covered by the engine tests.
+
 ## Next steps
 
-1. Add patterns.
-2. Add the song timeline.
+1. Add the song timeline.
+2. Add the chain selector (version 2).

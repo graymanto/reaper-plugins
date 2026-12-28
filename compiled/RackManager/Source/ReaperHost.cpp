@@ -10,6 +10,7 @@ namespace {
 struct MediaTrack;
 struct ReaProject;
 constexpr int undoFx = 2; // REAPER's UNDO_STATE_FX
+constexpr int midiSource = -100, programChange = 0xC0; // for a parameter link that follows MIDI
 }
 
 struct ReaperHost::Api {
@@ -468,6 +469,29 @@ bool ReaperHost::buildRack(const std::vector<std::string>& guids) {
     api->undoEnd(project, "Rack Manager: Build rack", undoFx);
     api->holdRefresh(-1);
     return moved == int(moving.size());
+}
+
+ReaperHost::Midi ReaperHost::midiPatterns() const {
+    if (!connected()) return Midi::taken;
+    const int self = effects[size_t(selfIndex)].address;
+    const auto field = [&](const char* name) { return api->config(self, Api::key(rack::patternParameter, name)).getIntValue(); };
+    if (api->modulated(self, rack::patternParameter))
+        return field("plink.active") == 1 && field("plink.effect") == midiSource && field("plink.midi_msg") == programChange ? Midi::on : Midi::taken;
+    return api->envelope(api->track(), self, rack::patternParameter, false) ? Midi::taken : Midi::off;
+}
+void ReaperHost::setMidiPatterns(bool on) {
+    if (midiPatterns() != (on ? Midi::off : Midi::on)) return;
+    const int self = effects[size_t(selfIndex)].address;
+    beginUndo();
+    if (on) {
+        // Sixteen programs span the whole parameter, so stretch REAPER's 0 to 127 to fit.
+        const std::pair<const char*, String> fields[] {
+            { "mod.active", "1" }, { "mod.baseline", "0" }, { "plink.effect", String(midiSource) }, { "plink.param", "-1" },
+            { "plink.midi_bus", "0" }, { "plink.midi_chan", "0" }, { "plink.midi_msg", String(programChange) }, { "plink.midi_msg2", "0" },
+            { "plink.scale", String(127.0 / (rack::maxPatterns - 1), 6) }, { "plink.offset", "0" }, { "plink.active", "1" } };
+        for (const auto& [name, value] : fields) api->set(self, Api::key(rack::patternParameter, name), value);
+    } else for (const char* name : { "plink.active", "mod.active" }) api->set(self, Api::key(rack::patternParameter, name), "0");
+    endUndo("Rack Manager: Patterns from MIDI");
 }
 
 void ReaperHost::beginUndo() const { if (api) api->undoBegin(api->project()); }

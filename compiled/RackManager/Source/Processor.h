@@ -50,6 +50,14 @@ public:
     void reconnect(int lane, int target);
     // Moves this plugin and these effects into a new container, once the editor is out of the way.
     void buildRack(std::vector<std::string> guids) { rackToBuild = std::move(guids); }
+    // Patterns, by number from 0. Choosing one plays it, through the automatable Pattern parameter.
+    // Opening one shows it for editing, which isn't an edit to undo.
+    void choosePattern(int number);
+    int chosenPattern() const { return pattern->get() - 1; }
+    int playingPattern() const; // differs from the chosen one while that waits for the next bar
+    void openPattern(int number);
+    bool midiChooses() const noexcept { return fromMidi; } // then MIDI alone decides what plays
+    void setMidiChooses(bool on) { host.setMidiPatterns(on); refreshHost(); }
     void undo();
     void redo();
     bool canUndo() const noexcept { return history.canUndo(); }
@@ -61,11 +69,14 @@ public:
     ReaperHost host;
     juce::AudioParameterBool* enabled = nullptr;
     std::array<MacroParameter*, rack::maxMacros> macros {};
-    bool showMacros = true; // saved with the project, but not an edit to undo
+    juce::AudioParameterInt* pattern = nullptr;
+    bool showMacros = true, follow = true; // saved with the project, but not edits to undo
 
 private:
     void timerCallback() override;
     void publish();
+    bool audioIdle() const;
+    void showOpenPattern();
     void moveLinks(const rack::Sequence& from, rack::Sequence& to);
     void changeLinks(const rack::Sequence& from, rack::Sequence& to, const juce::String& name);
     void restOutputs();
@@ -79,6 +90,9 @@ private:
     static constexpr int tagParameter = rack::maxLanes + 1;
     const juce::String tag = juce::Uuid().toString();
 
+    juce::CriticalSection namesLock; // the host may ask for a pattern's name from any thread
+    std::array<juce::String, rack::maxPatterns> patternNames;
+
     juce::CriticalSection modelLock; // the host may ask for the state from another thread
     rack::Sequence model;
     unsigned changes = 0;
@@ -86,6 +100,7 @@ private:
     std::vector<ReaperHost::Link> links;
     std::array<ReaperHost::Link, rack::maxTargets> targetLinks {};
     int ticksUntilScan = 0;
+    bool fromMidi = false;
     std::vector<std::string> rackToBuild;
     std::optional<rack::Sequence> replaced; // what a loaded state took the place of, until its links are checked
 
@@ -93,6 +108,8 @@ private:
     std::unique_ptr<rack::SnapshotExchange> exchange = std::make_unique<rack::SnapshotExchange>();
     unsigned playingRevision = 0;
     rack::Engine engine;
+    rack::PatternSwitch patternSwitch;
+    std::atomic<int> playingNow { 0 };
     std::atomic<juce::uint32> lastProcessed { 0 };
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(RackProcessor)
 };

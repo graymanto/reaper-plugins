@@ -2,7 +2,7 @@
 
 A REAPER plugin that switches the effects in its FX chain on and off in time with your project, and gives you eight macro knobs that each control many parameters. Draw blocks on a looping grid: an effect is on inside its blocks and off between them.
 
-This is version 0.3. The [design](../../docs/RackManager.md) covers how it works, the test results and what comes next.
+This is version 0.4. The [design](../../docs/RackManager.md) covers how it works, the test results and what comes next.
 
 ## Use it
 
@@ -29,6 +29,26 @@ The lane menu (⋮) has:
 - **Switch by:** bypass, or a wet fade of 5 to 500 ms. A fade avoids clicks and lets the effect keep running. Its **Wet level** is set in this menu, because the effect's own wet knob does nothing while linked.
 - **Loop length:** give a lane its own length, such as 3 beats against a 4-bar loop.
 - Fill, clear, invert, copy and paste, use another effect, release and remove.
+
+## Patterns
+
+The tabs above the lanes are patterns: up to 16 sets of blocks to switch between. Each has its own loop length and lane lengths. Effects, mute, solo and macros are shared.
+
+| To | Do this |
+| --- | --- |
+| Add a pattern | **+** copies the open one. For a blank one, right-click a tab |
+| Play a pattern | Click its tab |
+| Rename | Double-click the tab |
+| Duplicate or delete | Right-click the tab |
+
+The bright tab is open for editing and the triangle marks the one playing. A tab with a pulsing outline is waiting for its turn.
+
+- **When it switches:** at the next bar line, or straight away if you choose **Switch at once**. A change up to a 1/16 note after the bar line still counts for that bar.
+- **Position:** patterns stay locked to the project, so a 4-bar pattern that comes in at bar 3 plays from its third bar.
+- **Follow:** when on, the editor shows whichever pattern plays. Turn it off to edit one pattern while another plays; clicking a tab then only opens it.
+- **Automation:** automate the **Pattern** parameter in REAPER, with square envelope points.
+- **MIDI:** in the ⋯ menu, turn on **Choose by MIDI program change**. Program 1 picks pattern 1, on any channel; some gear counts programs from 0. The MIDI must reach this FX chain. While this is on, only MIDI chooses what plays.
+- **Deleting a pattern** never renumbers the others, so automation stays right. Choosing a number with no pattern leaves every effect as it was.
 
 ## Macros
 

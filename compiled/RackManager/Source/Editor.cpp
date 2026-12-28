@@ -530,10 +530,10 @@ void RackEditor::Navigator::paint(Graphics& g) {
 }
 void RackEditor::Navigator::mouseDrag(const MouseEvent& e) { view.showFraction(double(e.x) / getWidth() - view.viewFraction() / 2); repaint(); }
 
-RackEditor::RackEditor(RackProcessor& p) : AudioProcessorEditor(&p), plugin(p), lanes(p), strip(p), panel(p) {
+RackEditor::RackEditor(RackProcessor& p) : AudioProcessorEditor(&p), plugin(p), lanes(p), strip(p), patterns(p), panel(p) {
     setLookAndFeel(&look);
     setWantsKeyboardFocus(true);
-    for (auto* c : std::initializer_list<Component*> { &enabled, &menu, &length, &grid, &add, &lanes, &undo, &redo, &navigator, &zoomOut, &zoomIn, &fit, &strip, &showMacros, &build }) addAndMakeVisible(c);
+    for (auto* c : std::initializer_list<Component*> { &enabled, &menu, &length, &grid, &add, &lanes, &undo, &redo, &navigator, &zoomOut, &zoomIn, &fit, &strip, &patterns, &showMacros, &build }) addAndMakeVisible(c);
     addChildComponent(panel);
     addChildComponent(picker);
     for (int n : bars) length.addItem(String(n) + (n == 1 ? " bar" : " bars"), n);
@@ -570,6 +570,7 @@ RackEditor::RackEditor(RackProcessor& p) : AudioProcessorEditor(&p), plugin(p), 
     strip.onSelect = [this](int macro) { select(macro == panel.macro() ? -1 : macro); };
     panel.onClose = [this] { select(-1); };
     panel.onMap = [this](int macro) { mapParameters(macro); };
+    patterns.onOpen = [this] { lanes.fit(); };
     menu.onClick = [this] { showMenu(); };
     add.onClick = lanes.onAdd = [this] { openPicker(); };
     add.setToggleState(true, dontSendNotification);
@@ -580,8 +581,8 @@ RackEditor::RackEditor(RackProcessor& p) : AudioProcessorEditor(&p), plugin(p), 
     fit.onClick = [this] { lanes.fit(); };
     picker.onClose = [this] { (panel.isVisible() ? static_cast<Component&>(panel) : lanes).grabKeyboardFocus(); updateControls(); };
     setResizable(true, true);
-    setResizeLimits(800, 500, 2400, 1400);
-    setSize(1100, 690);
+    setResizeLimits(800, 540, 2400, 1400);
+    setSize(1100, 730);
     plugin.host.searchAgain();
     plugin.refreshHost();
     timerCallback();
@@ -692,6 +693,11 @@ void RackEditor::showMenu() {
             safe->plugin.apply(std::move(next), name);
         };
     };
+    const auto midi = plugin.host.midiPatterns();
+    m.addSectionHeader("Patterns");
+    m.addItem(midi == ReaperHost::Midi::taken ? "Choose by MIDI program change (Pattern is already automated)" : "Choose by MIDI program change",
+        midi != ReaperHost::Midi::taken, midi == ReaperHost::Midi::on,
+        [safe = SafePointer<RackEditor>(this), on = midi == ReaperHost::Midi::off] { if (safe) safe->plugin.setMidiChooses(on); });
     m.addSectionHeader("Before removing Rack Manager while playing");
     m.addItem("Release all effects", linked, false, all("Release all effects", [](auto& l, const auto&) { l.attached = false; }, true));
     m.addItem("Connect all effects", linked, false, [safe = SafePointer<RackEditor>(this)] { if (safe) safe->plugin.reconnect(RackProcessor::all, RackProcessor::all); });
@@ -733,7 +739,10 @@ void RackEditor::timerCallback() {
     const auto newTrack = plugin.host.trackName(), newPosition = transport.position;
     const auto newStatus = plugin.host.connected() ? String(plugin.host.nested() ? "REAPER connected - in a container" : "REAPER connected") : String("Not in a REAPER track FX chain");
     if (newTrack != track || newPosition != position || newStatus != status) { track = newTrack; position = newPosition; status = newStatus; repaint(); }
-    if (lanes.isVisible()) lanes.tick(transport);
+    // Changing pattern under a drag would move the user's edit to the wrong one.
+    if (plugin.follow && !lanes.busy() && plugin.playingPattern() != plugin.sequence().pattern && plugin.playingPattern() == plugin.chosenPattern()
+        && plugin.sequence().hasPattern(plugin.playingPattern())) { plugin.openPattern(plugin.playingPattern()); lanes.fit(); }
+    if (lanes.isVisible()) { lanes.tick(transport); patterns.tick(); }
     if (strip.isVisible() != plugin.showMacros) resized(); // changed by loading a project
     strip.repaint();
     panel.tick();
@@ -781,6 +790,8 @@ void RackEditor::resized() {
     int top = 124;
     strip.setVisible(plugin.showMacros);
     if (plugin.showMacros) { strip.setBounds(18, top, getWidth() - 36, MacroStrip::height); top += MacroStrip::height + 10; }
+    patterns.setVisible(!mapping);
+    if (!mapping) { patterns.setBounds(18, top, getWidth() - 36, PatternBar::height); top += PatternBar::height + 8; }
     const Rectangle<int> work(18, top, getWidth() - 36, utility - top - 6);
     lanes.setBounds(work);
     panel.setBounds(work);

@@ -98,13 +98,13 @@ static void playback() {
     s.lanes[1].mute = s.lanes[1].solo = false;
 
     // Shortening the loop hides later blocks without deleting them.
-    s.length = 1920; Snapshot::compile(s, snap); CHECK(snap.outputs[0].count == 1); CHECK(s.lanes[0].blocks.all().size() == 2);
+    s.length = 1920; Snapshot::compile(s, snap); CHECK(snap.loops[0][0].count == 1); CHECK(s.lanes[0].blocks.all().size() == 2);
     s.length = 3840;
 
     auto bad = s; bad.lanes[1].output = 0; CHECK(!Snapshot::compile(bad, snap));
     bad = s; bad.lanes[0].output = maxLanes; CHECK(!Snapshot::compile(bad, snap));
     bad = s; bad.length = 0; CHECK(!Snapshot::compile(bad, snap));
-    bad = s; bad.length = Tick(40000); for (Tick t = 0; t < 20000; t += 2) bad.lanes[0].blocks.paint(t, t + 1);
+    bad = s; bad.length = Tick(80000); for (Tick t = 0; t < 40000; t += 2) bad.lanes[0].blocks.paint(t, t + 1);
     CHECK(!Snapshot::compile(bad, snap)); // more blocks than a snapshot holds
 
     Snapshot::compile(s, snap);
@@ -195,7 +195,76 @@ static void macros() {
     s.macros[1].targets[0].output = 0; CHECK(!Snapshot::compile(s, *snap));
 }
 
+static void patterns() {
+    Sequence s;
+    s.length = 3840; s.addLane("a", "A", true); s.addLane("b", "B", false);
+    s.lanes[0].blocks.clear(); s.lanes[0].blocks.paint(0, 960); s.patternName = "Verse";
+    const auto verse = s;
+    CHECK(s.addPattern(true) == 1); CHECK(s.pattern == 1); CHECK(s.patternName == "Verse copy"); CHECK(s.lanes == verse.lanes);
+    s.lanes[0].blocks.clear(); s.lanes[0].blocks.paint(1920, 3840); s.lanes[1].length = 1440; s.length = 7680; s.patternName = "Chorus";
+    const auto chorus = s;
+    CHECK(s.openPattern(0)); CHECK(s.lanes == verse.lanes); CHECK(s.length == 3840); CHECK(s.patternName == "Verse");
+    CHECK(!s.openPattern(5)); CHECK(s.pattern == 0);
+    CHECK(s.openPattern(1)); CHECK(s == chorus); // opening moves things about but loses nothing
+    CHECK(s.addPattern(false) == 2); CHECK(s.lanes[0].blocks.all() == List { { 0, 7680 } }); CHECK(s.lanes[1].blocks.empty()); CHECK(s.lanes[1].length == 0);
+
+    // Whichever is open, the same patterns play.
+    auto snap = std::make_unique<Snapshot>();
+    for (int open : { 0, 1, 2 }) {
+        s.openPattern(open); CHECK(Snapshot::compile(s, *snap));
+        CHECK(snap->stateAt(0, 0, 0) == State::on); CHECK(snap->stateAt(0, 960, 0) == State::off); CHECK(snap->stateAt(0, 3840, 0) == State::on);
+        CHECK(snap->stateAt(0, 0, 1) == State::off); CHECK(snap->stateAt(0, 1920, 1) == State::on); CHECK(snap->stateAt(0, 3840, 1) == State::off);
+        CHECK(snap->stateAt(0, 5000, 2) == State::on); CHECK(snap->stateAt(1, 0, 2) == State::off);
+        CHECK(snap->stateAt(0, 0, 3) == State::resting); // no such pattern
+    }
+    // A new lane leaves the sound alone in every pattern, even when it takes a deleted lane's output.
+    s.openPattern(0); s.lanes.erase(s.lanes.begin()); CHECK(s.addLane("c", "C", true) == 1); CHECK(s.lanes[1].output == 0);
+    CHECK(Snapshot::compile(s, *snap));
+    for (Tick t = 0; t < 7680; t += 480) for (int p : { 0, 1, 2 }) CHECK(snap->stateAt(0, t, p) == State::on);
+
+    // Numbers stay put when others go.
+    CHECK(s.removePattern(1)); CHECK(s.hasPattern(0) && !s.hasPattern(1) && s.hasPattern(2)); CHECK(!s.removePattern(1));
+    CHECK(s.removePattern(0)); CHECK(s.pattern == 2); CHECK(!s.removePattern(2)); CHECK(s.patternCount() == 1);
+    CHECK(s.addPattern(true) == 0); CHECK(s.others.size() == 1);
+    while (s.addPattern(true) >= 0) {}
+    CHECK(s.patternCount() == maxPatterns); CHECK(Snapshot::compile(s, *snap));
+    for (int i = 1; i < int(s.others.size()); ++i) CHECK(s.others[std::size_t(i - 1)].number < s.others[std::size_t(i)].number);
+    s.others[0].number = s.pattern; CHECK(!Snapshot::compile(s, *snap));
+
+    PatternSwitch w;
+    CHECK(w.next(2, true, true, 5.5, 4) == 2);                                     // starting mid-bar
+    CHECK(w.next(3, true, true, 5.6, 4) == 2); CHECK(w.next(3, true, true, 7.99, 4) == 2);
+    CHECK(w.next(3, true, true, 8.01, 8) == 3);                                    // waits for the bar
+    CHECK(w.next(1, true, true, 8.03, 8) == 1);                                    // a block late still counts
+    CHECK(w.next(4, true, true, 8.9, 8) == 1); CHECK(w.next(1, true, true, 9, 8) == 1); CHECK(w.next(1, true, true, 12, 12) == 1); // changed back in time
+    CHECK(w.next(5, true, true, 14, 12) == 1); CHECK(w.next(5, true, true, 13, 12) == 5); // looped within one bar
+    CHECK(w.next(6, true, true, 14, 12) == 5); CHECK(w.next(6, true, true, 30, 28) == 6); // jumped to another bar
+    CHECK(w.next(7, false, true, 30.5, 28) == 7);                                  // at once
+    CHECK(w.next(8, true, true, 30.6, 28) == 7); CHECK(w.next(8, true, false, 30.6, 28) == 8); // stopped
+    // Automation on a bar line lands on that bar whatever the block size.
+    for (int size : { 32, 512, 2048 }) for (double bpm : { 60.0, 120.0, 200.0 }) {
+        PatternSwitch p;
+        bool right = true;
+        double before = 0;
+        for (int i = 0;; ++i) {
+            const double q = double(i) * size / 48000 * bpm / 60;
+            if (q > 12) break;
+            // The host hands over the value from the start of the previous block at worst.
+            const int got = p.next(before >= 4 ? 1 : 0, true, true, q, std::floor(q / 4) * 4);
+            const double late = 2.0 * size / 48000 * bpm / 60;
+            if (q < 4) right = right && got == 0;
+            if (q >= 4 + late) right = right && got == 1;
+            before = q;
+        }
+        CHECK(right);
+    }
+    Engine e; e.prepare(48000);
+    Sequence two; two.addLane("a", "A", true); two.addPattern(true); two.lanes[0].blocks.clear();
+    CHECK(Snapshot::compile(two, *snap));
+    CHECK(e.process(*snap, 1, true, 512, 0)[0] == 0); CHECK(e.process(*snap, 1, true, 512, 1)[0] == 1); CHECK(e.process(*snap, 1, true, 512, 9)[0] == 0);
+}
+
 int main() {
-    time(); editing(); lanes(); playback(); exchange(); macros();
+    time(); editing(); lanes(); playback(); exchange(); macros(); patterns();
     std::cout << checks << " checks passed\n";
 }

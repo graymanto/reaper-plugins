@@ -4,6 +4,7 @@
 #include <set>
 #include "MacroView.h"
 #include "Picker.h"
+#include "PatternBar.h"
 
 // Lane headers, ruler, blocks and playhead, drawn in one component that shares one time scale.
 class LaneView final : public juce::Component, public juce::TooltipClient {
@@ -22,6 +23,7 @@ public:
     juce::String getTooltip() override;
 
     void tick(const ReaperHost::Transport&);
+    bool busy() const noexcept { return gesture != Gesture::none; }
     void zoom(double factor, double anchor = .5);
     void fit();
     bool canScroll() const noexcept { return viewSpan < double(total()) - .5; }
@@ -99,6 +101,7 @@ private:
     theme::Look look;
     LaneView lanes;
     MacroStrip strip;
+    PatternBar patterns;
     MacroPanel panel;
     Picker picker;
     Navigator navigator { lanes };

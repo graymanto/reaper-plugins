@@ -10,40 +10,58 @@
 // own wet level and scales down. So a plugin that has not run yet changes nothing.
 namespace rack {
 struct Snapshot {
-    static constexpr int blockCapacity = 8192; // shared by all lanes
+    static constexpr int blockCapacity = 16384; // shared by all lanes and patterns
     struct LaneData {
         bool used = false, mute = false, solo = false, restingOff = false;
         Switching switching = Switching::bypass;
         double fadeMs = 0;
-        Tick length = 0;
-        int first = 0, count = 0;
     };
+    struct LoopData { Tick length = 0; int first = 0, count = 0; };
     struct TargetData { int macro = -1; double from = 0, to = 1, curve = 0; }; // macro is -1 when unused
     std::array<TargetData, maxTargets> targets {};
     bool anySolo = false;
     Tick origin = 0;
     std::array<LaneData, maxLanes> outputs {}; // by output number, not display order
+    std::array<bool, maxPatterns> patterns {};
+    std::array<std::array<LoopData, maxLanes>, maxPatterns> loops {}; // by pattern, then output
+    bool switchAtBar = true;
     std::array<Block, blockCapacity> blocks {};
 
     // False if the sequence can't be played, in which case target must not be published.
     static bool compile(const Sequence& source, Snapshot& target) {
         target = {};
         target.origin = source.origin;
+        target.switchAtBar = source.switchAtBar;
         int used = 0;
-        for (const auto& lane : source.lanes) {
-            const Tick length = source.lengthOf(lane);
-            if (lane.output < 0 || lane.output >= maxLanes || length <= 0) return false;
-            auto& out = target.outputs[std::size_t(lane.output)];
-            if (out.used) return false;
-            out = { true, lane.mute, lane.solo, lane.restingOff, lane.switching,
-                    std::isfinite(lane.fadeMs) ? std::max(0.0, lane.fadeMs) : 0.0, length, used, 0 };
-            for (const auto& block : lane.blocks.all()) {
+        const auto add = [&](int pattern, int output, Tick length, const Blocks& drawn) {
+            if (length <= 0) return false;
+            auto& loop = target.loops[std::size_t(pattern)][std::size_t(output)];
+            loop = { length, used, 0 };
+            for (const auto& block : drawn.all()) {
                 if (block.start >= length) break; // kept in the sequence, but outside this loop
                 if (used == blockCapacity) return false;
                 target.blocks[std::size_t(used++)] = block;
-                ++out.count;
+                ++loop.count;
             }
+            return true;
+        };
+        if (source.pattern < 0 || source.pattern >= maxPatterns) return false;
+        target.patterns[std::size_t(source.pattern)] = true;
+        for (const auto& lane : source.lanes) {
+            if (lane.output < 0 || lane.output >= maxLanes) return false;
+            auto& out = target.outputs[std::size_t(lane.output)];
+            if (out.used) return false;
+            out = { true, lane.mute, lane.solo, lane.restingOff, lane.switching,
+                    std::isfinite(lane.fadeMs) ? std::max(0.0, lane.fadeMs) : 0.0 };
+            if (!add(source.pattern, lane.output, source.lengthOf(lane), lane.blocks)) return false;
             target.anySolo = target.anySolo || (lane.solo && !lane.mute);
+        }
+        for (const auto& other : source.others) {
+            if (other.number < 0 || other.number >= maxPatterns || target.patterns[std::size_t(other.number)]) return false;
+            target.patterns[std::size_t(other.number)] = true;
+            for (const auto& part : other.parts)
+                if (part.output >= 0 && part.output < maxLanes && target.outputs[std::size_t(part.output)].used
+                    && !add(other.number, part.output, part.length > 0 ? part.length : other.length, part.blocks)) return false;
         }
         for (int m = 0; m < maxMacros; ++m) for (const auto& t : source.macros[std::size_t(m)].targets) {
             if (t.output < 0 || t.output >= maxTargets) return false;
@@ -61,14 +79,16 @@ struct Snapshot {
     }
 
     enum class State { resting, off, on };
-    State stateAt(int output, Tick position) const noexcept {
+    // A pattern that doesn't exist leaves every effect as it was.
+    State stateAt(int output, Tick position, int pattern = 0) const noexcept {
         const auto& lane = outputs[std::size_t(output)];
         if (!lane.used) return State::resting;
         if (lane.mute || (anySolo && !lane.solo)) return State::off;
-        if (position < origin) return State::resting;
-        const Tick phase = floorMod(position - origin, lane.length);
-        const auto* begin = blocks.data() + lane.first;
-        const auto* end = begin + lane.count;
+        const auto& loop = loops[std::size_t(pattern)][std::size_t(output)];
+        if (position < origin || !patterns[std::size_t(pattern)] || loop.length <= 0) return State::resting;
+        const Tick phase = floorMod(position - origin, loop.length);
+        const auto* begin = blocks.data() + loop.first;
+        const auto* end = begin + loop.count;
         const auto* next = std::upper_bound(begin, end, phase, [](Tick v, const Block& b) { return v < b.start; });
         return next != begin && phase < (next - 1)->end ? State::on : State::off;
     }
@@ -96,6 +116,28 @@ private:
     unsigned revision = 1;
 };
 
+// Decides which pattern plays. One asked for during a bar waits for the next, unless playback
+// has only just started or jumped. Positions are in quarter notes.
+class PatternSwitch {
+public:
+    // A change just after the bar line counts as on time. Automation drawn on the line reaches us
+    // up to a block late, and so do fingers; without this it would wait a whole bar.
+    static constexpr double grace = 0.25;
+    int next(int wanted, bool atBar, bool running, double quarters, double bar) noexcept {
+        const bool crossed = !wasRunning || std::abs(bar - lastBar) > 1e-6 || quarters < lastQuarters;
+        const double blocks = std::clamp(2 * (quarters - lastQuarters), 0.0, 0.5); // large blocks can be later still
+        if (!running || !atBar || crossed || quarters - bar < std::max(grace, blocks)) active = wanted;
+        wasRunning = running;
+        lastBar = bar;
+        lastQuarters = quarters;
+        return active;
+    }
+private:
+    int active = 0;
+    bool wasRunning = false;
+    double lastBar = 0, lastQuarters = 0;
+};
+
 class Engine {
 public:
     void prepare(double sampleRate) noexcept {
@@ -104,12 +146,12 @@ public:
     }
     // quarters is the project position at the start of the block. Every block is worked out
     // from it alone, so seeking and looping can't leave a lane in the wrong state.
-    const std::array<float, maxLanes>& process(const Snapshot& s, double quarters, bool running, int samples) noexcept {
+    const std::array<float, maxLanes>& process(const Snapshot& s, double quarters, bool running, int samples, int pattern = 0) noexcept {
         const bool usable = running && std::isfinite(quarters);
         const Tick position = usable ? toTick(quarters) : 0;
         for (int n = 0; n < maxLanes; ++n) {
             const auto& lane = s.outputs[std::size_t(n)];
-            const auto state = usable ? s.stateAt(n, position) : Snapshot::State::resting;
+            const auto state = usable ? s.stateAt(n, position, pattern) : Snapshot::State::resting;
             auto& value = values[std::size_t(n)];
             const float target = valueFor(lane, state);
             const bool fade = settled && lane.used && lane.switching == Switching::wetFade

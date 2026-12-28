@@ -20,7 +20,7 @@ int main(int argc, char** argv) {
     RackProcessor p;
     Head head; p.setPlayHead(&head);
     p.prepareToPlay(48000, 512);
-    check(p.getParameters().size() == rack::firstTargetParameter + rack::maxTargets, "parameter count");
+    check(p.getParameters().size() == rack::patternParameter + 1 && p.getParameters()[rack::patternParameter]->getName(50) == "Pattern", "parameter count and order");
     check(p.getParameters()[rack::maxLanes]->getName(50) == "Enabled", "outputs come first");
 
     rack::Sequence s;
@@ -51,9 +51,19 @@ int main(int argc, char** argv) {
     head.playing = false; p.processBlock(audio, midi); check(off(0) == 0 && off(2) == 1, "stopped: as each effect was");
     head.playing = true; *p.enabled = false; p.processBlock(audio, midi); check(off(0) == 0 && off(1) == 0, "disabled: as each effect was"); *p.enabled = true;
 
+    // A second pattern: chosen in bar 2, it waits for bar 3.
+    auto more = s; more.patternName = "Verse"; more.addPattern(true); more.patternName = "Chorus"; more.lanes[0].blocks.clear(); more.length = 7680; more.openPattern(0);
+    p.preview(more);
+    head.quarters = 4.5; p.processBlock(audio, midi); check(off(0) == 1, "first pattern in bar 2");
+    head.quarters = 5; p.processBlock(audio, midi); check(off(0) == 0, "first pattern, on");
+    p.choosePattern(1); head.quarters = 5.1; p.processBlock(audio, midi); check(off(0) == 0 && p.playingPattern() == 0 && p.chosenPattern() == 1, "waits for the bar");
+    head.quarters = 8.01; p.processBlock(audio, midi); check(off(0) == 1 && p.playingPattern() == 1, "switches at the bar");
+    check(p.pattern->getCurrentValueAsText() == "2 - Chorus", "pattern name reaches the host");
+    s = more;
+
     MemoryBlock saved; p.getStateInformation(saved);
     RackProcessor q; q.setStateInformation(saved.getData(), int(saved.getSize()));
-    check(q.sequence() == p.sequence(), "state survives a round trip");
+    check(q.sequence() == p.sequence() && q.chosenPattern() == 1, "state survives a round trip");
     check(q.macros[0]->get() == .5f && std::abs(q.getParameters()[rack::firstTargetParameter + 1]->getValue() - .35f) < 1e-5f, "macro outputs are right as soon as a project loads");
     for (size_t cut = 0; cut < saved.getSize(); cut += 97) q.setStateInformation(saved.getData(), int(cut));
     check(q.sequence() == p.sequence(), "damaged state is ignored");
@@ -70,10 +80,12 @@ int main(int argc, char** argv) {
         const File folder { String(argv[1]) }; folder.createDirectory();
         std::unique_ptr<AudioProcessorEditor> editor(p.createEditor());
         picture(*editor, folder.getChildFile("editor.png"));
-        editor->setSize(800, 500); picture(*editor, folder.getChildFile("small.png"));
+        editor->setSize(800, 540); picture(*editor, folder.getChildFile("small.png"));
+        const auto two = p.sequence(); auto full = two; while (full.addPattern(true) >= 0) {}
+        p.preview(full); picture(*editor, folder.getChildFile("many.png")); p.preview(two);
         for (auto* c : editor->getChildren()) if (auto* strip = dynamic_cast<MacroStrip*>(c)) strip->onSelect(0);
-        editor->setSize(1100, 690); picture(*editor, folder.getChildFile("macro.png"));
-        editor->setSize(800, 500); picture(*editor, folder.getChildFile("macro-small.png"));
+        editor->setSize(1100, 730); picture(*editor, folder.getChildFile("macro.png"));
+        editor->setSize(800, 540); picture(*editor, folder.getChildFile("macro-small.png"));
         RackProcessor empty; std::unique_ptr<AudioProcessorEditor> blank(empty.createEditor()); picture(*blank, folder.getChildFile("empty.png"));
     }
     std::cout << "plugin smoke test passed\n";
