@@ -50,6 +50,7 @@ public:
     void reconnect(int lane, int target, int chain = none);
     // Moves this plugin and these effects into a new container, once the editor is out of the way.
     void buildRack(std::vector<std::string> guids) { rackToBuild = std::move(guids); }
+    void addRack(const juce::File& file) { rackToAdd = file; }
     // Parallel chains. Adding and removing them rearranges the FX chain, which REAPER's undo covers and ours
     // doesn't, so both wait for the timer, like buildRack().
     void addChain(std::vector<std::string> effects) { chainWork = { ChainWork::add, std::move(effects), 0 }; }
@@ -127,6 +128,11 @@ private:
     int ticksUntilScan = 0;
     bool fromMidi = false;
     std::vector<std::string> rackToBuild;
+    juce::File rackToAdd;
+    // The effects beside us, as id and name. A rack loaded from a file has new ids, and this says which is which.
+    juce::String neighbours;           // guarded by modelLock
+    juce::StringArray loadedNeighbours; // from a loaded state, until it has been compared
+    void followNewIds();
     std::optional<rack::Sequence> replaced; // what a loaded state took the place of, until its links are checked
 
     std::unique_ptr<rack::Snapshot> scratch = std::make_unique<rack::Snapshot>(), playing = std::make_unique<rack::Snapshot>();

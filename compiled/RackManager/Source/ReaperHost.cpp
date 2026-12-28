@@ -1,4 +1,5 @@
 #include "ReaperHost.h"
+#include "../Core/RackFile.h"
 #include <pluginterfaces/base/funknown.h>
 
 namespace reaper {
@@ -62,6 +63,9 @@ struct ReaperHost::Api {
     RACK_API(int, marker, "EnumProjectMarkers3", ReaProject*, int, bool*, double*, double*, const char**, int*, int*);
     RACK_API(void, colour, "ColorFromNative", int, int*, int*, int*);
     RACK_API(void, holdRefresh, "PreventUIRefresh", int);
+    RACK_API(char*, stateText, "GetSetObjectState", void*, const char*);
+    RACK_API(void, freeText, "FreeHeapPtr", void*);
+    RACK_API(const char*, resources, "GetResourcePath");
 #undef RACK_API
 
     bool ready() const {
@@ -69,7 +73,7 @@ struct ReaperHost::Api {
             && setValue && getEnabled && setEnabled && show && envelope && trackName && playState && playPosition
             && cursor && toQuarters && toBeats && meter && undoBegin && undoEnd && projectAt && trackCount && trackAt && master && valid
             && paramCount && paramName && paramRange && format && addFx && moveFx && window && trackInfo && holdRefresh
-            && measure && projectLength && marker && colour;
+            && measure && projectLength && marker && colour && stateText && freeText && resources;
     }
     // Asked for each time, because REAPER can move or delete either.
     MediaTrack* track() const {
@@ -524,6 +528,40 @@ void ReaperHost::keepLink(const rack::Chain& chain) {
     const double baseline = rack::chainFlipped(chain.number) ? 1 : 0;
     if (std::abs(api->config(fx->address, Api::key(parameter, "mod.baseline")).getDoubleValue() - baseline) > 1e-4)
         api->set(fx->address, Api::key(parameter, "mod.baseline"), String(baseline));
+}
+File ReaperHost::chainsFolder() const { return api ? File(String::fromUTF8(api->resources())).getChildFile("FXChains") : File(); }
+File ReaperHost::racksFolder() const { return api ? chainsFolder().getChildFile("Racks") : File(); }
+String ReaperHost::rackName() const {
+    Path self;
+    if (!nested() || !locate(effects[size_t(selfIndex)].guid.toStdString(), self)) return {};
+    self.pop_back();
+    return api->config(addressOf(self), "renamed_name");
+}
+String ReaperHost::saveRack(const String& name) {
+    const auto container = parent();
+    if (container.empty()) return "Rack Manager isn't in a rack";
+    Path at;
+    if (name != rackName() && locate(container, at)) {
+        beginUndo();
+        api->set(addressOf(at), "renamed_name", name);
+        endUndo("Rack Manager: Save rack");
+    }
+    char* const text = api->stateText(api->track(), "");
+    const auto file = text ? rack::rackFromTrack(text, container) : std::string();
+    if (text) api->freeText(text);
+    if (file.empty()) return "REAPER didn't give us the rack";
+    const auto target = racksFolder().getChildFile(name + ".RfxChain");
+    // Written beside the old file first, so a failure can't damage that one.
+    if (!racksFolder().createDirectory() || !target.replaceWithData(file.data(), file.size())) return "Couldn't write " + target.getFullPathName();
+    return {};
+}
+bool ReaperHost::addRack(const File& file) {
+    Path self;
+    if (!connected() || !locate(effects[size_t(selfIndex)].guid.toStdString(), self)) return false;
+    beginUndo();
+    const bool added = api->addFx(api->track(), file.getRelativePathFrom(chainsFolder()).replaceCharacter('\\', '/').toRawUTF8(), false, -1000 - (self[0] + 1)) >= 0;
+    endUndo("Rack Manager: Add saved rack");
+    return added;
 }
 void ReaperHost::rename(const std::string& guid, const String& name) const {
     if (const auto* fx = find(guid)) api->set(fx->address, "renamed_name", name);

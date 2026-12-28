@@ -633,6 +633,7 @@ RackEditor::RackEditor(RackProcessor& p) : AudioProcessorEditor(&p), plugin(p), 
     for (auto* c : std::initializer_list<Component*> { &enabled, &menu, &length, &grid, &add, &lanes, &undo, &redo, &navigator, &zoomOut, &zoomIn, &fit, &strip, &chains, &patterns, &showMacros, &showChains, &build }) addAndMakeVisible(c);
     addChildComponent(panel);
     addChildComponent(picker);
+    addChildComponent(save);
     for (int n : bars) length.addItem(String(n) + (n == 1 ? " bar" : " bars"), n);
     for (int i = 0; i < int(std::size(grids)); ++i) grid.addItem(grids[i].name, i + 1);
     length.onChange = [this] {
@@ -665,8 +666,7 @@ RackEditor::RackEditor(RackProcessor& p) : AudioProcessorEditor(&p), plugin(p), 
     showChains.onClick = [this] { plugin.showChains = !plugin.showChains; resized(); };
     showChains.setTooltip("Show or hide parallel chains, to switch and blend between");
     chains.onPick = [this] { pickForChain(); };
-    build.onClick = [this] { buildRack(); };
-    build.setTooltip("Move Rack Manager and the effects you choose into one REAPER container");
+    build.onClick = [this] { if (plugin.host.nested()) saveRack(); else buildRack(); };
     strip.onSelect = [this](int macro) { select(macro == panel.macro() ? -1 : macro); };
     panel.onClose = [this] { select(-1); };
     panel.onMap = [this](int macro) { mapParameters(macro); };
@@ -680,7 +680,7 @@ RackEditor::RackEditor(RackProcessor& p) : AudioProcessorEditor(&p), plugin(p), 
     zoomIn.onClick = [this] { lanes.zoom(1.5); };
     fit.onClick = [this] { lanes.fit(); };
     if (plugin.timelineOpen()) patterns.toggleTimeline(); // hidden until asked for
-    picker.onClose = [this] { (panel.isVisible() ? static_cast<Component&>(panel) : lanes).grabKeyboardFocus(); updateControls(); };
+    save.onClose = picker.onClose = [this] { (panel.isVisible() ? static_cast<Component&>(panel) : lanes).grabKeyboardFocus(); updateControls(); };
     setResizable(true, true);
     setResizeLimits(800, 540, 2400, 1400);
     setSize(1100, 730);
@@ -782,6 +782,21 @@ void RackEditor::buildRack() {
     picker.open(std::move(request));
 }
 
+void RackEditor::saveRack() {
+    plugin.refreshHost();
+    select(-1);
+    save.open(plugin.host.rackName(), plugin.host.racksFolder(), [this](const String& name) {
+        plugin.refreshHost(); // so the saved state lists the effects as they are now
+        const auto problem = plugin.host.saveRack(name);
+        say(problem.isEmpty() ? "Saved \"" + name + "\" to FX chains / Racks" : problem, problem.isNotEmpty());
+    });
+}
+void RackEditor::say(const String& text, bool problem) {
+    notice = text; noticeIsProblem = problem;
+    noticeEnds = Time::getMillisecondCounter() + (problem ? 12000u : 5000u);
+    repaint();
+}
+
 void RackEditor::mapParameters(int macro) {
     plugin.refreshHost();
     struct Choice { std::string guid; int parameter; };
@@ -845,6 +860,15 @@ void RackEditor::showMenu() {
             if (!safe) return;
             auto next = safe->plugin.sequence(); next.constantPower = !next.constantPower; safe->plugin.apply(std::move(next), "Chain blend curve"); });
     }
+    m.addSectionHeader("Saved racks");
+    PopupMenu saved;
+    const auto folder = plugin.host.racksFolder();
+    auto files = folder == File() ? Array<File>() : folder.findChildFiles(File::findFiles, true, "*.RfxChain");
+    files.sort();
+    for (const auto& file : files)
+        saved.addItem(file.getRelativePathFrom(folder).upToLastOccurrenceOf(".", false, false), [safe = SafePointer<RackEditor>(this), file] { if (safe) safe->plugin.addRack(file); });
+    m.addSubMenu(files.isEmpty() ? "Add a saved rack (none yet)" : "Add a saved rack", saved, plugin.host.connected() && !files.isEmpty());
+    if (!files.isEmpty()) m.addItem("Show saved racks", [folder] { folder.revealToUser(); });
     m.addSectionHeader("Before removing Rack Manager while playing");
     m.addItem("Release all effects", linked, false, all("Release all effects", [](auto& l, const auto&) { l.attached = false; }, true));
     m.addItem("Connect all effects", linked, false, [safe = SafePointer<RackEditor>(this)] { if (safe) safe->plugin.reconnect(RackProcessor::all, RackProcessor::all, RackProcessor::all); });
@@ -855,7 +879,7 @@ void RackEditor::showMenu() {
 }
 
 bool RackEditor::keyPressed(const KeyPress& key) {
-    if (picker.isVisible()) return false;
+    if (picker.isVisible() || save.isVisible()) return false;
     if (key == KeyPress::escapeKey && panel.isVisible()) { select(-1); return true; }
     if (key == KeyPress('z', ModifierKeys::commandModifier, 0)) { plugin.undo(); return true; }
     if (key == KeyPress('z', ModifierKeys::commandModifier | ModifierKeys::shiftModifier, 0)) { plugin.redo(); return true; }
@@ -878,13 +902,18 @@ void RackEditor::updateControls() {
     undo.setEnabled(plugin.canUndo());
     redo.setEnabled(plugin.canRedo());
     add.setEnabled(plugin.host.connected() && int(s.lanes.size()) < rack::maxLanes);
-    build.setVisible(plugin.host.connected() && !plugin.host.nested());
-    build.setEnabled(plugin.host.chain().size() > 1);
+    const bool racked = plugin.host.nested();
+    build.setVisible(plugin.host.connected());
+    build.setEnabled(racked || plugin.host.chain().size() > 1);
+    build.setButtonText(racked ? "Save rack" : "Build rack");
+    build.setTooltip(racked ? "Save this rack, with its effects, blocks, macros and chains, to use in any project"
+                            : "Move Rack Manager and the effects you choose into one REAPER container");
     navigator.repaint();
 }
 
 void RackEditor::timerCallback() {
     transport = plugin.host.transport();
+    if (notice.isNotEmpty() && int32(Time::getMillisecondCounter() - noticeEnds) > 0) { notice.clear(); repaint(); }
     const auto newTrack = plugin.host.trackName(), newPosition = transport.position;
     const auto newStatus = plugin.host.connected() ? String(plugin.host.nested() ? "REAPER connected - in a container" : "REAPER connected") : String("Not in a REAPER track FX chain");
     if (newTrack != track || newPosition != position || newStatus != status) { track = newTrack; position = newPosition; status = newStatus; repaint(); }
@@ -920,8 +949,9 @@ void RackEditor::paint(Graphics& g) {
     g.setColour(theme::accent); g.setFont(theme::font(18, true)); g.drawText(position, getWidth() - 158, 68, 140, 32, Justification::right);
     const bool ok = plugin.host.connected();
     const int y = getHeight() - 32;
-    g.setColour(ok ? theme::accent : theme::warning); g.fillEllipse(18, float(y + 13), 7, 7);
-    g.setColour(theme::muted); g.setFont(theme::font(12)); g.drawText(status, 32, y, 280, 32, Justification::left);
+    const bool fine = notice.isEmpty() ? ok : !noticeIsProblem;
+    g.setColour(fine ? theme::accent : theme::warning); g.fillEllipse(18, float(y + 13), 7, 7);
+    g.setColour(theme::muted); g.setFont(theme::font(12)); g.drawText(notice.isEmpty() ? status : notice, 32, y, getWidth() - 270, 32, Justification::left);
     if (transport.valid) g.drawText(String(transport.bpm, 1).replace(".0", "") + " BPM   " + String(transport.numerator) + "/" + String(transport.denominator), getWidth() - 218, y, 200, 32, Justification::right);
     g.setColour(theme::dim);
     if (getWidth() > 900) g.drawText(panel.isVisible() ? "Drag the ends of a range, and drag a curve up or down" : "Drag to draw, right-drag to erase, drag an edge to resize", 178, y - 42, 380, 32, Justification::left);
@@ -958,4 +988,5 @@ void RackEditor::resized() {
     zoomOut.setBounds(getWidth() - 148, utility + 2, 32, 28);
     navigator.setBounds(getWidth() - 340, utility + 2, 180, 28);
     picker.setBounds(getLocalBounds());
+    save.setBounds(getLocalBounds());
 }

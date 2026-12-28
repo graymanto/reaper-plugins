@@ -101,6 +101,9 @@ int main(int argc, char** argv) {
         p.showChains = true; editor->resized(); for (auto* c : editor->getChildren()) if (auto* row = dynamic_cast<ChainStrip*>(c)) row->tick();
         picture(*editor, folder.getChildFile("chains.png")); editor->setSize(800, 540);
         { auto many = p.sequence(); while (many.addChain("m" + std::to_string(many.chains.size()), "Parallel comp")) {} for (auto& c : many.chains) c.colour = theme::lanes[c.number].getARGB(); const auto few = p.sequence(); p.preview(many); picture(*editor, folder.getChildFile("chains-small.png")); p.preview(few); }
+        { const auto racks = folder.getChildFile("Racks"); racks.createDirectory(); racks.getChildFile("Dub throw.RfxChain").replaceWithText("x");
+          for (auto* c : editor->getChildren()) if (auto* prompt = dynamic_cast<SavePrompt*>(c)) {
+              prompt->open("Dub throw?", racks, {}); editor->setSize(1100, 730); picture(*editor, folder.getChildFile("save.png")); prompt->open("New one", racks, {}); editor->setSize(800, 540); picture(*editor, folder.getChildFile("save-small.png")); prompt->setVisible(false); } }
         p.showChains = false; editor->setSize(1100, 730);
         for (auto* c : editor->getChildren()) if (auto* bar = dynamic_cast<PatternBar*>(c)) { bar->tick(); picture(*editor, folder.getChildFile("in-use.png")); bar->toggleTimeline(); picture(*editor, folder.getChildFile("timeline.png")); bar->toggleTimeline(); }
         for (auto* c : editor->getChildren()) if (auto* strip = dynamic_cast<MacroStrip*>(c)) strip->onSelect(0);

@@ -5,6 +5,7 @@
 #include "MacroView.h"
 #include "ChainView.h"
 #include "Picker.h"
+#include "SavePrompt.h"
 #include "PatternBar.h"
 
 // Lane headers, ruler, blocks and playhead, drawn in one component that shares one time scale.
@@ -105,6 +106,8 @@ private:
     void openPicker();
     void mapParameters(int macro);
     void buildRack();
+    void saveRack();
+    void say(const juce::String& text, bool problem = false); // in the status line, for a few seconds
     void pickForChain();
     void select(int macro); // -1 shows the lanes
     void showMenu();
@@ -116,11 +119,14 @@ private:
     PatternBar patterns;
     MacroPanel panel;
     Picker picker;
+    SavePrompt save;
     Navigator navigator { lanes };
     juce::ComboBox length, grid;
     juce::TextButton enabled, showMacros { "Macros" }, showChains { "Chains" }, build { "Build rack" }, menu { "..." }, add { "+ Add FX" }, undo { "Undo" }, redo { "Redo" }, zoomOut { "-" }, zoomIn { "+" }, fit { "Fit" };
     juce::TooltipWindow tooltips { this, 600 };
-    juce::String track, position, status;
+    juce::String track, position, status, notice;
+    bool noticeIsProblem = false;
+    juce::uint32 noticeEnds = 0;
     unsigned shown = ~0u;
     ReaperHost::Transport transport;
 };

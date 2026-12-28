@@ -67,6 +67,12 @@ public:
     bool nested() const noexcept { return selfIndex >= 0 && effects[size_t(selfIndex)].address >= insideContainer; }
     bool buildRack(const std::vector<std::string>& guids);
 
+    // A saved rack is an ordinary REAPER FX chain file, so REAPER can load it anywhere, links included.
+    juce::File racksFolder() const;
+    juce::String rackName() const; // empty until the container has a name of its own
+    juce::String saveRack(const juce::String& name); // returns what went wrong, if anything
+    bool addRack(const juce::File&); // after this one, on the track. Not from the editor either
+
     // Parallel chains. Releasing one leaves it at its present level.
     bool attach(rack::Chain&);
     void release(const rack::Chain&);
@@ -119,6 +125,7 @@ private:
     int addressOf(const Path&) const;
     bool locate(const std::string& guid, Path&) const;
     bool move(const std::string& guid, const std::string& container, int index); // an empty container is the track
+    juce::File chainsFolder() const;
     std::string parent() const; // the container this plugin is in, if any
     std::vector<std::string> order(const std::vector<rack::Chain>&) const; // as they stand in the FX chain
     int linkedParameter(const Fx&, rack::Switching) const;

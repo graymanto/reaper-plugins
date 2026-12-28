@@ -6,7 +6,7 @@ The plugins share one pattern: a processing piece (JSFX, VST3 or CLAP) paired wi
 
 ## New plugins
 
-- [ ] **Rack Manager** (in progress). Ableton Rack / Bitwig container equivalent on REAPER 7 FX containers: 8–16 macros, each driving many parameters with per-target range and curve; a chain selector that switches or crossfades parallel chains by key, velocity or value; presets that keep their mappings. Includes an Infiltrator-style step sequencer that switches the rack's effects on and off (compare ModHub's FX Grid). The sequencer, 16 patterns, a song timeline, 8 macros, the "Build rack" button and up to 8 parallel chains to switch or blend work in version 0.6; presets that keep their mappings are next. Choosing chains by key or velocity is left out unless it's needed. See the [guide](compiled/RackManager/README.md) and the [design and test results](docs/RackManager.md).
+- [x] **Rack Manager**. Ableton Rack / Bitwig container equivalent on REAPER 7 FX containers: an Infiltrator-style sequencer that switches effects on and off, 16 patterns, an optional song timeline, 8 macros with per-target range and curve, up to 8 parallel chains to switch or blend, and saved racks that keep their mappings. Version 0.7. Choosing chains by key or velocity is left out unless it's needed. See the [guide](compiled/RackManager/README.md) and the [design and test results](docs/RackManager.md).
 - [ ] **Sidechain Manager for any plugin**. Generalise the DynEQ sidechain routing (`DynEQ_lib.lua`) to ReaComp, ReaGate and third-party plugins: detect sidechain pins, create the send, set channel counts and pin mappings.
 - [ ] **Modulation Inspector**. A project-wide list of every parameter modulation and link (source → target) with enable, edit and remove.
 - [ ] **Note FX suite**. Arpeggiator (step patterns, ratchets, gate/velocity lanes), chord, strum, scale quantize, note echo, and per-note probability, occurrence and repeat.
@@ -14,7 +14,7 @@ The plugins share one pattern: a processing piece (JSFX, VST3 or CLAP) paired wi
 - [ ] **Non-destructive Groove Pool**. Live swing and timing/velocity templates with an amount control; extract grooves from audio transients or MIDI items.
 - [ ] **Capture MIDI**. Ableton-style capture that infers tempo and loop length (check REAPER 7's retroactive record buffer first).
 - [ ] **Envelope Follower**. Use the dynamics of incoming audio to modulate arbitrary FX parameters, with a clear visual representation of the detected envelope.
-- [ ] **Macro controller**. A collection of assignable knobs controlling multiple parameters across the FX chain, with independent ranges and response curves. Similar to Ableton's rack macros.
+- [ ] **Macro controller**. A collection of assignable knobs controlling multiple parameters across the FX chain, with independent ranges and response curves. Similar to Ableton's rack macros. Rack Manager's macros already do this, so check what is still missing before starting.
 
 ## Interface improvements
 
@@ -33,4 +33,4 @@ The plugins share one pattern: a processing piece (JSFX, VST3 or CLAP) paired wi
 - Bitwig Grid-style modular.
 - Polyphonic per-voice modulation.
 
-Suggested order: Rack Manager (requested first), then Sidechain Manager, Modulation Inspector, Note FX with project scale, Device strip.
+Suggested order: Sidechain Manager, Modulation Inspector, Note FX with project scale, Device strip.

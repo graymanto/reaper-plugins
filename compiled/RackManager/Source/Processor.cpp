@@ -123,6 +123,11 @@ void RackProcessor::timerCallback() {
         if (host.scan(tag, tagParameter)) host.buildRack(guids);
         ticksUntilScan = 0;
     }
+    if (rackToAdd != File()) {
+        const auto file = std::exchange(rackToAdd, File());
+        if (host.scan(tag, tagParameter)) host.addRack(file);
+        ticksUntilScan = 0;
+    }
     if (chainWork.kind != ChainWork::nothing) changeChains(std::exchange(chainWork, {}));
     if (--ticksUntilScan <= 0) refreshHost();
 }
@@ -223,10 +228,33 @@ void RackProcessor::restOutputs() {
         if (outputs[n]->get() != resting[n]) outputs[n]->setValueNotifyingHost(resting[n]);
 }
 
+// If every effect has a new id but the same name and place, this is a copy of the chain the state came from.
+void RackProcessor::followNewIds() {
+    const auto old = std::exchange(loadedNeighbours, {});
+    const auto& chain = host.chain();
+    if (old.size() != int(chain.size())) return;
+    std::map<std::string, std::string> ids;
+    for (int i = 0; i < old.size(); ++i) {
+        const auto id = old[i].upToFirstOccurrenceOf(" ", false, false).toStdString();
+        if (host.find(id) || old[i].fromFirstOccurrenceOf(" ", false, false) != chain[size_t(i)].name) return;
+        ids[id] = chain[size_t(i)].guid.toStdString();
+    }
+    auto next = model;
+    const auto follow = [&](std::string& guid) { if (const auto found = ids.find(guid); found != ids.end()) guid = found->second; };
+    for (auto& lane : next.lanes) follow(lane.fxGuid);
+    for (auto& macro : next.macros) for (auto& target : macro.targets) follow(target.fxGuid);
+    for (auto& c : next.chains) follow(c.fxGuid);
+    if (next != model) adopt(next);
+}
+
 void RackProcessor::refreshHost() {
     ticksUntilScan = timerHz / scansPerSecond;
     links.assign(model.lanes.size(), ReaperHost::Link::released);
     if (!host.scan(tag, tagParameter)) return;
+    if (!loadedNeighbours.isEmpty()) followNewIds();
+    StringArray around;
+    for (const auto& fx : host.chain()) around.add(fx.guid + " " + fx.name);
+    { const ScopedLock lock(modelLock); neighbours = around.joinIntoString("\n"); }
     fromMidi = host.midiPatterns() == ReaperHost::Midi::on;
     if (replaced) {
         // On a normal chain REAPER's undo restores the links along with our state. In a container it
@@ -376,6 +404,7 @@ void RackProcessor::getStateInformation(MemoryBlock& data) {
     const ScopedLock lock(modelLock);
     auto root = rack::toTree(model);
     root.setProperty("enabled", enabled->get(), nullptr);
+    root.setProperty("neighbours", neighbours, nullptr);
     root.setProperty("showMacros", showMacros, nullptr);
     root.setProperty("follow", follow, nullptr);
     root.setProperty("showChains", showChains, nullptr);
@@ -391,6 +420,7 @@ void RackProcessor::setStateInformation(const void* data, int size) {
     if (!xml || !rack::fromTree(ValueTree::fromXml(*xml), loaded)) return;
     // REAPER restores the links itself, both on load and on undo.
     *enabled = xml->getBoolAttribute("enabled", true);
+    loadedNeighbours = StringArray::fromLines(xml->getStringAttribute("neighbours"));
     showMacros = xml->getBoolAttribute("showMacros", true);
     follow = xml->getBoolAttribute("follow", true);
     showChains = xml->getBoolAttribute("showChains", false);

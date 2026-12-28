@@ -1,4 +1,5 @@
 #include "../Core/Engine.h"
+#include "../Core/RackFile.h"
 #include <cstdlib>
 #include <iostream>
 #include <limits>
@@ -330,7 +331,24 @@ static void chains() {
     s.chains[1].number = 0; CHECK(!Snapshot::compile(s, *snap));
 }
 
+// A track's saved text, cut down to the parts that matter.
+static void rackFile() {
+    const std::string wanted = "<CONTAINER Container Mine\nCONTAINER_CFG 2 2 2 0\nSHOW 0\nBYPASS 0 0 0\n<VST \"Rack\"\nAAAA\n>\nFLOATPOS 1 2 3 4\nFXID {A}\nWAK 0 0\n"
+        "BYPASS 1 0 0\n<CONTAINER Container Inner\nBYPASS 0 0 0\n<JS x\n1 2\n>\nFXID {C}\nWAK 0 0\n>\nWET 0 0\nFXID {B}\n<PROGRAMENV 1:wet 0\nPLINK 1 0:-1 92 0\n>\nWAK 0 0\nPARALLEL 1\n>\n";
+    std::string inside = wanted; inside.replace(inside.find("FLOATPOS"), 8, "FLOAT"); inside.replace(inside.find("WAK 0 0\n"), 0, "<PARMENV 3 0 1\nPT 0 0\n<X\n>\n>\n");
+    const std::string track = "<TRACK {T}\nNAME x\nFXID {Z}\n<FXCHAIN\nSHOW 0\nBYPASS 0 0 0\n<VST \"Before\"\n>\nFXID {0}\nWAK 0 0\nBYPASS 0 0 0\n" + inside
+        + "FLOAT 5 6 7 8\nFXID {R}\n<PARMENV 1 0 1\nPT 0 1\n>\nWAK 0 0\nPARALLEL 1\nBYPASS 0 0 0\n<JS after\n>\nFXID {9}\nWAK 0 0\n>\n<ITEM\n>\n>\n";
+    const std::string expected = "BYPASS 0 0 0\n" + wanted + "FLOATPOS 5 6 7 8\nFXID {R}\nWAK 0 0\n";
+    CHECK(rackFromTrack(track, "{R}") == expected);
+    std::string indented; for (std::size_t at = 0; at < track.size();) { const auto end = track.find('\n', at); indented += "  " + track.substr(at, end - at) + "\r\n"; at = end + 1; }
+    CHECK(rackFromTrack(indented, "{R}") == expected);
+    CHECK(rackFromTrack(track, "{B}").substr(0, 39) == "BYPASS 1 0 0\n<CONTAINER Container Inner"); CHECK(rackFromTrack(track, "{B}").find("PARALLEL") == std::string::npos);
+    for (const char* id : { "{A}", "{C}", "{Z}", "{9}", "{none}", "" }) CHECK(rackFromTrack(track, id).empty()); // not containers
+    for (std::size_t cut = 0; cut < track.size(); ++cut) { const auto part = rackFromTrack(std::string_view(track).substr(0, cut), "{R}"); CHECK(part.empty() || expected.substr(0, 60) == part.substr(0, 60)); }
+    CHECK(rackFromTrack(">\n>\n", "{R}").empty());
+}
+
 int main() {
-    time(); editing(); lanes(); playback(); exchange(); macros(); patterns(); song(); chains();
+    time(); editing(); lanes(); playback(); exchange(); macros(); patterns(); song(); chains(); rackFile();
     std::cout << checks << " checks passed\n";
 }

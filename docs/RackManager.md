@@ -1,6 +1,6 @@
 # Rack Manager design
 
-**Status:** version 0.6 is a working VST3 with the loop sequencer, patterns, a song timeline, macros, parallel chains and the "Build rack" button. See the [guide](../compiled/RackManager/README.md).
+**Status:** version 0.7 is a working VST3 with everything planned here: the loop sequencer, patterns, a song timeline, macros, parallel chains and racks you can build, save and reuse. See the [guide](../compiled/RackManager/README.md).
 
 Rack Manager is the REAPER equivalent of an Ableton Rack or a Bitwig container. It sits in a REAPER 7 FX container and gives you macros for the effects inside, plus a step sequencer that switches those effects on and off in the style of Infiltrator 2. Turning effects on and off in REAPER is fiddly, and the sequencer is the main reason for building this first.
 
@@ -17,7 +17,7 @@ Items marked **agreed** were chosen on 12 December 2026. The rest are proposals 
 | Song timeline | 1 | Built |
 | Switching and blending parallel chains | 1 | Built |
 | Choosing chains by key or velocity | Not assigned | Left out unless needed |
-| Rack presets that keep their mappings | Not assigned | On the roadmap |
+| Rack presets that keep their mappings | 1 | Built |
 
 ## Where it can sit
 
@@ -139,6 +139,14 @@ REAPER keeps effect IDs, links and values through the move, and undo and redo re
 The move runs from the plugin's timer, not the button, because REAPER closes and reopens the plugin window during it.
 
 Effects inside a container use REAPER 7's container addresses. A link between two effects in the same container uses the source's index **inside the container**. The timing test confirmed this.
+
+## Saved racks
+
+A saved rack is an ordinary REAPER FX chain file, not a format of our own. REAPER already restores links, ranges and values from one, so its FX browser can load a rack with no help from the plugin. Files go in `FXChains/Racks`, because REAPER only loads chains from inside its own folder.
+
+- **Saving** cuts the container out of the track's saved text. It leaves out envelopes, which belong to the song, and keeps parameter links.
+- **Effect IDs** stay the same unless they're already in use in the project, when REAPER gives the copy new ones. Rack Manager follows its links to the new IDs, as it does for a duplicated track.
+- **Released lanes have no link to follow.** Rack Manager therefore saves the ID and name of every effect beside it. If a loaded chain has none of those IDs but the same names in the same order, it's a copy, and each lane moves to the effect in the same place. Anything less than a full match changes nothing.
 
 ## Chain selector
 
@@ -345,6 +353,22 @@ Run on 28 December 2026 with 0.6 builds. The test signal was constant, and one c
 
 Not tested in REAPER: blending by ear on real music, renaming a chain, chain levels and the even-loudness option (both covered by the engine tests), using an existing container as a chain, removing Rack Manager while chains are in use, and Windows.
 
+## Saved rack tests
+
+Run on 28 December 2026 with 0.7 builds. One rack had three lanes, one of them released, and two macro targets. The other had three chains blended by a macro.
+
+| Check | Result |
+| --- | --- |
+| Load into a blank project | All links, ranges and values correct |
+| Two copies on one track | Each copy controls only its own effects, including the released lane |
+| Chains rack saved during playback, then loaded and rendered | Levels exact at three macro positions |
+| Rack with automation | No envelopes in the file |
+| Saved rack in REAPER's FX browser | Listed at once, without a restart |
+| Replace a saved rack | Asks through the button's label, then overwrites the file |
+| Add a saved rack, then undo | One step, and the rack is gone |
+
+Not tested: racks inside racks, plugins with very large states, loading a multichannel rack on a stereo track, moving a rack to another computer, and Windows.
+
 ## Next steps
 
-1. Rack presets that keep their mappings.
+Nothing planned is left to build. What remains is use on real songs, and the items each section lists as not tested.

@@ -2,7 +2,7 @@
 
 A REAPER plugin that switches the effects in its FX chain on and off in time with your project, blends between parallel effect chains, and gives you eight macro knobs that each control many parameters. Draw blocks on a looping grid: an effect is on inside its blocks and off between them.
 
-This is version 0.6. The [design](../../docs/RackManager.md) covers how it works, the test results and what comes next.
+This is version 0.7. The [design](../../docs/RackManager.md) covers how it works, the test results and what comes next.
 
 ## Use it
 
@@ -117,9 +117,17 @@ The eight knobs above the lanes are macros. **Macros** in the toolbar shows or h
 - Rack Manager goes first and the rest keep their order. An effect you leave out from between ticked ones ends up after the rack.
 - The container gets the track's channel count, so sidechain inputs still arrive. If you add track channels later, raise the container's count too.
 - Building during playback can cause a short glitch.
-- The button is hidden when Rack Manager is already in a container.
+- Once Rack Manager is in a container, the button becomes **Save rack**.
 
-To reuse a rack, save the container as an FX chain in REAPER.
+## Save and reuse a rack
+
+1. Click **Save rack**, name it and click **Save**. The rack takes that name too.
+2. To use it again, find it in REAPER's FX browser under **FX Chains**, listed as `Racks/` and its name. Or choose **Add a saved rack** in the ⋯ menu, which puts it after the current rack.
+
+- A saved rack has everything: its effects and their settings, blocks, patterns, the timeline, macros and their mappings, and chains. Every copy is independent.
+- Automation drawn in the project isn't saved with it. Macros start where they were when you saved.
+- Saving under an existing name replaces that rack. The button then says **Replace**.
+- Racks are ordinary REAPER FX chain files, in `FXChains/Racks` in REAPER's resource folder. **Show saved racks** in the ⋯ menu opens it. Whoever you give one to needs Rack Manager and the same plugins. Samples and other files that a plugin loads aren't included.
 
 ## Good to know
 
