@@ -70,11 +70,22 @@ return function(title)
       ImGui.EndChild(ctx)
     end
   end
+  -- Draws inside a child window that is already open. contents returns the width and height it filled.
+  function U.nested(contents)
+    local keep_draw, keep_x, keep_y = draw, ox, oy
+    U.begin_drawing()
+    local w, h = contents()
+    ImGui.SetCursorScreenPos(ctx, ox, oy) ImGui.Dummy(ctx, w, h)
+    draw, ox, oy = keep_draw, keep_x, keep_y
+  end
   function U.box(x, y, w, h, fill, line, rounding)
     if fill then ImGui.DrawList_AddRectFilled(draw, ox + x, oy + y, ox + x + w, oy + y + h, fill, rounding or 6) end
     if line then ImGui.DrawList_AddRect(draw, ox + x + .5, oy + y + .5, ox + x + w - .5, oy + y + h - .5, line, rounding or 6) end
   end
   function U.line(x1, y1, x2, y2, colour, thickness) ImGui.DrawList_AddLine(draw, ox + x1, oy + y1, ox + x2, oy + y2, colour, thickness or 1.5) end
+  function U.arc(x, y, radius, from, to, colour, thickness)
+    ImGui.DrawList_PathClear(draw) ImGui.DrawList_PathArcTo(draw, ox + x, oy + y, radius, from, to) ImGui.DrawList_PathStroke(draw, colour, 0, thickness or 1.5)
+  end
   function U.dot(x, y, radius, colour) ImGui.DrawList_AddCircleFilled(draw, ox + x, oy + y, radius, colour) end
   function U.arrow(x, y, colour) U.line(x, y, x + 18, y, colour, 1.6) U.line(x + 13, y - 5, x + 18, y, colour, 1.6) U.line(x + 13, y + 5, x + 18, y, colour, 1.6) end
   function U.cross(x, y, colour) U.line(x - 4, y - 4, x + 4, y + 4, colour) U.line(x - 4, y + 4, x + 4, y - 4, colour) end

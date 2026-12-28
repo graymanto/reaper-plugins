@@ -17,7 +17,7 @@ The plugins share one pattern: a processing piece (JSFX, VST3 or CLAP) paired wi
 
 ## Interface improvements
 
-- [ ] **Device strip**. A docked horizontal view of the selected track's FX chain with bypass, wet, key parameters and drag reordering; hosts macro and ModHub controls.
+- [x] **Device strip**. A docked horizontal view of the selected track's FX chain, containers included, with bypass, wet, up to 8 chosen controls per plugin and drag reordering. Shows Rack Manager's macros and ModHub's main controls. Version 0.1. See the [guide](docs/DeviceStrip.md).
 - [ ] **Remote Controls pages**. Bitwig-style pages of 8 parameters per FX, with sensible defaults and a controller that follows the selected track.
 
 ## Extending existing plugins
@@ -33,4 +33,4 @@ The plugins share one pattern: a processing piece (JSFX, VST3 or CLAP) paired wi
 - Bitwig Grid-style modular.
 - Polyphonic per-voice modulation.
 
-Next: Device strip.
+Next: Remote Controls pages, which build on the Device strip.

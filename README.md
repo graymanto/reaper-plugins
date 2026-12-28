@@ -10,6 +10,7 @@ This repository is a growing collection of plugins designed for [REAPER](https:/
 | [Note FX](compiled/NoteFX/README.md) | VST3 | Chance, chord, arpeggio, scale, strum and echo in one plugin, with a key shared by the whole project and an action that keeps the MIDI editor in it. |
 | [DynEQ](docs/DynEQ.md) | JSFX and Lua ReaScripts | A 4-band dynamic EQ whose bands react to the track itself or to up to four sidechain triggers. A Manager window creates the sidechain routing between tracks, meters gain changes and links bands across tracks. |
 | [Sidechain Manager](docs/SidechainManager.md) | Lua ReaScripts | Connects a trigger track to the sidechain of any plugin, including inside racks: it makes the send, sets the channels and plugin pins, and switches the plugin over where it can. Lists, meters and repairs every sidechain in a project. Early version. |
+| [Device Strip](docs/DeviceStrip.md) | ReaImGui script | The selected track's effects side by side, docked, with their main controls. Drag to reorder, in and out of containers. Early version. |
 | [Modulation Inspector](docs/ModulationInspector.md) | Lua ReaScript | Lists every parameter driven by an LFO, audio, a link, MIDI, Rack Manager, ModHub or CurveShaper across the project, and switches, edits or removes each one. Early version. |
 
 Each guide covers installation, a first setup and how the plugin works. For JSFX and ReaScripts, open **Options → Show REAPER resource path** to locate the `Effects` and `Scripts` folders. Install VST3 bundles in a VST scan path configured in REAPER.
