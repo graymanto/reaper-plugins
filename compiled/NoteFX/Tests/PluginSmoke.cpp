@@ -52,6 +52,7 @@ int main(int argc, char** argv) {
     }
     if (argc > 1) {
         const char* const names[] { "chance", "chord", "arpeggio", "strum", "echo" }; *p.chance = true; *p.odds = 75; *p.bars = 4; p.setBarsOn(0b1101); *p.chord = true; *p.voices[2] = 6; *p.voices[3] = -7; *p.strum = true; *p.gap = 60; *p.fade = 60; *p.echo = true; *p.echoes = 5; *p.echoShift = 2;
+        p.page = 3; { std::unique_ptr<AudioProcessorEditor> e(p.createEditor()); picture(*e, File(String(argv[1])).getChildFile("strum-arp.png")); } *p.arp = false;
         for (int i = 0; i < 5; ++i) { p.page = i; std::unique_ptr<AudioProcessorEditor> e(p.createEditor()); if (i == 4) e->setSize(760, 470); picture(*e, File(String(argv[1])).getChildFile(String(names[i]) + ".png")); }
     }
     std::cout << "Plugin smoke test passed\n";

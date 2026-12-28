@@ -100,6 +100,11 @@ void ModuleView::paintNotes(Graphics& g) const {
         constexpr int count = 5;
         const float gap = float(notes.gap->get()), wide = inner.getWidth(), scaleX = wide / 1000; // a second across
         for (int x = 0; x <= 10; ++x) { g.setColour(border.withAlpha(x % 5 ? .35f : .8f)); g.fillRect(inner.getX() + float(x) * wide / 10, inner.getY(), 1.f, inner.getHeight()); }
+        if (notes.arp->get() && notes.order->getIndex() != int(notes::Order::chord)) { // one note at a time
+            g.setColour(solo); g.setFont(font(15, true)); g.drawText("The arpeggio leaves nothing to strum", r.withTrimmedBottom(26), Justification::centred);
+            g.setColour(muted); g.setFont(font(13)); g.drawText("It plays one note at a time. Switch it off, or set its order to Chord.", r.withTrimmedTop(26), Justification::centred);
+            return;
+        }
         const bool down = notes.way->getIndex() == 1;
         const float h = inner.getHeight() / float(count);
         for (int i = 0; i < count; ++i) {

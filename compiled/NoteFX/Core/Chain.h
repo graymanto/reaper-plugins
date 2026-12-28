@@ -43,7 +43,7 @@ public:
     void reset() {
         engine.prepare(rate);
         for (auto& k : keys) k.count = 0;
-        users.fill(0); current.fill(0); owner.fill(0); pool.clear(); lastId = 0; now = 0; wasPlaying = false; presses = 0;
+        users.fill(0); current.fill(0); owner.fill(0); pool.clear(); lastId = 0; now = 0; wasPlaying = false; presses = 0; strummed = 0; downNext = false;
     }
     int currentStep() const { return engine.currentStep(); }
 
@@ -103,8 +103,11 @@ public:
 private:
     static constexpr long long never = 1LL << 62;
     static constexpr size_t maxNotes = 2048;
+    static constexpr double together = .05; // seconds in which notes count as one chord
     struct Key { std::uint8_t count = 0; std::array<std::uint8_t, maxVoices + 1> pitches {}; };
-    struct Note { long long start = 0, end = never; unsigned id = 0, source = 0; int delay = 0; std::uint8_t channel = 0, pitch = 0, velocity = 0; bool started = false; };
+    // played: when its key went down. strum: the part of the delay that comes from strumming. full: its velocity before the strum's fade.
+    struct Note { long long start = 0, end = never, played = 0; unsigned id = 0, source = 0; int delay = 0, strum = 0; std::uint8_t channel = 0, pitch = 0, velocity = 0, full = 0; bool started = false; };
+    struct Strummed { unsigned source = 0; int pitch = 0; long long at = 0; };
     struct Due { long long at = 0; int rank = 0; unsigned id = 0; std::uint8_t status = 0, a = 0, b = 0; };
 
     static std::uint32_t scramble(std::uint64_t x) {
@@ -153,35 +156,67 @@ private:
 
     // Strum and echo, for notes that start together.
     void start(const ChainSettings& s, double beat, double perSample, size_t from, size_t to) {
-        const int count = int(to - from);
-        std::sort(middle.begin() + long(from), middle.begin() + long(to), [](const Event& a, const Event& b) { return a.a < b.a; });
-        bool down = s.way == ChainSettings::Way::down;
-        if (s.way == ChainSettings::Way::alternate) down = (std::llround(beat * 2) & 1) != 0; // up on the beat, down between
-        for (int i = 0; i < count; ++i) {
-            const auto& e = middle[from + size_t(i)];
-            const int place = down ? count - 1 - i : i;
-            const int delay = s.strum ? int(std::lround(place * s.gap * rate)) : 0;
-            int velocity = e.b;
-            if (s.strum && count > 1) velocity = std::clamp(int(std::lround(velocity * (1 - s.fade * .01 * place / (count - 1)))), 1, 127);
+        const long long at = now + middle[from].at;
+        if (!s.strum || !joins(s, at, from, to)) {
+            strummed = 0;
+            // Up on the beat, down between. When stopped there is no beat, so they take turns.
+            const bool turn = wasPlaying ? (std::llround(beat * 2) & 1) != 0 : (downNext = !downNext, !downNext);
+            strumDown = s.way == ChainSettings::Way::down || (s.way == ChainSettings::Way::alternate && turn);
+            chordStart = at;
+        }
+        for (size_t i = from; i < to; ++i) {
+            const auto& e = middle[i];
             const int channel = e.status & 15;
             const unsigned source = ++lastSource;
             current[size_t(channel * 128 + e.a)] = source;
-            add(now + e.at, delay, source, channel, e.a, velocity);
+            add(at, 0, source, channel, e.a, e.b);
+            if (s.strum && strummed < chordNotes.size()) chordNotes[strummed++] = { source, e.a, never };
             if (!s.echo) continue;
-            double level = velocity;
+            double level = e.b;
             for (int n = 1; n <= s.echoes; ++n) {
                 level *= s.keep * .01;
                 if (level < 1) break;
                 int pitch = e.a + n * s.echoShift;
                 if (s.arp.snap) pitch = s.arp.scale.shift(e.a, n * s.echoShift);
                 if (pitch < 0 || pitch > 127) break;
-                add(now + e.at, delay + int(std::lround(n * s.echoBeats / perSample)), source, channel, pitch, int(std::lround(level)));
+                add(at, int(std::lround(n * s.echoBeats / perSample)), source, channel, pitch, int(std::lround(level)));
+            }
+        }
+        if (s.strum) spread(s, at);
+    }
+    // Fingers never land together, so notes that follow closely belong to the same chord.
+    // The arpeggio's notes do land together, and its next step is never the same chord.
+    bool joins(const ChainSettings& s, long long at, size_t from, size_t to) const {
+        if (s.arp.arp || strummed == 0 || at < chordStart || double(at - chordStart) > together * rate || strummed + (to - from) > chordNotes.size()) return false;
+        for (size_t i = from; i < to; ++i) for (size_t n = 0; n < strummed; ++n) if (chordNotes[n].pitch == middle[i].a) return false; // played again
+        return true;
+    }
+    // Puts the notes that haven't sounded yet in order, a gap apart. Their echoes move with them.
+    void spread(const ChainSettings& s, long long at) {
+        const auto begin = chordNotes.begin(), end = begin + long(strummed);
+        const auto waiting = std::partition(begin, end, [at](const Strummed& n) { return n.at < at; });
+        std::sort(waiting, end, [this](const Strummed& a, const Strummed& b) { return strumDown ? a.pitch > b.pitch : a.pitch < b.pitch; });
+        const auto gap = std::llround(s.gap * rate);
+        long long next = at;
+        for (auto n = begin; n != waiting; ++n) next = std::max(next, n->at + gap);
+        auto place = waiting - begin;
+        const double last = std::max<double>(1, double(strummed) - 1);
+        for (auto n = waiting; n != end; ++n, ++place, next += gap) {
+            n->at = next;
+            const double level = 1 - s.fade * .01 * double(place) / last;
+            for (auto& note : pool) {
+                if (note.source != n->source || note.started) continue;
+                const int delay = int(next - note.played), change = delay - note.strum;
+                note.strum = delay; note.start += change; note.delay += change;
+                if (note.end != never) note.end += change;
+                note.velocity = std::uint8_t(std::clamp(int(std::lround(note.full * level)), 1, 127));
             }
         }
     }
     void add(long long at, int delay, unsigned source, int channel, int pitch, int velocity) {
         if (pool.size() >= maxNotes) return; // its release then finds nothing, which is harmless
-        pool.push_back({ at + delay, never, ++lastId, source, delay, std::uint8_t(channel), std::uint8_t(pitch), std::uint8_t(std::max(1, velocity)), false });
+        const auto v = std::uint8_t(std::max(1, velocity));
+        pool.push_back({ at + delay, never, at, ++lastId, source, delay, 0, std::uint8_t(channel), std::uint8_t(pitch), v, v, false });
     }
     // Every copy lasts as long as the note it came from.
     void finish(const Event& e) {
@@ -194,6 +229,7 @@ private:
         std::erase_if(pool, [at](const Note& n) { return !n.started && n.start >= at; });
         for (auto& n : pool) n.end = std::min(n.end, std::max(n.start + 1, at));
         current.fill(0);
+        strummed = 0;
     }
 
     template <class Send> void deliver(int samples, Send& send) {
@@ -226,7 +262,10 @@ private:
     std::array<std::uint8_t, 2048> users {};
     std::array<unsigned, 2048> current {}, owner {};
     unsigned lastId = 0, lastSource = 0;
-    long long now = 0;
+    long long now = 0, chordStart = 0;
+    std::array<Strummed, 32> chordNotes {}; // the chord being strummed
+    size_t strummed = 0;
+    bool strumDown = false, downNext = false;
     bool wasPlaying = false;
     std::uint64_t presses = 0;
 };

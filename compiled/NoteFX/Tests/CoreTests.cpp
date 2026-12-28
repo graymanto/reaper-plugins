@@ -132,6 +132,7 @@ static std::vector<Out> through(Chain& c, const ChainSettings& s, const std::vec
 static std::vector<Out> chained(const ChainSettings& s, const std::vector<In>& in, long long length, int block = 512, bool playing = true, double beat = 0) { Chain c; c.prepare(48000); return through(c, s, in, length, block, playing, beat); }
 static const std::vector<In> single { { 100, 0x90, 60, 100 }, { 12100, 0x80, 60, 0 } };
 static void chainTests() {
+    std::vector<long long> t3;
     auto s = plain();
     check(chained(s, single, 24000) == std::vector<Out> { { 100, 0x90, 60, 100 }, { 12100, 0x80, 60, 0 } }, "nothing on, nothing changed");
     s.chord = true; s.voices = { 2, 4, 6 }; s.added = 50; auto out = chained(s, single, 24000); check(pitches(out) == V { 60, 64, 67, 71 } && out[0].b == 100 && out[1].b == 50, "a seventh, in the scale"); balanced(out);
@@ -147,6 +148,18 @@ static void chainTests() {
     for (int block : { 1, 33, 480, 24000 }) check(chained(s, single, 24000, block) == out, "strum for any block size");
     s.way = ChainSettings::Way::down; check(pitches(chained(s, single, 24000)) == V { 67, 64, 60 }, "strum down"); s.way = ChainSettings::Way::alternate; check(pitches(chained(s, { { 0, 0x90, 60, 100 }, { 6000, 0x80, 60, 0 }, { 12000, 0x90, 60, 100 }, { 18000, 0x80, 60, 0 } }, 24000)) == V { 60, 64, 67, 67, 64, 60 }, "up on the beat, down off it");
     out = chained(s, { { 0, 0x90, 60, 100 }, { 50, 0x80, 60, 0 } }, 4800); balanced(out); check(pitches(out).size() == 3, "shorter than the strum");
+    // Played by hand: never quite together
+    s = plain(); s.strum = true; s.gap = .05;
+    out = chained(s, { { 0, 0x90, 60, 100 }, { 1, 0x90, 67, 100 }, { 300, 0x90, 64, 100 }, { 9000, 0x80, 60, 0 }, { 9001, 0x80, 64, 0 }, { 9002, 0x80, 67, 0 } }, 24000); balanced(out);
+    check(pitches(out) == V { 60, 64, 67 } && times(out) == std::vector<long long> { 0, 2400, 4800 }, "a loose chord, in order");
+    for (int block : { 1, 77, 4096 }) check(chained(s, { { 0, 0x90, 60, 100 }, { 1, 0x90, 67, 100 }, { 300, 0x90, 64, 100 }, { 9000, 0x80, 60, 0 }, { 9001, 0x80, 64, 0 }, { 9002, 0x80, 67, 0 } }, 24000, block) == out, "loose, any block size");
+    check(times(chained(s, { { 0, 0x90, 67, 100 }, { 240, 0x90, 60, 100 }, { 480, 0x90, 64, 100 } }, 24000)) == std::vector<long long> { 0, 2400, 4800 }, "the first one never waits");
+    check(times(chained(s, { { 0, 0x90, 60, 100 }, { 6000, 0x90, 62, 100 }, { 12000, 0x90, 64, 100 } }, 24000)) == std::vector<long long> { 0, 6000, 12000 }, "a tune isn't a chord");
+    s.gap = .001; check(times(chained(s, { { 0, 0x90, 60, 100 }, { 960, 0x90, 64, 100 } }, 24000)) == std::vector<long long> { 0, 960 }, "never before it is played");
+    s.gap = .05; s.fade = 50; out = chained(s, { { 0, 0x90, 60, 100 }, { 10, 0x90, 64, 100 }, { 20, 0x90, 67, 100 } }, 24000); check(out[0].b == 100 && out[1].b == 75 && out[2].b == 50, "a loose chord fades"); s.fade = 0;
+    s.echo = true; s.echoes = 1; s.echoBeats = 1; check(times(chained(s, { { 0, 0x90, 60, 100 }, { 10, 0x90, 64, 100 } }, 96000)) == std::vector<long long> { 0, 2400, 24000, 26400 }, "echoes are strummed too"); s.echo = false;
+    s.way = ChainSettings::Way::alternate; const std::vector<In> twice { { 0, 0x90, 60, 100 }, { 0, 0x90, 64, 100 }, { 9000, 0x80, 60, 0 }, { 9000, 0x80, 64, 0 }, { 20000, 0x90, 60, 100 }, { 20000, 0x90, 64, 100 } }; check(pitches(chained(s, twice, 48000, 512, false)) == V { 60, 64, 64, 60 }, "takes turns when stopped");
+    s = plain(); s.strum = true; s.gap = .01; s.arp.arp = true; s.arp.order = Order::chord; s.arp.rate = .25; t3 = times(chained(s, { { 0, 0x90, 60, 100 }, { 0, 0x90, 64, 100 } }, 12000)); check(t3 == std::vector<long long> { 0, 480, 6000, 6480 }, "the arpeggio's chords");
 }
 static void echoTests() {
     auto s = plain(); s.echo = true; s.echoBeats = .25; s.echoes = 3; s.keep = 50;

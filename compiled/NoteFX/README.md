@@ -1,4 +1,4 @@
-# Note FX v0.2
+# Note FX v0.2.1
 
 A VST3 for REAPER that works on MIDI. It has six modules: chance, chord, arpeggio, scale, strum and echo. Every Note FX in a project can share one key. Put it before the instrument on a track.
 
@@ -79,6 +79,8 @@ reaper.SetProjExtState(0, "GraymanProjectKey", "key", "9 1453") -- A minor: root
 ## Strum
 
 Spreads the notes of a chord out in time, low to high or high to low. *Up on the beat, down off it* follows the 1/8 notes, like a guitarist's hand. **Fade** makes the later notes quieter. Each note lasts as long as you held it.
+
+Notes played within 50 ms of each other count as one chord. The first one sounds at once and the rest follow in order, so playing live has no added delay. The arpeggio plays one note at a time, which leaves nothing to strum: switch it off, or set its order to Chord.
 
 ## Echo
 
