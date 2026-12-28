@@ -10,11 +10,12 @@ It works with any plugin that names its sidechain inputs, such as ReaComp, ReaGa
 ## Install
 
 1. In REAPER, choose **Options → Show REAPER resource path**.
-2. Copy these three files into `Scripts/Grayman/` under that path, or run `./sync-to-reaper.sh` from the repository root:
+2. Copy these four files into `Scripts/Grayman/` under that path, or run `./sync-to-reaper.sh` from the repository root:
    - [Sidechain_Manager.lua](../Scripts/Grayman/Sidechain_Manager.lua)
    - [Sidechain_Connect.lua](../Scripts/Grayman/Sidechain_Connect.lua)
    - [Sidechain_lib.lua](../Scripts/Grayman/Sidechain_lib.lua)
-3. Choose **Actions → Show action list**, then **New action → Load ReaScript…**, and load the first two. `Sidechain_lib.lua` isn't an action, but it must sit beside them.
+   - [Suite_ui.lua](../Scripts/Grayman/Suite_ui.lua)
+3. Choose **Actions → Show action list**, then **New action → Load ReaScript…**, and load the first two. The other two aren't actions, but must sit beside them.
 4. The Manager needs **ReaImGui 0.9 or newer**, from ReaPack. The quick action works without it.
 
 The window uses the Funnel Sans font if it is installed, and ImGui's own font otherwise.

@@ -8,97 +8,13 @@
 
 local r = reaper
 local TITLE = "Sidechain Manager"
-if not r.ImGui_GetBuiltinPath then
-  r.MB(TITLE .. " needs ReaImGui 0.9 or newer.\n\nInstall it with ReaPack: Extensions > ReaPack > Browse packages > search \"ReaImGui\".", TITLE, 0)
-  return
-end
-package.path = r.ImGui_GetBuiltinPath() .. "/?.lua;" .. package.path
-local ImGui = require "imgui" "0.9"
 local dir = debug.getinfo(1, "S").source:match("^@?(.*[/\\])") or ""
+local U = dofile(dir .. "Suite_ui.lua")(TITLE)
+if not U then return end
 local L = dofile(dir .. "Sidechain_lib.lua")
-local ctx = ImGui.CreateContext(TITLE)
-
--- ------------------------------------------------------------------ look ---
--- Colours from the CurveSuite Dark REAPER theme (reaperthemes/palette.json).
-local C = {
-  workspace = 0x15171EFF, well = 0x191D25FF, panel = 0x1C2029FF, control = 0x252B36FF, raised = 0x303846FF,
-  border = 0x394351FF, hairline = 0x232831FF, text = 0xDEE3EBFF, muted = 0xA5AFBFFF, dim = 0x778496FF,
-  accent = 0x62E6CFFF, accent_dark = 0x254748FF, accent_hover = 0x2F5B5AFF, warning = 0xE8BD69FF, warning_dark = 0x51402BFF,
-  error = 0xF16D83FF, mute = 0xF0855AFF, mute_dark = 0x4F2F22FF, blue = 0x6FAEF2FF,
-}
-local function alpha(colour, a) return (colour & 0xFFFFFF00) | math.floor(a * 255 + .5) end
-
--- Funnel Sans, or ImGui's own font where it isn't installed.
-local function font(name, size) local f = ImGui.CreateFont(name, size) ImGui.Attach(ctx, f) return f end
-local F = { body = font("Funnel Sans", 14), small = font("Funnel Sans", 12), bold = font("Funnel Sans SemiBold", 14), title = font("Funnel Sans SemiBold", 19) }
-
-local COLOURS = {
-  Text = C.text, TextDisabled = C.dim, WindowBg = C.workspace, ChildBg = 0, PopupBg = C.panel, Border = C.border,
-  FrameBg = C.well, FrameBgHovered = C.control, FrameBgActive = C.control, TitleBg = C.workspace, TitleBgActive = C.panel, TitleBgCollapsed = C.workspace,
-  Button = C.control, ButtonHovered = C.raised, ButtonActive = C.accent_dark, Header = C.accent_dark, HeaderHovered = C.raised, HeaderActive = C.accent_dark,
-  ScrollbarBg = 0, ScrollbarGrab = C.border, ScrollbarGrabHovered = C.dim, ScrollbarGrabActive = C.accent,
-  ResizeGrip = 0, ResizeGripHovered = alpha(C.accent, .5), ResizeGripActive = C.accent, TextSelectedBg = alpha(C.accent, .27),
-}
-local function push_style()
-  for name, colour in pairs(COLOURS) do ImGui.PushStyleColor(ctx, ImGui["Col_" .. name], colour) end
-  ImGui.PushStyleVar(ctx, ImGui.StyleVar_FrameRounding, 5)
-  ImGui.PushStyleVar(ctx, ImGui.StyleVar_PopupRounding, 8)
-  ImGui.PushStyleVar(ctx, ImGui.StyleVar_ScrollbarSize, 11)
-  ImGui.PushStyleVar(ctx, ImGui.StyleVar_WindowPadding, 0, 0)
-  ImGui.PushFont(ctx, F.body)
-end
-local function pop_style()
-  ImGui.PopFont(ctx)
-  ImGui.PopStyleVar(ctx, 4)
-  local n = 0 for _ in pairs(COLOURS) do n = n + 1 end
-  ImGui.PopStyleColor(ctx, n)
-end
-
--- Drawing. Positions are inside the current window; draw() converts them to the screen.
-local draw, ox, oy
-local function begin_drawing() draw = ImGui.GetWindowDrawList(ctx) ox, oy = ImGui.GetCursorScreenPos(ctx) end
-local function box(x, y, w, h, fill, line, rounding)
-  if fill then ImGui.DrawList_AddRectFilled(draw, ox + x, oy + y, ox + x + w, oy + y + h, fill, rounding or 6) end
-  if line then ImGui.DrawList_AddRect(draw, ox + x + .5, oy + y + .5, ox + x + w - .5, oy + y + h - .5, line, rounding or 6) end
-end
-local function measure(text, f) ImGui.PushFont(ctx, f) local w, h = ImGui.CalcTextSize(ctx, text) ImGui.PopFont(ctx) return w, h end
--- Cut to a width, with dots, without splitting a character.
-local function fitted(text, f, width)
-  if measure(text, f) <= width then return text end
-  while #text > 0 and measure(text .. "...", f) > width do
-    local last = utf8.len(text) and utf8.offset(text, -1) or #text
-    text = text:sub(1, last - 1)
-  end
-  return text .. "..."
-end
-local function label(x, y, text, f, colour, width, align)
-  if width then text = fitted(text, f, width) end
-  local w = align and measure(text, f) or 0
-  if align == "right" then x = x + width - w elseif align == "centre" then x = x + (width - w) / 2 end
-  ImGui.PushFont(ctx, f) ImGui.DrawList_AddText(draw, ox + x, oy + y, colour, text) ImGui.PopFont(ctx)
-end
-local function tip(text) if text and ImGui.IsItemHovered(ctx, ImGui.HoveredFlags_DelayNormal) then
-  ImGui.PushStyleVar(ctx, ImGui.StyleVar_WindowPadding, 9, 7) ImGui.SetTooltip(ctx, text) ImGui.PopStyleVar(ctx) end end
-local function area(id, x, y, w, h) ImGui.SetCursorScreenPos(ctx, ox + x, oy + y) return ImGui.InvisibleButton(ctx, id, w, h) end
-
--- kind: nil, "accent", "warning" or "mute"
-local function button(id, x, y, w, h, text, kind, help, enabled)
-  if enabled == false then ImGui.BeginDisabled(ctx) end
-  local clicked = area(id, x, y, w, h)
-  local hover = ImGui.IsItemHovered(ctx)
-  tip(help)
-  if enabled == false then ImGui.EndDisabled(ctx) end
-  local fill, line, ink = hover and C.raised or C.control, C.border, C.text
-  if kind == "accent" then fill, line, ink = hover and C.accent_hover or C.accent_dark, alpha(C.accent, .7), C.accent
-  elseif kind == "warning" then fill, line, ink = C.warning_dark, alpha(C.warning, hover and 1 or .6), C.warning
-  elseif kind == "mute" then fill, line, ink = C.mute_dark, C.mute, C.mute end
-  if enabled == false then fill, line, ink = C.panel, C.hairline, C.dim end
-  box(x, y, w, h, fill, line, 5)
-  local f = h < 26 and F.small or F.body
-  local _, th = measure(text, f)
-  label(x + 4, y + (h - th) / 2, text, f, ink, w - 8, "centre")
-  return clicked and enabled ~= false
-end
+local ImGui, ctx, C, F = U.ImGui, U.ctx, U.C, U.F
+local alpha, box, measure, fitted, label = U.alpha, U.box, U.measure, U.fitted, U.label
+local tip, area, button, matches, track_colour = U.tip, U.area, U.button, U.matches, U.track_colour
 
 -- ----------------------------------------------------------------- state ---
 
@@ -165,17 +81,6 @@ local function connect()
 end
 
 -- --------------------------------------------------------------- pickers ---
-
-local function matches(text, search)
-  for word in search:lower():gmatch("%S+") do if not text:lower():find(word, 1, true) then return false end end
-  return true
-end
-local function track_colour(track)
-  local native = r.GetTrackColor(track)
-  if native == 0 then return C.dim end
-  local red, green, blue = r.ColorFromNative(native & 0xffffff)
-  return (red << 24) | (green << 16) | (blue << 8) | 0xff
-end
 
 local function row_in_list(id, text, note, colour, indent, chosen)
   local x, y = ImGui.GetCursorScreenPos(ctx)
@@ -286,10 +191,10 @@ local function field(id, x, y, w, caption, text, note, colour)
   local noted = note and measure(note, F.small) or 0
   label(left, y + 22, text, F.bold, colour and C.text or C.muted, w - (left - x) - 34 - (note and noted + 10 or 0))
   if note then label(x + w - 32 - noted, y + 24, note, F.small, C.dim) end
-  local cx, cy = ox + x + w - 17, oy + y + 24
-  ImGui.DrawList_AddLine(draw, cx - 4, cy - 2, cx, cy + 2, C.muted, 1.5) ImGui.DrawList_AddLine(draw, cx, cy + 2, cx + 4, cy - 2, C.muted, 1.5)
+  U.chevron(x + w - 17, y + 24, C.muted)
   if clicked then ImGui.OpenPopup(ctx, id) end
-  ImGui.SetNextWindowPos(ctx, ox + x, oy + y + 50, ImGui.Cond_Appearing)
+  local px, py = U.screen(x, y + 50)
+  ImGui.SetNextWindowPos(ctx, px, py, ImGui.Cond_Appearing)
 end
 
 -- ------------------------------------------------------------------ rows ---
@@ -299,26 +204,10 @@ local LOW, HIGH = -48, 12 -- the level control's range in dB; the bottom is off
 local function level_control(row, id, x, y, w)
   local volume = L.send_value(row, "D_VOL")
   local db = volume > 0 and 20 * math.log(volume, 10) or -150
-  area("level" .. id, x, y, w, 24)
-  if ImGui.IsItemHovered(ctx) or ImGui.IsItemActive(ctx) then ImGui.SetMouseCursor(ctx, ImGui.MouseCursor_ResizeEW) end
-  if ImGui.IsItemHovered(ctx) and ImGui.IsMouseDoubleClicked(ctx, 0) then
-    L.set_send(row, "D_VOL", 1) L.undo_point("trigger level") S.dragging = nil
-  elseif ImGui.IsItemActivated(ctx) then S.dragging = { id = id, from = math.max(LOW, db), moved = false }
-  elseif ImGui.IsItemActive(ctx) and S.dragging and S.dragging.id == id then
-    local dx = ImGui.GetMouseDragDelta(ctx, 0, 0, 0, 2)
-    if dx ~= 0 then
-      local fine = ImGui.IsKeyDown(ctx, ImGui.Mod_Shift) and .2 or 1
-      db = math.min(HIGH, math.max(LOW, S.dragging.from + dx * fine * (HIGH - LOW) / w))
-      S.dragging.moved = true
-      L.set_send(row, "D_VOL", db <= LOW and 0 or 10 ^ (db / 20))
-    end
-  end
-  if ImGui.IsItemDeactivated(ctx) and S.dragging then if S.dragging.moved then L.undo_point("trigger level") end S.dragging = nil end
-  tip("How loud the trigger is where it arrives. Drag, hold Shift for fine control, double-click for 0 dB.")
-  local share = math.min(1, math.max(0, (db - LOW) / (HIGH - LOW)))
-  box(x, y, w, 24, C.well, ImGui.IsItemHovered(ctx) and C.dim or C.border, 5)
-  if share > 0 then box(x + 1, y + 1, (w - 2) * share, 22, C.accent_dark, nil, 4) end
-  label(x + 4, y + 4, db <= LOW and "off" or math.abs(db) < .05 and "0.0 dB" or ("%+.1f dB"):format(db), F.small, C.text, w - 8, "centre")
+  local new, finished = U.slider("level" .. id, x, y, w, (db - LOW) / (HIGH - LOW), db <= LOW and "off" or math.abs(db) < .05 and "0.0 dB" or ("%+.1f dB"):format(db),
+    -LOW / (HIGH - LOW), "How loud the trigger is where it arrives. Drag, hold Shift for fine control, double-click for 0 dB.")
+  if new then L.set_send(row, "D_VOL", new <= 0 and 0 or 10 ^ ((LOW + new * (HIGH - LOW)) / 20)) end
+  if finished then L.undo_point("trigger level") end
 end
 
 -- Meters fall gently, so short triggers can be seen.
@@ -351,10 +240,7 @@ local function draw_row(row, y, w)
   box(12, y + 14, 3, 38, track_colour(row.src), nil, 1.5)
   label(24, y + 13, L.track_name(row.src), F.bold, muted and C.dim or C.text, half - 14)
   label(24, y + 34, "Track " .. L.track_number(row.src), F.small, C.dim, half - 14)
-  local ax, ay = ox + 24 + half, oy + y + 33
-  local ink = muted and C.border or broken and C.warning or C.accent
-  ImGui.DrawList_AddLine(draw, ax - 6, ay, ax + 12, ay, ink, 1.6)
-  ImGui.DrawList_AddLine(draw, ax + 7, ay - 5, ax + 12, ay, ink, 1.6) ImGui.DrawList_AddLine(draw, ax + 7, ay + 5, ax + 12, ay, ink, 1.6)
+  U.arrow(18 + half, y + 33, muted and C.border or broken and C.warning or C.accent)
   local px = 24 + half + 28
   box(px, y + 14, 3, 38, row.dst == r.GetMasterTrack(0) and C.dim or track_colour(row.dst), nil, 1.5)
   if row.e then
@@ -390,12 +276,11 @@ local function draw_row(row, y, w)
     local ok, why = L.disconnect(row, S.rows)
     if ok then say("Removed.") else say(why, true) end
   end end
-  local cx, cy = ox + w - 26, oy + y + 33
-  ImGui.DrawList_AddLine(draw, cx - 4, cy - 4, cx + 4, cy + 4, C.muted, 1.5) ImGui.DrawList_AddLine(draw, cx - 4, cy + 4, cx + 4, cy - 4, C.muted, 1.5)
+  U.cross(w - 26, y + 33, C.muted)
 
   for i, problem in ipairs(row.problems) do
     local py = y + ROW + (i - 1) * 32 - 6
-    ImGui.DrawList_AddCircleFilled(draw, ox + 27, oy + py + 13, 3.5, C.warning)
+    U.dot(27, py + 13, 3.5, C.warning)
     label(38, py + 5, problem.text .. (problem.help and ". " .. problem.help or ""), F.body, C.warning, w - 130)
     if problem.fix and button("fix" .. i .. id, w - 74, py + 1, 62, 24, "Fix", "warning", "Repair this sidechain's routing") then S.later = function()
       local ok, why = L.fix(row)
@@ -407,22 +292,10 @@ end
 -- ---------------------------------------------------------------- window ---
 
 local function header(w)
-  box(0, 0, w, 58, C.panel, nil, 0.01)
-  box(0, 57, w, 1, C.border, nil, 0.01)
-  -- One signal pushing another down
-  box(18, 12, 34, 34, C.accent_dark, alpha(C.accent, .5))
-  for i, height in ipairs({ 14, 5, 9, 14 }) do box(20 + i * 6, 29 - height / 2, 3.5, height, i == 2 and C.warning or C.accent, nil, 1.7) end
-  label(64, 9, "SIDECHAIN / MANAGER", F.title, C.text)
   local n, faults = #S.rows, 0
   for _, row in ipairs(S.rows) do if #row.problems > 0 then faults = faults + 1 end end
-  label(64, 33, n == 0 and "No sidechains in this project" or ("%d sidechain%s"):format(n, n == 1 and "" or "s") .. (faults > 0 and (", %d to look at"):format(faults) or ""), F.small, faults > 0 and C.warning or C.muted)
-  if n > 0 then
-    ImGui.SetCursorScreenPos(ctx, ox + w - 238, oy + 13)
-    ImGui.SetNextItemWidth(ctx, 220)
-    ImGui.PushStyleVar(ctx, ImGui.StyleVar_FramePadding, 10, 8) ImGui.PushStyleVar(ctx, ImGui.StyleVar_FrameBorderSize, 1)
-    _, S.find = ImGui.InputTextWithHint(ctx, "##find", "Find a track or plugin", S.find)
-    ImGui.PopStyleVar(ctx, 2)
-  end
+  U.header(w, "SIDECHAIN / MANAGER", (n == 0 and "No sidechains in this project" or ("%d sidechain%s"):format(n, n == 1 and "" or "s")) .. (faults > 0 and (", %d to look at"):format(faults) or ""), faults > 0, { 14, 5, 9, 14 })
+  if n > 0 then S.find = U.search("##find", w - 238, 13, 220, "Find a track or plugin", S.find) end
 end
 
 local function maker(w)
@@ -434,8 +307,7 @@ local function maker(w)
   local y = 88
   field("trigger", 32, y, half, "Trigger", S.src and L.track_name(S.src) or "Choose a track", S.src and tostring(L.track_number(S.src)), S.src and track_colour(S.src))
   trigger_picker(math.max(280, half))
-  local ax, ay = ox + 32 + half + 9, oy + y + 23
-  ImGui.DrawList_AddLine(draw, ax, ay, ax + 16, ay, C.accent, 1.6) ImGui.DrawList_AddLine(draw, ax + 11, ay - 5, ax + 16, ay, C.accent, 1.6) ImGui.DrawList_AddLine(draw, ax + 11, ay + 5, ax + 16, ay, C.accent, 1.6)
+  U.arrow(32 + half + 8, y + 23, C.accent)
   if S.guid and (not S.shown or S.shown.guid ~= S.guid or S.change ~= S.shown.change) then
     local e, input = target()
     S.shown = { guid = S.guid, change = S.change, name = e and e.name, input = input and input.name }
@@ -470,31 +342,26 @@ local function list(w, h)
     if #S.rows == 0 then label(0, middle + 4, "Choose a trigger and a plugin above, or select two tracks and click Use selection.", F.body, C.dim, w, "centre") end
     return
   end
-  ImGui.SetCursorScreenPos(ctx, ox + 18, oy + 192)
-  if ImGui.BeginChild(ctx, "list", w - 22, h - 198) then
-    local keep_draw, keep_x, keep_y = draw, ox, oy
-    begin_drawing()
+  U.child("list", 18, 192, w - 22, h - 198, function()
     local y = 0
     for _, row in ipairs(shown) do draw_row(row, y, w - 36) y = y + row_height(row) + GAP end
-    ImGui.SetCursorScreenPos(ctx, ox, oy) ImGui.Dummy(ctx, 10, total)
-    draw, ox, oy = keep_draw, keep_x, keep_y
-    ImGui.EndChild(ctx)
-  end
+    return total
+  end)
 end
 
 local function loop()
   rescan()
-  push_style()
+  U.push_style()
   ImGui.SetNextWindowSize(ctx, 1000, 620, ImGui.Cond_FirstUseEver)
   ImGui.SetNextWindowSizeConstraints(ctx, 820, 360, 4000, 4000)
   local visible, open = ImGui.Begin(ctx, TITLE, true, ImGui.WindowFlags_NoCollapse | ImGui.WindowFlags_NoScrollbar | ImGui.WindowFlags_NoScrollWithMouse)
   if visible then
-    begin_drawing()
+    U.begin_drawing()
     local w, h = ImGui.GetContentRegionAvail(ctx)
     header(w) maker(w) list(w, h)
     ImGui.End(ctx)
   end
-  pop_style()
+  U.pop_style()
   -- Changes to the project wait until the window is drawn, because they make the list out of date.
   if S.later then local job = S.later S.later = nil job() S.force = true end
   if open then r.defer(loop) end

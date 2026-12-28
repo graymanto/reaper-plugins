@@ -8,7 +8,7 @@ The plugins share one pattern: a processing piece (JSFX, VST3 or CLAP) paired wi
 
 - [x] **Rack Manager**. Ableton Rack / Bitwig container equivalent on REAPER 7 FX containers: an Infiltrator-style sequencer that switches effects on and off, 16 patterns, an optional song timeline, 8 macros with per-target range and curve, up to 8 parallel chains to switch or blend, and saved racks that keep their mappings. Version 0.7. Choosing chains by key or velocity is left out unless it's needed. See the [guide](compiled/RackManager/README.md) and the [design and test results](docs/RackManager.md).
 - [x] **Sidechain Manager for any plugin**. Finds sidechain inputs on any plugin, containers included, makes the send, sets channel counts and pin mappings, switches the plugin to its sidechain where it can, and lists, meters and repairs every sidechain in the project. Version 0.1. See the [guide](docs/SidechainManager.md).
-- [ ] **Modulation Inspector**. A project-wide list of every parameter modulation and link (source → target) with enable, edit and remove.
+- [x] **Modulation Inspector**. A project-wide list of every parameter modulation and link (source → target), CurveShaper targets included, with switches that keep their settings, editing and removal. Version 0.1. See the [guide](docs/ModulationInspector.md).
 - [ ] **Note FX suite**. Arpeggiator (step patterns, ratchets, gate/velocity lanes), chord, strum, scale quantize, note echo, and per-note probability, occurrence and repeat.
 - [ ] **Project scale / key awareness**. Project key and scale in extstate; a JSFX that constrains MIDI to it; MIDI editor key snap kept in sync; Note FX read the same scale.
 - [ ] **Non-destructive Groove Pool**. Live swing and timing/velocity templates with an amount control; extract grooves from audio transients or MIDI items.
@@ -33,4 +33,4 @@ The plugins share one pattern: a processing piece (JSFX, VST3 or CLAP) paired wi
 - Bitwig Grid-style modular.
 - Polyphonic per-voice modulation.
 
-Suggested order: Modulation Inspector, Note FX with project scale, Device strip.
+Suggested order: Note FX with project scale, Device strip.
