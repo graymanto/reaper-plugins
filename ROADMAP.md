@@ -14,7 +14,6 @@ The plugins share one pattern: a processing piece (JSFX, VST3 or CLAP) paired wi
 - [ ] **Non-destructive Groove Pool**. Live swing and timing/velocity templates with an amount control; extract grooves from audio transients or MIDI items.
 - [ ] **Capture MIDI**. Ableton-style capture that infers tempo and loop length (check REAPER 7's retroactive record buffer first).
 - [ ] **Envelope Follower**. Use the dynamics of incoming audio to modulate arbitrary FX parameters, with a clear visual representation of the detected envelope.
-- [ ] **Macro controller**. A collection of assignable knobs controlling multiple parameters across the FX chain, with independent ranges and response curves. Similar to Ableton's rack macros. Rack Manager's macros already do this, so check what is still missing before starting.
 
 ## Interface improvements
 
@@ -29,6 +28,7 @@ The plugins share one pattern: a processing piece (JSFX, VST3 or CLAP) paired wi
 
 ## Not planned
 
+- A separate macro controller. Rack Manager's macros cover it, with or without a rack.
 - Session/clip launching (Playtime 2 covers it).
 - Bitwig Grid-style modular.
 - Polyphonic per-voice modulation.
