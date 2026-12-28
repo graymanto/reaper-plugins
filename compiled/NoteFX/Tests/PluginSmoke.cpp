@@ -38,5 +38,21 @@ int main(int argc, char** argv) {
         for (auto* c : editor->getChildren()) if (auto* b = dynamic_cast<TextButton*>(c)) if (b->getButtonText() == "Shift") b->setToggleState(true, sendNotificationSync);
         editor->setSize(760, 470); picture(*editor, folder.getChildFile("shift.png"));
     }
+    {
+        // A state saved by 0.1 has none of the newer parameters, and loads with them off.
+        NoteProcessor r; *r.echo = true; *r.chord = true; r.setBarsOn(5);
+        XmlElement old("NoteFX"); old.setAttribute("version", 1); old.setAttribute("arp", 0); old.setAttribute("rate", 3); MemoryBlock data; AudioProcessor::copyXmlToBinary(old, data); r.setStateInformation(data.getData(), int(data.getSize()));
+        check(!r.echo->get() && !r.chord->get() && r.barsOn() == 0xff && !r.arp->get() && r.rate->getIndex() == 3, "0.1 state");
+        check(r.all().size() == 37 && r.all()[13] == r.how && r.all()[14] == r.chance, "0.1 parameters keep their places");
+        r.setPlayHead(&head); r.prepareToPlay(48000, 512); *r.chord = true; *r.echo = true; *r.echoTime = 4; *r.echoes = 2; head.beat = 0; played.clear();
+        MidiBuffer on, off; on.addEvent(MidiMessage::noteOn(1, 60, uint8(100)), 0); off.addEvent(MidiMessage::noteOff(1, 60), 0); int balance = 0;
+        for (int b = 0; b < 60; ++b) { MidiBuffer midi; if (b == 0) midi = on; if (b == 5) midi = off; r.processBlock(audio, midi); head.beat += 512 / 24000.0; for (const auto m : midi) { const auto x = m.getMessage(); balance += x.isNoteOn() - x.isNoteOff(); if (x.isNoteOn()) played.push_back(x.getNoteNumber()); } }
+        check(played == std::vector<int>({ 60, 64, 67, 60, 64, 67, 60, 64, 67 }) && balance == 0, "chord and echoes");
+        r.setBarsOn(0b1011); r.page = 4; MemoryBlock saved; r.getStateInformation(saved); NoteProcessor t; t.setStateInformation(saved.getData(), int(saved.getSize())); check(t.barsOn() == 0b1011 && t.page == 4 && t.echo->get() && t.echoes->get() == 2, "new settings are saved");
+    }
+    if (argc > 1) {
+        const char* const names[] { "chance", "chord", "arpeggio", "strum", "echo" }; *p.chance = true; *p.odds = 75; *p.bars = 4; p.setBarsOn(0b1101); *p.chord = true; *p.voices[2] = 6; *p.voices[3] = -7; *p.strum = true; *p.gap = 60; *p.fade = 60; *p.echo = true; *p.echoes = 5; *p.echoShift = 2;
+        for (int i = 0; i < 5; ++i) { p.page = i; std::unique_ptr<AudioProcessorEditor> e(p.createEditor()); if (i == 4) e->setSize(760, 470); picture(*e, File(String(argv[1])).getChildFile(String(names[i]) + ".png")); }
+    }
     std::cout << "Plugin smoke test passed\n";
 }

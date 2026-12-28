@@ -56,6 +56,10 @@ public:
     juce::Font getTextButtonFont(juce::TextButton&, int) override { return font(13.5f); }
     juce::Font getComboBoxFont(juce::ComboBox&) override { return font(13.5f); }
     juce::Font getPopupMenuFont() override { return font(14); }
+    void drawComboBoxTextWhenNothingSelected(juce::Graphics& g, juce::ComboBox& box, juce::Label& label) override {
+        g.setColour(muted.withMultipliedAlpha(box.isEnabled() ? 1.f : .5f)); g.setFont(getLabelFont(label));
+        g.drawText(box.getTextWhenNothingSelected(), getLabelBorderSize(label).subtractedFrom(label.getLocalBounds()), juce::Justification::centredLeft); // in line with a chosen item
+    }
     void drawButtonBackground(juce::Graphics& g, juce::Button& b, const juce::Colour&, bool over, bool down) override {
         const auto r = b.getLocalBounds().toFloat().reduced(.5f);
         const bool on = b.getToggleState();

@@ -1,4 +1,4 @@
-#include "../Core/Engine.h"
+#include "../Core/Chain.h"
 #include <cstdlib>
 #include <iostream>
 #include <map>
@@ -118,4 +118,64 @@ static void stormTests() {
         e.process(s, { playing, beat, 120 }, std::array<Event, 1> { Event { 0, 0xb0, 123, 0 } }.data(), 1, 64, [&](int at, int st, int a, int c) { out.push_back({ t + at, st, a, c }); }); balanced(out);
     }
 }
-int main() { scaleTests(); arpTests(); conditionTests(); timingTests(); holdTests(); passTests(); stormTests(); std::cout << checks << " checks passed\n"; }
+// The whole chain, with the arpeggio off unless a test turns it on.
+static ChainSettings plain() { ChainSettings s; s.arp.arp = false; s.key = { 0, scales[0].mask }; return s; }
+static std::vector<Out> through(Chain& c, const ChainSettings& s, const std::vector<In>& in, long long length, int block = 512, bool playing = true, double beat = 0) {
+    std::vector<Out> out; size_t n = 0;
+    for (long long t = 0; t < length; t += block) {
+        const int size = int(std::min<long long>(block, length - t)); std::vector<Event> events; int last = 0;
+        for (; n < in.size() && in[n].at < t + size; ++n) events.push_back({ int(in[n].at - t), std::uint8_t(in[n].status), std::uint8_t(in[n].a), std::uint8_t(in[n].b) });
+        const double b = beat + double(t) / 24000; c.process(s, { playing, b, 120 }, std::floor(b / 4) * 4, 4, events.data(), int(events.size()), size, [&](int at, int st, int x, int y) { check(at >= last && at < size, "chain in order"); last = at; out.push_back({ t + at, st, x, y }); });
+    }
+    return out;
+}
+static std::vector<Out> chained(const ChainSettings& s, const std::vector<In>& in, long long length, int block = 512, bool playing = true, double beat = 0) { Chain c; c.prepare(48000); return through(c, s, in, length, block, playing, beat); }
+static const std::vector<In> single { { 100, 0x90, 60, 100 }, { 12100, 0x80, 60, 0 } };
+static void chainTests() {
+    auto s = plain();
+    check(chained(s, single, 24000) == std::vector<Out> { { 100, 0x90, 60, 100 }, { 12100, 0x80, 60, 0 } }, "nothing on, nothing changed");
+    s.chord = true; s.voices = { 2, 4, 6 }; s.added = 50; auto out = chained(s, single, 24000); check(pitches(out) == V { 60, 64, 67, 71 } && out[0].b == 100 && out[1].b == 50, "a seventh, in the scale"); balanced(out);
+    check(pitches(chained(s, { { 0, 0x90, 62, 100 } }, 512)) == V { 62, 65, 69, 72 }, "minor on the second"); s.invert = 1; check(pitches(chained(s, single, 512)) == V { 64, 67, 71, 72 }, "inverted"); s.invert = 0;
+    s.inScale = false; s.voices = { 4, 7, -12 }; check(pitches(chained(s, single, 512)) == V { 48, 60, 64, 67 }, "semitones"); s.voices = { 12 }; check(pitches(chained(s, { { 0, 0x90, 120, 100 } }, 512)) == V { 120 }, "off the top");
+    // Two keys share a note: it lasts until both are let go.
+    s.voices = { 4 }; out = chained(s, { { 0, 0x90, 60, 100 }, { 100, 0x90, 64, 100 }, { 200, 0x80, 60, 0 }, { 300, 0x80, 64, 0 } }, 512); balanced(out); check(out.back().at == 300 && std::none_of(out.begin(), out.end(), [](auto& o) { return o.at == 200 && o.a == 64; }), "shared notes");
+    // Changing the chord while a key is down
+    { Chain c; c.prepare(48000); out = through(c, s, { { 0, 0x90, 60, 100 } }, 512); s.voices = { 7 }; auto more = through(c, s, { { 0, 0x80, 60, 0 } }, 512, 512, true, 512 / 24000.0); out.insert(out.end(), more.begin(), more.end()); balanced(out); }
+    s.voices = { 4, 7 }; s.arp.arp = true; check(pitches(chained(s, { { 0, 0x90, 60, 100 } }, 24000)) == V { 60, 64, 67, 60 }, "a chord through the arpeggio"); s.arp.arp = false;
+    // Strum
+    s.added = 100; s.strum = true; s.gap = .01; s.fade = 50; out = chained(s, single, 24000); check(times(out) == std::vector<long long> { 100, 580, 1060 } && out[0].b == 100 && out[1].b == 75 && out[2].b == 50 && out.back().at == 13060, "strum up, each as long as played"); balanced(out);
+    for (int block : { 1, 33, 480, 24000 }) check(chained(s, single, 24000, block) == out, "strum for any block size");
+    s.way = ChainSettings::Way::down; check(pitches(chained(s, single, 24000)) == V { 67, 64, 60 }, "strum down"); s.way = ChainSettings::Way::alternate; check(pitches(chained(s, { { 0, 0x90, 60, 100 }, { 6000, 0x80, 60, 0 }, { 12000, 0x90, 60, 100 }, { 18000, 0x80, 60, 0 } }, 24000)) == V { 60, 64, 67, 67, 64, 60 }, "up on the beat, down off it");
+    out = chained(s, { { 0, 0x90, 60, 100 }, { 50, 0x80, 60, 0 } }, 4800); balanced(out); check(pitches(out).size() == 3, "shorter than the strum");
+}
+static void echoTests() {
+    auto s = plain(); s.echo = true; s.echoBeats = .25; s.echoes = 3; s.keep = 50;
+    auto out = chained(s, { { 0, 0x90, 60, 100 }, { 3000, 0x80, 60, 0 } }, 48000); check(times(out) == std::vector<long long> { 0, 6000, 12000, 18000 } && out[2].b == 50 && out[4].b == 25 && out[6].b == 13 && out[3].at == 9000, "echoes"); balanced(out);
+    out = chained(s, single, 48000); balanced(out); check(pitches(out).size() == 4 && out.back().at == 30100, "echoes over a held note");
+    s.echoShift = 7; check(pitches(chained(s, single, 48000)) == V { 60, 67, 74, 81 }, "rising in semitones"); s.arp.snap = true; s.arp.scale = s.key; s.echoShift = 2; check(pitches(chained(s, single, 48000)) == V { 60, 64, 67, 71 }, "rising in the scale"); s.echoShift = 0;
+    // Stopping cuts the echoes, looping doesn't.
+    Chain c; c.prepare(48000); through(c, s, { { 0, 0x90, 60, 100 }, { 3000, 0x80, 60, 0 } }, 6000); out = through(c, s, {}, 24000, 512, true, 0); check(pitches(out).size() == 3, "echoes carry over a loop"); through(c, s, { { 0, 0x90, 60, 100 } }, 3000); out = through(c, s, {}, 24000, 512, false); check(pitches(out).empty() && out.size() == 1, "and end when stopped");
+}
+static void chanceTests() {
+    auto s = plain(); s.chance = true; s.odds = 40; std::vector<In> in; for (int i = 0; i < 2000; ++i) for (int p : { 60, 64, 67 }) in.push_back({ i * 6000LL, 0x90, p, 100 }); for (int i = 0; i < 2000; ++i) for (int p : { 60, 64, 67 }) in.push_back({ i * 6000LL + 3000, 0x80, p, 0 }); std::stable_sort(in.begin(), in.end(), [](auto& a, auto& b) { return a.at < b.at; });
+    auto out = chained(s, in, 12000000, 6000); auto t = times(out); check(t.size() > 2220 && t.size() < 2580 && t.size() % 3 == 0, "40%, whole chords"); balanced(out); check(chained(s, in, 12000000, 1000) == out, "the same each time");
+    s.together = false; t = times(chained(s, in, 12000000, 6000)); int alone = 0; for (size_t i = 0; i < t.size(); ++i) alone += (i == 0 || t[i - 1] != t[i]) && (i + 1 == t.size() || t[i + 1] != t[i]); check(alone > 500, "each note for itself"); s.together = true;
+    s.odds = 100; s.bars = 4; s.barsOn = 0b0101; std::vector<In> bars; for (int i = 0; i < 8; ++i) { bars.push_back({ i * 96000LL, 0x90, 60, 100 }); bars.push_back({ i * 96000LL + 50000, 0x80, 60, 0 }); } check(times(chained(s, bars, 768000)) == std::vector<long long> { 0, 192000, 384000, 576000 }, "only in some bars");
+    s.bars = 1; s.vary = 50; int low = 127, high = 0; for (auto& o : chained(s, in, 1200000)) if (o.status == 0x90) { low = std::min(low, o.b); high = std::max(high, o.b); } check(low >= 50 && low < 60 && high <= 127 && high > 120, "varied velocity"); s.odds = 0; check(pitches(chained(s, in, 48000)).empty(), "never");
+}
+static void chainStorm() {
+    std::mt19937 rng(11); const auto pick = [&](int n) { return int(rng() % unsigned(n)); };
+    for (int trial = 0; trial < 200; ++trial) {
+        Chain c; c.prepare(48000); auto s = plain(); std::vector<Out> out; double beat = 0; bool playing = true; long long t = 0;
+        for (int b = 0; b < 200; ++b) {
+            if (pick(10) == 0) { s.arp.arp = pick(2) != 0; s.arp.latch = pick(3) == 0; s.arp.order = Order(pick(7)); s.arp.rate = 1.0 / (1 + pick(16)); s.arp.snap = pick(2) != 0; s.arp.scale = s.key = { pick(12), scales[size_t(pick(scaleCount))].mask }; s.arp.how = Snap(pick(4)); s.chance = pick(3) == 0; s.odds = pick(101); s.bars = 1 + pick(8); s.barsOn = unsigned(pick(256)); s.vary = pick(101); s.together = pick(2) != 0;
+                s.chord = pick(2) != 0; s.inScale = pick(2) != 0; for (auto& v : s.voices) v = pick(49) - 24; s.invert = pick(6); s.added = 1 + pick(200); s.strum = pick(2) != 0; s.way = ChainSettings::Way(pick(3)); s.gap = pick(200) * .001; s.fade = pick(101); s.echo = pick(2) != 0; s.echoBeats = 1.0 / (1 + pick(16)); s.echoes = 1 + pick(8); s.keep = 10 + pick(91); s.echoShift = pick(25) - 12; }
+            if (pick(30) == 0) playing = !playing; if (pick(30) == 0) beat = pick(64) * .5 - 4;
+            std::vector<Event> in; const int size = 1 + pick(2048); for (int n = pick(5); --n >= 0;) in.push_back({ pick(size), std::uint8_t((pick(2) ? 0x90 : 0x80) | pick(2)), std::uint8_t(pick(128)), std::uint8_t(pick(128)) });
+            std::sort(in.begin(), in.end(), [](auto& a, auto& d) { return a.at < d.at; }); int last = 0;
+            c.process(s, { playing, beat, 60.0 + pick(120) }, std::floor(beat / 3) * 3, 3, in.data(), int(in.size()), size, [&](int at, int st, int a, int d) { check(at >= last && at < size && a < 128 && d < 128, "well formed"); last = at; out.push_back({ t + at, st, a, d }); }); t += size; if (playing) beat += size * 120.0 / 60 / 48000;
+        }
+        const Event stop { 0, 0xb0, 123, 0 }; c.process(s, { playing, beat, 120 }, 0, 4, &stop, 1, 64, [&](int at, int st, int a, int d) { out.push_back({ t + at, st, a, d }); }); balanced(out);
+    }
+}
+int main() { chainTests(); echoTests(); chanceTests(); chainStorm(); scaleTests(); arpTests(); conditionTests(); timingTests(); holdTests(); passTests(); stormTests(); std::cout << checks << " checks passed\n"; }

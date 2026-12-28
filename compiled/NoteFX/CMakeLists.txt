@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(NoteFX VERSION 0.1.0 LANGUAGES C CXX)
+project(NoteFX VERSION 0.2.0 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 option(NOTE_BUILD_PLUGIN "Build the JUCE VST3" ON)
@@ -28,7 +28,7 @@ if(NOTE_BUILD_PLUGIN)
         NEEDS_MIDI_INPUT TRUE
         NEEDS_MIDI_OUTPUT TRUE
         COPY_PLUGIN_AFTER_BUILD FALSE)
-    target_sources(NoteFX PRIVATE Source/Processor.cpp Source/ProjectKey.cpp Source/Editor.cpp Source/StepGrid.cpp)
+    target_sources(NoteFX PRIVATE Source/Processor.cpp Source/ProjectKey.cpp Source/Editor.cpp Source/StepGrid.cpp Source/ModuleView.cpp)
     target_include_directories(NoteFX SYSTEM PRIVATE
         "${JUCE_MODULES_DIR}/juce_audio_processors/format_types/VST3_SDK"
         "${JUCE_MODULES_DIR}/../examples/Plugins/extern")

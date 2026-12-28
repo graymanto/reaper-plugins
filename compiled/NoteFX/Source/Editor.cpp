@@ -32,6 +32,31 @@ void Switch::paintButton(Graphics& g, bool over, bool) {
     g.setColour(on ? theme::text : muted); g.setFont(font(15, true)); g.drawText(getButtonText(), getLocalBounds().withTrimmedLeft(42), Justification::centredLeft);
 }
 
+void Tab::paint(Graphics& g) {
+    const auto r = getLocalBounds().toFloat().reduced(.5f);
+    const bool on = parameter.get(), over = isMouseOver();
+    g.setColour(selected ? raised : over ? control : panel); g.fillRoundedRectangle(r, 5);
+    g.setColour(selected ? dim : border); g.drawRoundedRectangle(r, 5, 1);
+    const auto dot = Rectangle<float>(9, 9).withCentre({ 14, r.getCentreY() });
+    if (on) { g.setColour(accent.withAlpha(.2f)); g.fillEllipse(dot.expanded(3)); g.setColour(accent); g.fillEllipse(dot); }
+    else { g.setColour(over ? muted : dim); g.drawEllipse(dot.reduced(.75f), 1.5f); }
+    g.setColour(on || selected ? theme::text : muted); g.setFont(font(13.5f, true)); g.drawText(name, getLocalBounds().withTrimmedLeft(26).withTrimmedRight(4), Justification::centredLeft);
+}
+void Tab::mouseUp(const MouseEvent& e) {
+    if (!contains(e.getPosition()) || e.mods.isPopupMenu()) return;
+    if (e.getMouseDownX() < 25) { parameter.beginChangeGesture(); parameter = !parameter.get(); parameter.endChangeGesture(); }
+    else if (chosen) chosen();
+}
+
+namespace {
+struct Preset { const char* name; std::array<int, notes::maxVoices> steps, semitones; };
+constexpr Preset presets[] {
+    { "Octave", { 7 }, { 12 } }, { "Fifth", { 4 }, { 7 } }, { "Fifth and octave", { 4, 7 }, { 7, 12 } }, { "Triad", { 2, 4 }, { 4, 7 } },
+    { "Minor triad", {}, { 3, 7 } }, { "Seventh", { 2, 4, 6 }, { 4, 7, 11 } }, { "Minor seventh", {}, { 3, 7, 10 } }, { "Dominant seventh", {}, { 4, 7, 10 } },
+    { "Ninth", { 2, 4, 6, 8 }, { 4, 7, 11, 14 } }, { "Minor ninth", {}, { 3, 7, 10, 14 } }, { "Added ninth", { 2, 4, 8 }, { 4, 7, 14 } }, { "Sixth", { 2, 4, 5 }, { 4, 7, 9 } },
+    { "Suspended second", { 1, 4 }, { 2, 7 } }, { "Suspended fourth", { 3, 4 }, { 5, 7 } }, { "Fourths", { 3, 6, 9 }, { 5, 10, 15 } }, { "Open triad", { 4, 9 }, { 7, 16 } } };
+}
+
 void KeyboardView::tick() {
     std::array<bool, 128> next;
     for (int p = 0; p < 128; ++p) next[size_t(p)] = processor.sounding(p);
@@ -65,7 +90,12 @@ void KeyboardView::paint(Graphics& g) {
 NoteEditor::NoteEditor(NoteProcessor& p) : AudioProcessorEditor(p), notes(p),
     steps(*p.steps, "Steps", "How many steps before the pattern starts again"), octaves(*p.octaves, "Octaves", "Repeats the notes this many octaves up"),
     swing(*p.swing, "Swing", "Plays every second step later"), gate(*p.gate, "Length", "Scales the length of every step"),
-    grid(p), keyboard(p), arpLink(*p.arp, arp), scaleLink(*p.snap, scale), latchLink(*p.latch, latch) {
+    grid(p), keyboard(p), view(p),
+    odds(*p.odds, "Notes that play", "How many of the notes get through"), vary(*p.vary, "Vary velocity", "Makes some notes louder and some quieter, by up to this much"), bars(*p.bars, "Pattern of bars", "How many bars before the pattern of bars starts again"),
+    invert(*p.invert, "Inversion", "Moves this many of the lowest notes up an octave"), added(*p.added, "Added notes", "How loud the added notes are, against the key you play"),
+    gap(*p.gap, "Time between notes", "How long each note of the chord waits for the one before"), fade(*p.fade, "Fade", "How much quieter the last note is than the first"),
+    echoes(*p.echoes, "Echoes", "How many times a note comes back"), keep(*p.keep, "Level", "How loud each echo is, against the one before"), echoShift(*p.echoShift, "Shift", "Moves each echo along the scale, or in semitones when Scale is off"),
+    arpLink(*p.arp, arp), scaleLink(*p.snap, scale), latchLink(*p.latch, latch) {
     setLookAndFeel(&look);
     const auto choice = [this](ComboBox& box, AudioParameterChoice& parameter, const String& tip) {
         box.addItemList(parameter.choices, 1); box.setTooltip(tip);
@@ -93,6 +123,26 @@ NoteEditor::NoteEditor(NoteProcessor& p) : AudioProcessorEditor(p), notes(p),
         addAndMakeVisible(b);
     }
     lanes[0].setToggleState(true, dontSendNotification);
+
+    choice(who, *p.who, "Whole chords: notes played together play or drop out together.\nEach note: every note takes its own chance.");
+    choice(chordSteps, *p.chordSteps, "Steps of the scale: the chord changes shape to stay in the key, or in C major if no key is set.\nSemitones: every key plays the same shape.");
+    choice(way, *p.way, "The order the notes of a chord play in");
+    choice(echoTime, *p.echoTime, "The time between echoes");
+    preset.setTextWhenNothingSelected("Your own chord"); preset.setTooltip("Common chords"); preset.onChange = [this] { choosePreset(); };
+    addAndMakeVisible(preset);
+    const auto link = [this](AudioParameterBool& parameter, Button& b, const String& tip) { b.setTooltip(tip); addAndMakeVisible(b); switches.push_back(std::make_unique<ButtonParameterAttachment>(parameter, b)); };
+    link(*p.chance, chance, "Lets only some notes through"); link(*p.chord, chord, "Adds notes to every key you play"); link(*p.strum, strum, "Spreads the notes of a chord out in time"); link(*p.echo, echo, "Repeats notes, each time quieter");
+    for (auto* c : std::initializer_list<Component*> { &view, &odds, &vary, &bars, &invert, &added, &gap, &fade, &echoes, &keep, &echoShift }) addAndMakeVisible(c);
+    pages = { std::vector<Component*> { &chance, &who, &odds, &vary, &bars }, { &chord, &preset, &chordSteps, &invert, &added }, { &arp, &order, &rate, &start, &latch, &steps, &octaves, &swing, &gate, &grid }, { &strum, &way, &gap, &fade }, { &echo, &echoTime, &echoes, &keep, &echoShift } };
+    for (auto& b : lanes) pages[ModuleView::arpeggio].push_back(&b);
+    AudioParameterBool* const on[] { p.chance, p.chord, p.arp, p.strum, p.echo };
+    const char* const names[] { "Chance", "Chord", "Arpeggio", "Strum", "Echo" };
+    for (int i = 0; i < ModuleView::moduleCount; ++i) {
+        auto& t = tabs[size_t(i)] = std::make_unique<Tab>(*on[i], names[i]);
+        t->chosen = [this, i] { show(ModuleView::Module(i)); };
+        addAndMakeVisible(*t);
+    }
+    show(ModuleView::Module(p.page.load()));
     setResizable(true, true);
     setResizeLimits(760, 470, 1600, 1000);
     setSize(880, 530);
@@ -101,6 +151,23 @@ NoteEditor::NoteEditor(NoteProcessor& p) : AudioProcessorEditor(p), notes(p),
 }
 NoteEditor::~NoteEditor() { stopTimer(); setLookAndFeel(nullptr); }
 
+void NoteEditor::show(ModuleView::Module m) {
+    if (m == page) return;
+    page = m; notes.page = m;
+    for (int i = 0; i < ModuleView::moduleCount; ++i) {
+        for (auto* c : pages[size_t(i)]) c->setVisible(i == m);
+        tabs[size_t(i)]->selected = i == m; tabs[size_t(i)]->repaint();
+    }
+    view.setVisible(m != ModuleView::arpeggio); view.show(m);
+    repaint();
+}
+void NoteEditor::choosePreset() {
+    const int id = preset.getSelectedId();
+    if (id <= 0) return;
+    const auto& chosen = notes.chordSteps->getIndex() == 0 ? presets[id - 1].steps : presets[id - 1].semitones;
+    for (size_t i = 0; i < chosen.size(); ++i) { auto* v = notes.voices[i]; if (v->get() == chosen[i]) continue; v->beginChangeGesture(); *v = chosen[i]; v->endChangeGesture(); }
+}
+
 void NoteEditor::chooseKey() {
     const auto now = notes.key();
     const int r = root.getSelectedId() - 1, s = scaleName.getSelectedId() - 1;
@@ -108,13 +175,22 @@ void NoteEditor::chooseKey() {
     notes.setKey({ r >= 0 ? r : 0, s >= 0 ? ::notes::scales[s].mask : now ? now->mask : ::notes::scales[0].mask });
 }
 void NoteEditor::refresh() {
-    grid.tick(); keyboard.tick();
+    grid.tick(); keyboard.tick(); view.tick();
+    if (int(page) != notes.page.load()) show(ModuleView::Module(notes.page.load())); // a preset or an undo
+    if (!preset.isPopupActive()) {
+        const bool inScale = notes.chordSteps->getIndex() == 0;
+        std::array<int, ::notes::maxVoices> now; for (size_t i = 0; i < now.size(); ++i) now[i] = notes.voices[i]->get();
+        if (preset.getNumItems() == 0 || presetsInScale != inScale) { presetsInScale = inScale; preset.clear(dontSendNotification); for (int i = 0; i < int(std::size(presets)); ++i) if (!inScale || presets[i].steps[0] != 0) preset.addItem(presets[i].name, i + 1); }
+        int id = 0; for (int i = 0; i < int(std::size(presets)); ++i) if ((inScale ? presets[i].steps : presets[i].semitones) == now) id = i + 1;
+        preset.setSelectedId(id, dontSendNotification);
+    }
     const auto key = notes.key();
     if (!root.isPopupActive()) root.setSelectedId(key ? key->root + 1 : 0, dontSendNotification);
     if (!scaleName.isPopupActive()) scaleName.setSelectedId(key ? ::notes::scaleNumber(key->mask) + 1 : 0, dontSendNotification);
-    const bool a = notes.arp->get(), s = notes.snap->get();
-    if (a != arpShown) { arpShown = a; for (auto* c : std::initializer_list<Component*> { &order, &rate, &start, &latch, &steps, &octaves, &swing, &gate, &grid }) c->setAlpha(a ? 1.f : .45f); for (auto& b : lanes) b.setAlpha(a ? 1.f : .45f); }
-    if (s != scaleShown) { scaleShown = s; how.setAlpha(s ? 1.f : .45f); }
+    const bool on[] { notes.chance->get(), notes.chord->get(), notes.arp->get(), notes.strum->get(), notes.echo->get() };
+    const auto dimmed = [](Component& c, bool lit) { const float a = lit ? 1.f : .45f; if (!approximatelyEqual(c.getAlpha(), a)) c.setAlpha(a); };
+    for (size_t i = 0; i < pages.size(); ++i) for (size_t c = 1; c < pages[i].size(); ++c) dimmed(*pages[i][c], on[i]);
+    dimmed(view, on[page]); dimmed(how, notes.snap->get());
 }
 
 void NoteEditor::paint(Graphics& g) {
@@ -123,14 +199,27 @@ void NoteEditor::paint(Graphics& g) {
     const Rectangle<float> badge(16, 11, 34, 34);
     g.setColour(accentDark); g.fillRoundedRectangle(badge, 7); g.setColour(accent.withAlpha(.5f)); g.drawRoundedRectangle(badge.reduced(.5f), 7, 1);
     for (int i = 0; i < 4; ++i) { g.setColour(i == 2 ? solo : accent); g.fillRoundedRectangle(badge.getX() + 6 + float(i) * 6, badge.getBottom() - 10 - float(i == 3 ? 1 : i) * 6, 5, 3.5f, 1.5f); }
-    g.setColour(theme::text); g.setFont(font(19, true)); g.drawText("NOTE / FX", 62, 9, 220, 22, Justification::centredLeft);
-    g.setColour(muted); g.setFont(font(12.5f)); g.drawText("Arpeggio and scale", 62, 30, 260, 16, Justification::centredLeft);
-    for (auto r : { getLocalBounds().withTrimmedTop(68).withTrimmedBottom(146).reduced(14, 0), getLocalBounds().withTop(getHeight() - 134).withTrimmedBottom(14).reduced(14, 0) }) {
+    g.setColour(theme::text); g.setFont(font(19, true)); g.drawText("NOTE / FX", 62, 9, 130, 22, Justification::centredLeft);
+    g.setColour(muted); g.setFont(font(12.5f)); g.drawText("Plays with your notes", 62, 30, 140, 16, Justification::centredLeft);
+    for (auto r : { mainPanel(), getLocalBounds().withTop(getHeight() - 134).withTrimmedBottom(14).reduced(14, 0) }) {
         g.setColour(panel); g.fillRoundedRectangle(r.toFloat(), 8); g.setColour(border); g.drawRoundedRectangle(r.toFloat().reduced(.5f), 8, 1);
     }
 }
 void NoteEditor::resized() {
-    auto top = getLocalBounds().withTrimmedTop(68).withTrimmedBottom(146).reduced(28, 12);
+    auto strip = getLocalBounds().withHeight(55).withTrimmedLeft(206).withTrimmedRight(14).withSizeKeepingCentre(getWidth() - 220, 30);
+    strip = strip.removeFromRight(jmin(strip.getWidth(), 590));
+    for (size_t i = 0; i < tabs.size(); ++i) { const int w = (strip.getWidth() + 6) / int(tabs.size() - i); tabs[i]->setBounds(strip.removeFromLeft(w - 6)); strip.removeFromLeft(6); }
+    // A switch and lists, a row of bars, then the picture. The arpeggio adds its own buttons.
+    const auto lay = [this](std::initializer_list<Component*> lists, std::initializer_list<Component*> bars_, Button& power) {
+        auto area = mainPanel().reduced(14, 12), line = area.removeFromTop(28);
+        power.setBounds(line.removeFromLeft(130));
+        const auto fill = [](Rectangle<int> r, std::initializer_list<Component*> items) { int left = int(items.size()); for (auto* c : items) { const int w = (r.getWidth() + 8) / left--; c->setBounds(r.removeFromLeft(w - 8)); r.removeFromLeft(8); } };
+        fill(line, lists); area.removeFromTop(8); fill(area.removeFromTop(26), bars_); area.removeFromTop(12);
+        view.setBounds(area);
+    };
+    lay({ &who }, { &odds, &vary, &bars }, chance); lay({ &preset, &chordSteps }, { &invert, &added }, chord); lay({ &way }, { &gap, &fade }, strum); lay({ &echoTime }, { &echoes, &keep, &echoShift }, echo);
+
+    auto top = mainPanel().reduced(14, 12);
     auto row = top.removeFromTop(28);
     arp.setBounds(row.removeFromLeft(130));
     latch.setBounds(row.removeFromRight(70)); row.removeFromRight(8);

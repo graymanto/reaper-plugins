@@ -1,10 +1,32 @@
-# Note FX v0.1
+# Note FX v0.2
 
-A VST3 for REAPER that works on MIDI. This version has an arpeggiator and a scale, and lets every Note FX in a project share one key. Put it before the instrument on a track.
+A VST3 for REAPER that works on MIDI. It has six modules: chance, chord, arpeggio, scale, strum and echo. Every Note FX in a project can share one key. Put it before the instrument on a track.
 
 ## Install
 
 Copy `Note FX.vst3` to `~/Library/Audio/Plug-Ins/VST3` on macOS, or to a VST path set in REAPER, then rescan or restart REAPER. To build it, see below.
+
+## Modules
+
+Notes go through the modules in this order: chance, chord, arpeggio, scale, strum, echo. So a chord made from one key can be arpeggiated, and echoes stay in the scale.
+
+The buttons at the top choose which module you see. The dot on each one switches it on or off. Scale is always at the bottom.
+
+## Chance
+
+Lets only some notes through, before anything else happens to them.
+
+- **Notes that play** is how many get through. *Whole chords* keeps notes played together in step with each other. *Each note* gives every note its own chance.
+- **Vary velocity** makes some notes louder and some quieter.
+- **Pattern of bars** repeats over 1 to 8 bars. Click a bar to skip it, so a part can play only in every fourth bar, for example. Bars count from the start of the project.
+
+## Chord
+
+Adds up to five notes to every key you play. Pick a common chord from the list, or drag the columns to make your own.
+
+- **Steps of the scale** changes the chord's shape to stay in the key: a triad is major on C and minor on D. It follows the key at the bottom even when Scale is off, and C major if no key is set.
+- **Semitones** plays the same shape on every key.
+- **Inversion** moves the lowest notes up an octave. **Added notes** sets how loud they are against the key you play.
 
 ## Arpeggio
 
@@ -27,7 +49,7 @@ The grid shows one lane at a time. Drag across it to draw, double-click a step t
 | Chance | How often it plays |
 | Turns | Plays it only on some turns of the pattern, such as the 2nd of every 4 |
 
-Random order and chance depend only on the place in the song, so playback and renders always match, even from a different bar.
+Random order and chance depend only on the place in the song, so playback and renders always match, even from a different bar. It also means a loop makes the same choices each time round.
 
 A note played slightly late, up to a quarter of a step, still gets the step it was meant for.
 
@@ -42,16 +64,31 @@ With **Project** chosen and no key set yet, notes aren't changed. Changing the p
 
 The keyboard shows the scale, with a dot on each root, and lights the notes being played.
 
+### In the MIDI editor
+
+To keep REAPER's own key snap in the project's key, load `Scripts/Grayman/Key_Sync.lua` as an action (keep `Key_lib.lua` beside it) and run it. It works in the background until you run it again. The MIDI editor follows the project key, and choosing a key in the MIDI editor, with key snap on, changes it for every Note FX.
+
+REAPER can only use the scales in the editor's list. Modes missing from it, such as D Dorian, use a scale with the same notes, such as A minor. Whole tone and diminished have no match unless you load a scale file that has them, and then the editor is left alone.
+
 Scripts can read or set the project key:
 
 ```lua
 reaper.SetProjExtState(0, "GraymanProjectKey", "key", "9 1453") -- A minor: root, then a mask of semitones
 ```
 
+## Strum
+
+Spreads the notes of a chord out in time, low to high or high to low. *Up on the beat, down off it* follows the 1/8 notes, like a guitarist's hand. **Fade** makes the later notes quieter. Each note lasts as long as you held it.
+
+## Echo
+
+Repeats every note, each time quieter. **Shift** moves each echo along the scale, or in semitones when Scale is off. Echoes stop when playback stops, and carry on over a loop.
+
 ## Limits
 
+- Bars are counted from the time signature at that place, so a pattern of bars can jump where the time signature changes.
+
 - The key is the same for the whole song. For a change of key, automate an **Own** key.
-- REAPER's MIDI editor has its own key snap, which doesn't follow the project key yet.
 - Inside a container, the plugin uses the key of the project tab in front.
 - REAPER lists about 2,000 extra parameters after the real ones. They carry MIDI controllers through the VST3 format.
 

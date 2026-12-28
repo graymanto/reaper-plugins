@@ -1,5 +1,5 @@
 #pragma once
-#include "StepGrid.h"
+#include "ModuleView.h"
 
 // A named value to drag, joined to a parameter.
 class ValueBar final : public juce::Component, public juce::SettableTooltipClient {
@@ -25,6 +25,22 @@ public:
     void paintButton(juce::Graphics&, bool over, bool down) override;
 };
 
+// Chooses a module, and switches it on or off with the dot.
+class Tab final : public juce::Component, public juce::SettableTooltipClient {
+public:
+    Tab(juce::AudioParameterBool& p, juce::String n) : parameter(p), name(std::move(n)), attachment(p, [this](float) { repaint(); }) { setTooltip("Click the dot to switch " + name.toLowerCase() + " on or off"); }
+    void paint(juce::Graphics&) override;
+    void mouseUp(const juce::MouseEvent&) override;
+    void mouseEnter(const juce::MouseEvent&) override { repaint(); }
+    void mouseExit(const juce::MouseEvent&) override { repaint(); }
+    std::function<void()> chosen;
+    bool selected = false;
+private:
+    juce::AudioParameterBool& parameter;
+    const juce::String name;
+    juce::ParameterAttachment attachment;
+};
+
 class KeyboardView final : public juce::Component {
 public:
     explicit KeyboardView(NoteProcessor& p) : processor(p) {}
@@ -48,6 +64,9 @@ private:
     void timerCallback() override { refresh(); }
     void refresh();
     void chooseKey();
+    void show(ModuleView::Module);
+    void choosePreset();
+    juce::Rectangle<int> mainPanel() const { return getLocalBounds().withTrimmedTop(68).withTrimmedBottom(146).reduced(14, 0); }
     NoteProcessor& notes;
     theme::Look look;
     juce::TooltipWindow tooltips { this, 600 };
@@ -58,8 +77,16 @@ private:
     std::array<juce::TextButton, StepGrid::laneCount> lanes;
     StepGrid grid;
     KeyboardView keyboard;
+    ModuleView view;
+    std::array<std::unique_ptr<Tab>, ModuleView::moduleCount> tabs;
+    std::array<std::vector<juce::Component*>, ModuleView::moduleCount> pages; // the switch, the lists, then the bars
+    Switch chance { "Chance" }, chord { "Chord" }, strum { "Strum" }, echo { "Echo" };
+    juce::ComboBox who, preset, chordSteps, way, echoTime;
+    ValueBar odds, vary, bars, invert, added, gap, fade, echoes, keep, echoShift;
+    std::vector<std::unique_ptr<juce::ButtonParameterAttachment>> switches;
+    ModuleView::Module page = ModuleView::moduleCount;
     std::vector<std::unique_ptr<juce::ComboBoxParameterAttachment>> choices;
     juce::ButtonParameterAttachment arpLink, scaleLink, latchLink;
-    bool arpShown = true, scaleShown = true;
+    bool presetsInScale = true;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(NoteEditor)
 };
