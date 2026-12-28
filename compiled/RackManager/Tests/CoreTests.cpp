@@ -264,7 +264,31 @@ static void patterns() {
     CHECK(e.process(*snap, 1, true, 512, 0)[0] == 0); CHECK(e.process(*snap, 1, true, 512, 1)[0] == 1); CHECK(e.process(*snap, 1, true, 512, 9)[0] == 0);
 }
 
+static void song() {
+    Sequence s;
+    s.length = 3840; s.addLane("a", "A", true); s.addLane("b", "B", false); s.addPattern(true); s.lanes[0].blocks.clear(); s.openPattern(0);
+    const auto plain = s;
+    s.openSong(); CHECK(s.pattern == songPattern); CHECK(s.patternCount() == 2); CHECK(!s.songHasBlocks());
+    s.openPattern(0); CHECK(s == plain); // looking at an empty timeline leaves no trace
+    s.openSong(); s.lanes[1].blocks.paint(96000, 97920); CHECK(s.songHasBlocks()); CHECK(s.drawnInSong(1)); CHECK(!s.drawnInSong(0));
+    auto snap = std::make_unique<Snapshot>();
+    for (int open : { songPattern, 0, 1 }) {
+        s.openPattern(open); CHECK(Snapshot::compile(s, *snap)); CHECK(s.drawnInSong(1));
+        CHECK(snap->stateAt(1, 95999, 0) == State::off); CHECK(snap->stateAt(1, 96000, 0) == State::on); CHECK(snap->stateAt(1, 97920, 0) == State::off);
+        CHECK(snap->stateAt(1, 96000, 7) == State::on);                                              // whatever the pattern
+        CHECK(snap->stateAt(0, 96000, 0) == State::on); CHECK(snap->stateAt(0, 96000, 1) == State::off); // untouched lanes follow theirs
+        CHECK(snap->stateAt(0, 96000, 7) == State::resting);
+    }
+    s.playSong = false; CHECK(Snapshot::compile(s, *snap)); CHECK(snap->stateAt(1, 96000, 0) == State::off); s.playSong = true;
+    s.lanes[1].mute = true; Snapshot::compile(s, *snap); CHECK(snap->stateAt(1, 96000, 0) == State::off); s.lanes[1].mute = false;
+    s.openSong(); CHECK(s.addLane("c", "C", true) == 2); CHECK(s.lanes[2].blocks.empty()); // a new lane plays its patterns, fully on
+    Snapshot::compile(s, *snap); CHECK(snap->stateAt(2, 50000, 0) == State::on); CHECK(snap->stateAt(2, 50000, 1) == State::on);
+    CHECK(!s.removePattern(songPattern)); CHECK(s.addPattern(true) == 2); CHECK(s.length == 3840); // copies a pattern, never the timeline
+    CHECK(s.removePattern(2)); CHECK(s.pattern == 1); CHECK(s.removePattern(1)); CHECK(s.pattern == 0); CHECK(!s.removePattern(0)); CHECK(s.songHasBlocks());
+    s.playSong = false; s.clearSong(); CHECK(s.playSong); CHECK(!s.songHasBlocks()); CHECK(s.others.empty());
+}
+
 int main() {
-    time(); editing(); lanes(); playback(); exchange(); macros(); patterns();
+    time(); editing(); lanes(); playback(); exchange(); macros(); patterns(); song();
     std::cout << checks << " checks passed\n";
 }

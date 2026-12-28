@@ -12,13 +12,13 @@ inline juce::String blocksToText(const Blocks& blocks) {
     for (const auto& b : blocks.all()) list.add(juce::String(juce::int64(b.start)) + ":" + juce::String(juce::int64(b.end)));
     return list.joinIntoString(" ");
 }
-inline Blocks blocksFromText(const juce::String& source) {
+inline Blocks blocksFromText(const juce::String& source, int pattern) {
     std::vector<Block> blocks;
     for (const auto& text : juce::StringArray::fromTokens(source, " ", ""))
         if (text.containsChar(':') && blocks.size() < 8192)
             blocks.push_back({ text.upToFirstOccurrenceOf(":", false, false).getLargeIntValue(),
                                text.fromFirstOccurrenceOf(":", false, false).getLargeIntValue() });
-    return Blocks::fromUntrusted(blocks, longestLoop);
+    return Blocks::fromUntrusted(blocks, pattern == songPattern ? songTicks : longestLoop);
 }
 
 inline juce::ValueTree toTree(const Sequence& s) {
@@ -32,6 +32,7 @@ inline juce::ValueTree toTree(const Sequence& s) {
     root.setProperty("open", s.pattern, nullptr);
     root.setProperty("openName", juce::String(juce::CharPointer_UTF8(s.patternName.c_str())), nullptr);
     root.setProperty("switchAtBar", s.switchAtBar, nullptr);
+    root.setProperty("playTimeline", s.playSong, nullptr);
     for (const auto& lane : s.lanes) {
         juce::ValueTree node("Lane");
         const std::pair<const char*, juce::var> properties[] {
@@ -95,7 +96,9 @@ inline bool fromTree(const juce::ValueTree& root, Sequence& result) {
     s.grid = Tick(number(root["grid"], 1, double(longestLoop), double(s.grid)));
     s.numerator = int(number(root["numerator"], 1, 64, 4));
     s.denominator = int(number(root["denominator"], 1, 64, 4));
-    s.pattern = int(number(root["open"], 0, maxPatterns - 1, 0));
+    s.pattern = int(number(root["open"], 0, songPattern, 0));
+    if (s.pattern == songPattern) s.length = songTicks;
+    s.playSong = root.getProperty("playTimeline", true);
     s.patternName = root["openName"].toString().substring(0, 200).toStdString();
     s.switchAtBar = root.getProperty("switchAtBar", true);
     std::array<bool, maxLanes> taken {};
@@ -116,15 +119,15 @@ inline bool fromTree(const juce::ValueTree& root, Sequence& result) {
         lane.switching = int(node["switching"]) == 1 ? Switching::wetFade : Switching::bypass;
         lane.fadeMs = number(node["fadeMs"], 0, 10000, 20);
         lane.length = Tick(number(node["length"], 0, double(longestLoop), 0));
-        lane.blocks = blocksFromText(node["blocks"].toString());
+        lane.blocks = blocksFromText(node["blocks"].toString(), s.pattern);
         s.lanes.push_back(std::move(lane));
     }
     for (const auto& node : root) {
         Pattern p;
         p.number = int(node.getProperty("number", -1));
-        if (!node.hasType("Pattern") || p.number < 0 || p.number >= maxPatterns || s.hasPattern(p.number)) continue;
+        if (!node.hasType("Pattern") || p.number < 0 || p.number > songPattern || s.hasPattern(p.number)) continue;
         p.name = node["name"].toString().substring(0, 200).toStdString();
-        p.length = Tick(number(node["length"], 1, double(longestLoop), double(s.length)));
+        p.length = p.number == songPattern ? songTicks : Tick(number(node["length"], 1, double(longestLoop), double(barsToTicks(4, 4, 4))));
         p.numerator = int(number(node["numerator"], 1, 64, 4));
         p.denominator = int(number(node["denominator"], 1, 64, 4));
         std::array<bool, maxLanes> has {};
@@ -132,11 +135,14 @@ inline bool fromTree(const juce::ValueTree& root, Sequence& result) {
             const int output = int(child.getProperty("output", -1));
             if (!child.hasType("Part") || output < 0 || output >= maxLanes || has[std::size_t(output)]) continue;
             has[std::size_t(output)] = true;
-            p.parts.push_back({ output, Tick(number(child["length"], 0, double(longestLoop), 0)), blocksFromText(child["blocks"].toString()) });
+            p.parts.push_back({ output, Tick(number(child["length"], 0, double(longestLoop), 0)), blocksFromText(child["blocks"].toString(), p.number) });
         }
         s.others.push_back(std::move(p));
     }
     std::sort(s.others.begin(), s.others.end(), [](const Pattern& a, const Pattern& b) { return a.number < b.number; });
+    if (s.pattern == songPattern && s.others.empty()) { // damaged: there is always a pattern
+        s.others.push_back({ 0, {}, barsToTicks(4, 4, 4), 4, 4, {} });
+    }
     std::array<bool, maxTargets> used {};
     for (const auto& node : root) {
         const int index = int(node.getProperty("index", -1));

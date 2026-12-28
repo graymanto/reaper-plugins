@@ -1,6 +1,6 @@
 # Rack Manager design
 
-**Status:** version 0.4 is a working VST3 with the loop sequencer, patterns, macros and the "Build rack" button. See the [guide](../compiled/RackManager/README.md).
+**Status:** version 0.5 is a working VST3 with the loop sequencer, patterns, a song timeline, macros and the "Build rack" button. See the [guide](../compiled/RackManager/README.md).
 
 Rack Manager is the REAPER equivalent of an Ableton Rack or a Bitwig container. It sits in a REAPER 7 FX container and gives you macros for the effects inside, plus a step sequencer that switches those effects on and off in the style of Infiltrator 2. Turning effects on and off in REAPER is fiddly, and the sequencer is the main reason for building this first.
 
@@ -14,7 +14,7 @@ Items marked **agreed** were chosen on 12 December 2026. The rest are proposals 
 | Macros with per-target range and curve | 1 | Agreed |
 | "Build rack" button | 1 | Built |
 | Several patterns, switchable by automation or MIDI | 1 | Built |
-| Song timeline mode | After patterns | Handoff |
+| Song timeline | 1 | Built |
 | Chain selector for parallel chains | 2 | Agreed as a later step |
 | Rack presets that keep their mappings | Not assigned | On the roadmap |
 
@@ -67,7 +67,7 @@ This changes our earlier plan of up to 32 fixed steps per row. Lanes hold **bloc
 - A block means the effect is on. A gap means it's off.
 - Click to toggle one grid unit, drag to paint, right-drag to erase, drag an edge to resize.
 - The grid only sets where edits snap. Changing it never alters blocks already drawn.
-- One drag is one undo step, and Escape cancels a drag.
+- One drag is one undo step. Escape can't be used as a shortcut, because REAPER takes it to close the FX window.
 - Edits work in musical time, stored as whole ticks at 960 per quarter note.
 
 ### Loop mode (version 1)
@@ -77,9 +77,15 @@ This changes our earlier plan of up to 32 fixed steps per row. Lanes hold **bloc
 - **Kept from our design:** each lane switches by **hard bypass** (`:bypass`) or **wet fade** (`:wet` over a set number of milliseconds). A wet fade avoids clicks and lets a reverb tail ring on. It returns to the effect's own wet level, not always 100%.
 - The position comes straight from the project position on every audio block, never from a running counter, so seeking and looping can't drift.
 
-### Song timeline (later)
+### Song timeline
 
-A second view over the whole project, showing REAPER's regions above the lanes (**handoff**). It keeps its own blocks, so switching between Loop and Timeline never converts or loses anything. Moving a region doesn't move the blocks under it.
+A second view over the whole project, showing REAPER's regions above the lanes (**handoff**).
+
+- **Hidden by default** (agreed): few songs need it, because patterns cover most of the same ground. It opens from the ⋯ menu, and its tab only shows while it's open or in use.
+- **It overrides lane by lane.** This replaces the handoff's switch between Loop and Timeline. A lane with blocks on the timeline follows it for the whole song, and the others keep playing their patterns. One delay throw then doesn't mean redrawing everything.
+- It's stored as one more pattern that never loops, so drawing, undo and saving work the same way.
+- Its bars come from REAPER, so grid lines and snapping follow time-signature changes.
+- Moving a region doesn't move the blocks under it.
 
 ### Patterns
 
@@ -286,7 +292,21 @@ Run on 28 December 2026 with 0.4 builds.
 
 Not tested in REAPER: Switch at once, the tab's right-click menu, time-signature changes, recording pattern changes as automation, and a MIDI controller played live. Switch at once is covered by the engine tests.
 
+## Song timeline tests
+
+Run on 28 December 2026 with 0.5 builds, in a song with three regions and a change to 3/4 at bar 9.
+
+| Check | Result |
+| --- | --- |
+| Offline render, one block in 4/4 and one in 3/4 | 4 of 4 edges right, 0 to 448 samples late with 512-sample blocks. The lane's pattern stayed silent |
+| Live playback | The effect switched at both ends of the block |
+| Bar lines and snapping | Followed the change to 3/4 |
+| Save and reopen | Blocks and links kept, and the project isn't marked as changed. The editor opens on the patterns |
+| Draw, clear and undo | Correct. Undo reopens the timeline |
+| Playing past the right edge | The view moves on to the next page |
+
+Not tested in REAPER: Play timeline (covered by the engine tests), songs with tempo changes, and very long projects.
+
 ## Next steps
 
-1. Add the song timeline.
-2. Add the chain selector (version 2).
+1. Add the chain selector (version 2).

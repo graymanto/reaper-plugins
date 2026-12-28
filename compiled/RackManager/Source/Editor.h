@@ -51,6 +51,15 @@ private:
     bool moved = false;
     std::unique_ptr<juce::TextEditor> renaming;
 
+    ReaperHost::Song song; // read while the timeline is open
+    int songAge = 0;
+    bool showingSong = false;
+    void readSong();
+    int barAt(rack::Tick) const;
+    std::pair<rack::Tick, rack::Tick> cellAt(rack::Tick) const;
+    rack::Tick snapped(rack::Tick) const;
+    void drawSongRuler(juce::Graphics&);
+
     rack::Tick total() const noexcept;
     rack::Tick laneLength(int lane) const;
     juce::Rectangle<int> gridArea() const { return getLocalBounds().withTrimmedLeft(headerWidth).withTrimmedTop(rulerHeight); }

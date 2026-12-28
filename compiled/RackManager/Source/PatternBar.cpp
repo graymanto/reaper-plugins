@@ -30,7 +30,7 @@ std::vector<int> PatternBar::numbers() const {
     return result;
 }
 int PatternBar::tabWidth() const {
-    const int room = follow.getX() - height - 14;
+    const int room = (timelineShown() ? timelineTab().getX() : follow.getX()) - height - 14;
     return jlimit(24, 130, room / jmax(1, processor.sequence().patternCount()));
 }
 int PatternBar::numberAt(Point<int> p) const {
@@ -79,6 +79,20 @@ void PatternBar::paint(Graphics& g) {
         const auto label = name.empty() ? (roomy ? "Pattern " + number : number) : roomy ? number + "  " + utf8(name) : number;
         g.drawText(label, inside, roomy ? Justification::centredLeft : Justification::centred, true);
     }
+    if (timelineShown()) {
+        const auto r = timelineTab();
+        const auto f = r.toFloat().reduced(.5f);
+        const bool open = processor.timelineOpen();
+        g.setColour((open ? theme::accentDark : theme::control).brighter(isMouseOver() && r.contains(mouse) ? .08f : 0.f)); g.fillRoundedRectangle(f, 5);
+        g.setColour(open ? theme::accent.withAlpha(.5f) : theme::border); g.drawRoundedRectangle(f, 5, 1);
+        if (s.playSong && s.songHasBlocks()) {
+            Path arrow;
+            arrow.addTriangle(f.getX() + 9, f.getCentreY() - 4.5f, f.getX() + 9, f.getCentreY() + 4.5f, f.getX() + 16, f.getCentreY());
+            g.setColour(theme::accent); g.fillPath(arrow);
+        }
+        g.setColour(open ? theme::accent : theme::text); g.setFont(theme::font(13, open));
+        g.drawText("Timeline", r.withTrimmedLeft(21), Justification::centredLeft);
+    }
     if (int(all.size()) < rack::maxPatterns) theme::drawPill(g, plus().withSizeKeepingCentre(28, 28), "+", false, theme::accent, theme::accentDark, isMouseOver() && plus().contains(mouse));
 }
 
@@ -89,8 +103,17 @@ void PatternBar::open(int number) {
     if (onOpen) onOpen();
     repaint();
 }
+void PatternBar::toggleTimeline() {
+    if (processor.timelineOpen()) {
+        const int chosen = processor.chosenPattern();
+        processor.openPattern(processor.sequence().hasPattern(chosen) ? chosen : numbers().front());
+    } else processor.openTimeline();
+    if (onOpen) onOpen();
+    repaint();
+}
 void PatternBar::add(bool copy) {
     auto next = processor.sequence();
+    if (processor.timelineOpen()) next.openPattern(processor.chosenPattern());
     const int number = next.addPattern(copy);
     if (number < 0) return;
     processor.apply(std::move(next), "Add pattern");
@@ -102,6 +125,7 @@ void PatternBar::mouseUp(const MouseEvent& e) {
     const auto p = e.getPosition();
     const int number = numberAt(p);
     if (number >= 0) { if (e.mods.isPopupMenu()) showMenu(number); else open(number); }
+    else if (timelineShown() && timelineTab().contains(p)) toggleTimeline();
     else if (plus().contains(p) && processor.sequence().patternCount() < rack::maxPatterns) add(true);
 }
 void PatternBar::mouseDoubleClick(const MouseEvent& e) {
@@ -162,6 +186,7 @@ void PatternBar::finishRename(bool keep) {
 String PatternBar::getTooltip() {
     const auto p = getMouseXYRelative();
     const int number = numberAt(p);
+    if (timelineShown() && timelineTab().contains(p)) return "Blocks for one place in the song. Lanes with nothing drawn there play their pattern.";
     if (number < 0) return plus().contains(p) ? "Add a copy of this pattern" : String();
     const auto& name = *processor.sequence().nameOf(number);
     return (name.empty() ? String() : String(number + 1) + "  " + utf8(name) + ". ") + "Double-click to rename, right-click for more.";

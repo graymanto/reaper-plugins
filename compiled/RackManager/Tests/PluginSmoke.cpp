@@ -59,7 +59,11 @@ int main(int argc, char** argv) {
     p.choosePattern(1); head.quarters = 5.1; p.processBlock(audio, midi); check(off(0) == 0 && p.playingPattern() == 0 && p.chosenPattern() == 1, "waits for the bar");
     head.quarters = 8.01; p.processBlock(audio, midi); check(off(0) == 1 && p.playingPattern() == 1, "switches at the bar");
     check(p.pattern->getCurrentValueAsText() == "2 - Chorus", "pattern name reaches the host");
-    s = more;
+    more.openSong(); more.lanes[2].blocks.paint(960 * 40, 960 * 44); more.openPattern(1); p.preview(more);
+    head.quarters = 41; p.processBlock(audio, midi); check(off(2) == 0, "timeline plays"); head.quarters = 45; p.processBlock(audio, midi); check(off(2) == 1, "timeline off outside its blocks");
+    more.openSong(); p.preview(more);
+    { MemoryBlock open; p.getStateInformation(open); RackProcessor r; r.setStateInformation(open.getData(), int(open.getSize())); check(r.sequence() == more && r.timelineOpen(), "an open timeline survives a round trip"); }
+    more.openPattern(0); p.preview(more); s = more;
 
     MemoryBlock saved; p.getStateInformation(saved);
     RackProcessor q; q.setStateInformation(saved.getData(), int(saved.getSize()));
@@ -83,6 +87,8 @@ int main(int argc, char** argv) {
         editor->setSize(800, 540); picture(*editor, folder.getChildFile("small.png"));
         const auto two = p.sequence(); auto full = two; while (full.addPattern(true) >= 0) {}
         p.preview(full); picture(*editor, folder.getChildFile("many.png")); p.preview(two);
+        editor->setSize(1100, 730);
+        for (auto* c : editor->getChildren()) if (auto* bar = dynamic_cast<PatternBar*>(c)) { bar->tick(); picture(*editor, folder.getChildFile("in-use.png")); bar->toggleTimeline(); picture(*editor, folder.getChildFile("timeline.png")); bar->toggleTimeline(); }
         for (auto* c : editor->getChildren()) if (auto* strip = dynamic_cast<MacroStrip*>(c)) strip->onSelect(0);
         editor->setSize(1100, 730); picture(*editor, folder.getChildFile("macro.png"));
         editor->setSize(800, 540); picture(*editor, folder.getChildFile("macro-small.png"));

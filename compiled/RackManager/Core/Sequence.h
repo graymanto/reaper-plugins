@@ -15,6 +15,8 @@ using Tick = std::int64_t;
 constexpr Tick ticksPerQuarter = 960;
 constexpr int maxLanes = 16; // one plugin output parameter each
 constexpr int maxPatterns = 16; // fixed, because automation stores the Pattern parameter as a fraction of it
+constexpr int songPattern = maxPatterns;    // the song timeline is kept as one more pattern that never loops
+constexpr Tick songTicks = Tick(1) << 30;   // longer than any project
 // The plugin's parameters in order: lane outputs, Enabled, Instance, macro knobs, macro outputs, Pattern.
 constexpr int firstMacroParameter = maxLanes + 2, firstTargetParameter = firstMacroParameter + maxMacros,
     patternParameter = firstTargetParameter + maxTargets;
@@ -140,6 +142,7 @@ struct Sequence {
     std::string patternName;
     std::vector<Pattern> others; // in number order
     bool switchAtBar = true;     // or as soon as the Pattern parameter changes
+    bool playSong = true;        // lanes drawn on the timeline follow it instead of their pattern
     Tick origin = 0, length = barsToTicks(4, 4, 4), grid = ticksPerQuarter / 2;
     int numerator = 4, denominator = 4; // the meter the length was chosen in, for drawing bars
     std::vector<Lane> lanes;   // in display order, which is separate from the FX chain order
@@ -162,11 +165,11 @@ struct Sequence {
         lane.fxGuid = guid;
         lane.fxName = lane.alias = name;
         lane.restingOff = !effectIsOn;
-        if (effectIsOn) lane.blocks.paint(0, length);
+        if (effectIsOn && pattern != songPattern) lane.blocks.paint(0, length); // the timeline only holds what is drawn
         for (auto& other : others) { // the output may have belonged to a deleted lane
             std::erase_if(other.parts, [output](const Part& p) { return p.output == output; });
             Part part { output, 0, {} };
-            if (effectIsOn) part.blocks.paint(0, other.length);
+            if (effectIsOn && other.number != songPattern) part.blocks.paint(0, other.length);
             other.parts.push_back(std::move(part));
         }
         lanes.push_back(std::move(lane));
@@ -204,7 +207,7 @@ struct Sequence {
         return it == others.end() ? nullptr : &*it;
     }
     bool hasPattern(int number) const noexcept { return number == pattern || other(number); }
-    int patternCount() const noexcept { return int(others.size()) + 1; }
+    int patternCount() const noexcept { return int(others.size()) + (hasPattern(songPattern) ? 0 : 1); }
     std::string* nameOf(int number) noexcept {
         return number == pattern ? &patternName : other(number) ? &const_cast<Pattern*>(other(number))->name : nullptr;
     }
@@ -227,7 +230,32 @@ struct Sequence {
             lane.length = part == next.parts.end() ? 0 : part->length;
             lane.blocks = part == next.parts.end() ? Blocks() : part->blocks;
         }
+        if (!songHasBlocks()) std::erase_if(others, [](const Pattern& p) { return p.number == songPattern; }); // leaves no trace
         return true;
+    }
+
+    // The song timeline. A lane with nothing drawn there keeps playing its pattern.
+    void openSong() {
+        if (hasPattern(songPattern)) { openPattern(songPattern); return; }
+        keep(closed());
+        pattern = songPattern;
+        patternName.clear();
+        length = songTicks;
+        for (auto& lane : lanes) { lane.length = 0; lane.blocks.clear(); }
+    }
+    bool drawnInSong(int output) const noexcept {
+        if (pattern == songPattern)
+            return std::any_of(lanes.begin(), lanes.end(), [output](const Lane& l) { return l.output == output && !l.blocks.empty(); });
+        const auto* song = other(songPattern);
+        return song && std::any_of(song->parts.begin(), song->parts.end(), [output](const Part& p) { return p.output == output && !p.blocks.empty(); });
+    }
+    bool songHasBlocks() const noexcept {
+        return std::any_of(lanes.begin(), lanes.end(), [this](const Lane& l) { return drawnInSong(l.output); });
+    }
+    void clearSong() {
+        playSong = true; // so the next one drawn plays
+        if (pattern == songPattern) for (auto& lane : lanes) lane.blocks.clear();
+        else std::erase_if(others, [](const Pattern& p) { return p.number == songPattern; });
     }
     // Adds a pattern in the first free number and opens it: a copy of the open one, or a blank one
     // that leaves every effect as it was before Rack Manager. Returns its number, or -1 if full.
@@ -235,6 +263,7 @@ struct Sequence {
         int number = 0;
         while (number < maxPatterns && hasPattern(number)) ++number;
         if (number == maxPatterns) return -1;
+        if (pattern == songPattern) openPattern(others.front().number); // never copy the timeline
         keep(closed());
         pattern = number;
         if (copy && !patternName.empty()) patternName += " copy";
@@ -248,10 +277,11 @@ struct Sequence {
     }
     // The last pattern can't be deleted. Deleting the open one opens the nearest.
     bool removePattern(int number) {
-        if (others.empty() || !hasPattern(number)) return false;
+        if (number == songPattern || patternCount() < 2 || !hasPattern(number)) return false;
         if (number == pattern) {
             const auto nearest = std::min_element(others.begin(), others.end(), [number](const Pattern& a, const Pattern& b) {
-                return std::abs(a.number - number) < std::abs(b.number - number); });
+                const auto away = [number](const Pattern& p) { return p.number == songPattern ? 2 * maxPatterns : std::abs(p.number - number); };
+                return away(a) < away(b); });
             openPattern(nearest->number);
         }
         std::erase_if(others, [number](const Pattern& p) { return p.number == number; });

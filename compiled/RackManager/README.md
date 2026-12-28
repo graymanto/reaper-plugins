@@ -2,7 +2,7 @@
 
 A REAPER plugin that switches the effects in its FX chain on and off in time with your project, and gives you eight macro knobs that each control many parameters. Draw blocks on a looping grid: an effect is on inside its blocks and off between them.
 
-This is version 0.4. The [design](../../docs/RackManager.md) covers how it works, the test results and what comes next.
+This is version 0.5. The [design](../../docs/RackManager.md) covers how it works, the test results and what comes next.
 
 ## Use it
 
@@ -15,7 +15,6 @@ This is version 0.4. The [design](../../docs/RackManager.md) covers how it works
 | Draw | Drag across empty space |
 | Erase | Right-drag, or click a block to clear one grid step |
 | Move or resize | Drag a block, or drag its edge. Hold Alt to ignore the grid |
-| Cancel a drag | Escape |
 | Zoom | Cmd-scroll, pinch, or the − / + / Fit buttons |
 | Scroll through time | Shift-scroll, or drag the bar at the bottom |
 | Open an effect | Double-click its lane name |
@@ -50,6 +49,20 @@ The bright tab is open for editing and the triangle marks the one playing. A tab
 - **MIDI:** in the ⋯ menu, turn on **Choose by MIDI program change**. Program 1 picks pattern 1, on any channel; some gear counts programs from 0. The MIDI must reach this FX chain. While this is on, only MIDI chooses what plays.
 - **Deleting a pattern** never renumbers the others, so automation stays right. Choosing a number with no pattern leaves every effect as it was.
 
+## Song timeline
+
+For the few songs where patterns aren't enough, such as one delay throw in the last chorus. It stays out of sight until you ask for it.
+
+1. In the ⋯ menu, choose **Open timeline**. It shows the whole project, with REAPER's regions along the top.
+2. Draw blocks as usual. Zoomed out, they snap to whole bars. Zoom in for the finer grid.
+3. Click the **Timeline** tab to go back to the patterns. The tab only stays if you drew something.
+
+- **Only the lanes you draw on change.** Those lanes follow the timeline all the way through, so they're off outside its blocks. Every other lane keeps playing its pattern.
+- **On the pattern view**, a lane that follows the timeline says "On the timeline" and its pattern blocks are dimmed.
+- **To hand a lane back to its patterns**, clear it on the timeline, from the lane menu (⋮).
+- **Play timeline** and **Clear timeline** are in the ⋯ menu once there's something on it.
+- Blocks stay where you drew them. Moving a region in REAPER doesn't move them.
+
 ## Macros
 
 The eight knobs above the lanes are macros. **Macros** in the toolbar shows or hides them.
@@ -63,7 +76,7 @@ The eight knobs above the lanes are macros. **Macros** in the toolbar shows or h
 | --- | --- |
 | Turn a macro | Drag the knob up or down. Hold Shift for fine control, double-click for 0 |
 | Rename a macro | Double-click its title in the open panel. The name also appears in REAPER |
-| Return to the lanes | **Done**, or Escape |
+| Return to the lanes | **Done** |
 
 - Mapping a parameter doesn't move it unless it sits at one end of its travel with the macro partway up. The range then starts as the full travel.
 - Macros can be automated, and REAPER records only the macro, not the parameters it moves.

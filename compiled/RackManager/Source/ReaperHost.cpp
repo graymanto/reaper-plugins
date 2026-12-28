@@ -57,6 +57,10 @@ struct ReaperHost::Api {
     RACK_API(void, moveFx, "TrackFX_CopyToTrack", MediaTrack*, int, MediaTrack*, int, bool);
     RACK_API(void*, window, "TrackFX_GetFloatingWindow", MediaTrack*, int);
     RACK_API(double, trackInfo, "GetMediaTrackInfo_Value", MediaTrack*, const char*);
+    RACK_API(double, measure, "TimeMap_GetMeasureInfo", ReaProject*, int, double*, double*, int*, int*, double*);
+    RACK_API(double, projectLength, "GetProjectLength", ReaProject*);
+    RACK_API(int, marker, "EnumProjectMarkers3", ReaProject*, int, bool*, double*, double*, const char**, int*, int*);
+    RACK_API(void, colour, "ColorFromNative", int, int*, int*, int*);
     RACK_API(void, holdRefresh, "PreventUIRefresh", int);
 #undef RACK_API
 
@@ -64,7 +68,8 @@ struct ReaperHost::Api {
         return count && fxName && fxGuid && guidToString && getConfig && setConfig && valueText && findParam && getValue
             && setValue && getEnabled && setEnabled && show && envelope && trackName && playState && playPosition
             && cursor && toQuarters && toBeats && meter && undoBegin && undoEnd && projectAt && trackCount && trackAt && master && valid
-            && paramCount && paramName && paramRange && format && addFx && moveFx && window && trackInfo && holdRefresh;
+            && paramCount && paramName && paramRange && format && addFx && moveFx && window && trackInfo && holdRefresh
+            && measure && projectLength && marker && colour;
     }
     // Asked for each time, because REAPER can move or delete either.
     MediaTrack* track() const {
@@ -492,6 +497,36 @@ void ReaperHost::setMidiPatterns(bool on) {
         for (const auto& [name, value] : fields) api->set(self, Api::key(rack::patternParameter, name), value);
     } else for (const char* name : { "plink.active", "mod.active" }) api->set(self, Api::key(rack::patternParameter, name), "0");
     endUndo("Rack Manager: Patterns from MIDI");
+}
+
+ReaperHost::Song ReaperHost::song(rack::Tick atLeast) const {
+    Song result;
+    if (!api) return result;
+    auto* project = api->project();
+    const auto ticks = [](double quarters) { return rack::Tick(std::llround(quarters * double(rack::ticksPerQuarter))); };
+    rack::Tick end = jmax(atLeast, ticks(api->toQuarters(project, api->projectLength(project))));
+    for (int next = 0;;) {
+        bool region = false; double from = 0, to = 0; const char* name = nullptr; int number = 0, native = 0;
+        next = api->marker(project, next, &region, &from, &to, &name, &number, &native);
+        if (next <= 0) break;
+        if (!region) continue;
+        int r = 0, g = 0, b = 0;
+        if (native) api->colour(native & 0xffffff, &r, &g, &b);
+        const auto text = String::fromUTF8(name ? name : "");
+        result.regions.push_back({ ticks(api->toQuarters(project, from)), ticks(api->toQuarters(project, to)),
+            text.isEmpty() ? "Region " + String(number) : text, native ? Colour(uint8(r), uint8(g), uint8(b)) : Colour(0xff778496) });
+        end = jmax(end, result.regions.back().end);
+    }
+    constexpr int spare = 4, mostBars = 20000;
+    for (int n = 0, extra = 0; n < mostBars && extra <= spare; ++n) {
+        double from = 0, to = 0, tempo = 0; int beats = 4, unit = 4;
+        api->measure(project, n, &from, &to, &beats, &unit, &tempo);
+        const auto start = ticks(from);
+        if (!result.bars.empty() && start <= result.bars.back().start) break;
+        result.bars.push_back({ start, jmax(1, beats), rack::ticksPerQuarter * 4 / jmax(1, unit) });
+        if (start >= end) ++extra;
+    }
+    return result;
 }
 
 void ReaperHost::beginUndo() const { if (api) api->undoBegin(api->project()); }

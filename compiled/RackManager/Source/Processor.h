@@ -56,6 +56,8 @@ public:
     int chosenPattern() const { return pattern->get() - 1; }
     int playingPattern() const; // differs from the chosen one while that waits for the next bar
     void openPattern(int number);
+    void openTimeline() { auto next = model; next.openSong(); adopt(next); }
+    bool timelineOpen() const noexcept { return model.pattern == rack::songPattern; }
     bool midiChooses() const noexcept { return fromMidi; } // then MIDI alone decides what plays
     void setMidiChooses(bool on) { host.setMidiPatterns(on); refreshHost(); }
     void undo();

@@ -24,6 +24,7 @@ struct Snapshot {
     std::array<LaneData, maxLanes> outputs {}; // by output number, not display order
     std::array<bool, maxPatterns> patterns {};
     std::array<std::array<LoopData, maxLanes>, maxPatterns> loops {}; // by pattern, then output
+    std::array<LoopData, maxLanes> song {}; // by output; an empty one leaves the lane to its pattern
     bool switchAtBar = true;
     std::array<Block, blockCapacity> blocks {};
 
@@ -35,7 +36,8 @@ struct Snapshot {
         int used = 0;
         const auto add = [&](int pattern, int output, Tick length, const Blocks& drawn) {
             if (length <= 0) return false;
-            auto& loop = target.loops[std::size_t(pattern)][std::size_t(output)];
+            if (pattern == songPattern && !source.playSong) return true;
+            auto& loop = pattern == songPattern ? target.song[std::size_t(output)] : target.loops[std::size_t(pattern)][std::size_t(output)];
             loop = { length, used, 0 };
             for (const auto& block : drawn.all()) {
                 if (block.start >= length) break; // kept in the sequence, but outside this loop
@@ -45,8 +47,9 @@ struct Snapshot {
             }
             return true;
         };
-        if (source.pattern < 0 || source.pattern >= maxPatterns) return false;
-        target.patterns[std::size_t(source.pattern)] = true;
+        std::array<bool, maxPatterns + 1> seen {};
+        if (source.pattern < 0 || source.pattern > songPattern) return false;
+        seen[std::size_t(source.pattern)] = true;
         for (const auto& lane : source.lanes) {
             if (lane.output < 0 || lane.output >= maxLanes) return false;
             auto& out = target.outputs[std::size_t(lane.output)];
@@ -57,12 +60,13 @@ struct Snapshot {
             target.anySolo = target.anySolo || (lane.solo && !lane.mute);
         }
         for (const auto& other : source.others) {
-            if (other.number < 0 || other.number >= maxPatterns || target.patterns[std::size_t(other.number)]) return false;
-            target.patterns[std::size_t(other.number)] = true;
+            if (other.number < 0 || other.number > songPattern || seen[std::size_t(other.number)]) return false;
+            seen[std::size_t(other.number)] = true;
             for (const auto& part : other.parts)
                 if (part.output >= 0 && part.output < maxLanes && target.outputs[std::size_t(part.output)].used
                     && !add(other.number, part.output, part.length > 0 ? part.length : other.length, part.blocks)) return false;
         }
+        std::copy_n(seen.begin(), maxPatterns, target.patterns.begin());
         for (int m = 0; m < maxMacros; ++m) for (const auto& t : source.macros[std::size_t(m)].targets) {
             if (t.output < 0 || t.output >= maxTargets) return false;
             auto& out = target.targets[std::size_t(t.output)];
@@ -84,8 +88,9 @@ struct Snapshot {
         const auto& lane = outputs[std::size_t(output)];
         if (!lane.used) return State::resting;
         if (lane.mute || (anySolo && !lane.solo)) return State::off;
-        const auto& loop = loops[std::size_t(pattern)][std::size_t(output)];
-        if (position < origin || !patterns[std::size_t(pattern)] || loop.length <= 0) return State::resting;
+        const bool fromSong = song[std::size_t(output)].count > 0;
+        const auto& loop = fromSong ? song[std::size_t(output)] : loops[std::size_t(pattern)][std::size_t(output)];
+        if (position < origin || (!fromSong && !patterns[std::size_t(pattern)]) || loop.length <= 0) return State::resting;
         const Tick phase = floorMod(position - origin, loop.length);
         const auto* begin = blocks.data() + loop.first;
         const auto* end = begin + loop.count;

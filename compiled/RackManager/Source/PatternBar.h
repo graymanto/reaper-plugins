@@ -13,7 +13,8 @@ public:
     void mouseDoubleClick(const juce::MouseEvent&) override;
     juce::String getTooltip() override;
     void tick();
-    std::function<void()> onOpen; // another pattern is showing
+    std::function<void()> onOpen; // another pattern, or the timeline, is showing
+    void toggleTimeline();
     static constexpr int height = 32;
 private:
     RackProcessor& processor;
@@ -25,6 +26,9 @@ private:
     int tabWidth() const;
     juce::Rectangle<int> tab(int position) const { return { position * tabWidth(), 0, tabWidth() - 4, height }; }
     juce::Rectangle<int> plus() const { return { processor.sequence().patternCount() * tabWidth(), 0, height, height }; }
+    // Only there while the timeline is open or in use, so most songs never see it.
+    bool timelineShown() const { return processor.timelineOpen() || processor.sequence().songHasBlocks(); }
+    juce::Rectangle<int> timelineTab() const { return { follow.getX() - 98, 0, 92, height }; }
     int numberAt(juce::Point<int>) const; // -1 if there's no tab there
     void open(int number);
     void add(bool copy);

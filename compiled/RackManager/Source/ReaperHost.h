@@ -1,6 +1,7 @@
 #pragma once
 #include "../Core/Sequence.h"
 #include <juce_audio_processors/juce_audio_processors.h>
+#include <juce_graphics/juce_graphics.h>
 #include <map>
 
 // Everything that talks to REAPER. Use it from the message thread only.
@@ -70,6 +71,15 @@ public:
     enum class Midi { off, on, taken }; // taken: the parameter already has automation or modulation
     Midi midiPatterns() const;
     void setMidiPatterns(bool on);
+
+    // The project's bars and regions, for the song timeline. Positions are in ticks from its start.
+    struct Song {
+        struct Bar { rack::Tick start; int beats; rack::Tick beat; };
+        struct Region { rack::Tick start, end; juce::String name; juce::Colour colour; };
+        std::vector<Bar> bars; // one more than the timeline shows, to mark its end
+        std::vector<Region> regions;
+    };
+    Song song(rack::Tick atLeast) const;
 
     void beginUndo() const;
     void endUndo(const juce::String& name) const;
