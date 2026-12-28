@@ -2,36 +2,6 @@
 using namespace juce;
 using namespace theme;
 
-ValueBar::ValueBar(RangedAudioParameter& p, String n, const String& tip) : parameter(p), name(std::move(n)), attachment(p, [this](float v) { now = parameter.convertTo0to1(v); repaint(); }) {
-    setTooltip(tip + "\nDrag, hold Shift for fine control, double-click to reset.");
-    setMouseCursor(MouseCursor::LeftRightResizeCursor);
-    attachment.sendInitialUpdate();
-}
-void ValueBar::paint(Graphics& g) {
-    const auto r = getLocalBounds().toFloat().reduced(.5f);
-    g.setColour(canvas); g.fillRoundedRectangle(r, 5);
-    if (now > 0) { g.saveState(); Path clip; clip.addRoundedRectangle(r, 5); g.reduceClipRegion(clip); g.setColour(accentDark); g.fillRect(r.withWidth(r.getWidth() * now)); g.restoreState(); }
-    g.setColour(isMouseOverOrDragging() ? dim : border); g.drawRoundedRectangle(r, 5, 1);
-    const auto inner = getLocalBounds().reduced(9, 0);
-    g.setColour(muted); g.setFont(font(13)); g.drawText(name, inner, Justification::centredLeft);
-    g.setColour(theme::text); g.setFont(font(13, true)); g.drawText(parameter.getCurrentValueAsText() + parameter.getLabel(), inner, Justification::centredRight);
-}
-void ValueBar::mouseDown(const MouseEvent&) { from = now; attachment.beginGesture(); }
-void ValueBar::mouseDrag(const MouseEvent& e) {
-    if (!e.mouseWasDraggedSinceMouseDown()) return;
-    attachment.setValueAsPartOfGesture(parameter.convertFrom0to1(jlimit(0.f, 1.f, from + float(e.getDistanceFromDragStartX()) / float(getWidth()) * (e.mods.isShiftDown() ? .2f : 1.f))));
-}
-void ValueBar::mouseDoubleClick(const MouseEvent&) { attachment.setValueAsCompleteGesture(parameter.convertFrom0to1(parameter.getDefaultValue())); }
-
-void Switch::paintButton(Graphics& g, bool over, bool) {
-    const bool on = getToggleState();
-    const auto track = Rectangle<float>(0, float(getHeight()) / 2 - 9, 32, 18).reduced(.5f);
-    g.setColour(on ? accentDark : canvas); g.fillRoundedRectangle(track, 9);
-    g.setColour(on ? accent.withAlpha(over ? 1.f : .7f) : over ? dim : border); g.drawRoundedRectangle(track, 9, 1);
-    g.setColour(on ? accent : dim); g.fillEllipse(Rectangle<float>(11, 11).withCentre({ on ? track.getRight() - 9 : track.getX() + 9, track.getCentreY() }));
-    g.setColour(on ? theme::text : muted); g.setFont(font(15, true)); g.drawText(getButtonText(), getLocalBounds().withTrimmedLeft(42), Justification::centredLeft);
-}
-
 void Tab::paint(Graphics& g) {
     const auto r = getLocalBounds().toFloat().reduced(.5f);
     const bool on = parameter.get(), over = isMouseOver();

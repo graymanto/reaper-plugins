@@ -1,29 +1,9 @@
 #pragma once
 #include "ModuleView.h"
+#include "../../Shared/Controls.h"
 
-// A named value to drag, joined to a parameter.
-class ValueBar final : public juce::Component, public juce::SettableTooltipClient {
-public:
-    ValueBar(juce::RangedAudioParameter&, juce::String name, const juce::String& tip);
-    void paint(juce::Graphics&) override;
-    void mouseDown(const juce::MouseEvent&) override;
-    void mouseDrag(const juce::MouseEvent&) override;
-    void mouseUp(const juce::MouseEvent&) override { attachment.endGesture(); }
-    void mouseDoubleClick(const juce::MouseEvent&) override;
-    void mouseEnter(const juce::MouseEvent&) override { repaint(); }
-    void mouseExit(const juce::MouseEvent&) override { repaint(); }
-private:
-    juce::RangedAudioParameter& parameter;
-    const juce::String name;
-    float now = 0, from = 0;
-    juce::ParameterAttachment attachment;
-};
-
-class Switch final : public juce::ToggleButton {
-public:
-    using juce::ToggleButton::ToggleButton;
-    void paintButton(juce::Graphics&, bool over, bool down) override;
-};
+using theme::Switch;
+using theme::ValueBar;
 
 // Chooses a module, and switches it on or off with the dot.
 class Tab final : public juce::Component, public juce::SettableTooltipClient {
