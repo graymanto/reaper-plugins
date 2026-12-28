@@ -1,5 +1,5 @@
 #pragma once
-#include "Theme.h"
+#include "../../Shared/Theme.h"
 
 // Asks for a rack's name, over the rest of the editor.
 class SavePrompt final : public juce::Component {

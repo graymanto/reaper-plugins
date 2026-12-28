@@ -1,5 +1,5 @@
 #pragma once
-#include "Theme.h"
+#include "../../Shared/Theme.h"
 
 // A searchable list to tick several things in, shown over the rest of the editor.
 class Picker final : public juce::Component {

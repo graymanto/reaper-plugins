@@ -1,6 +1,6 @@
 #pragma once
 #include "Processor.h"
-#include "Theme.h"
+#include "../../Shared/Theme.h"
 
 // Tabs for the patterns, above the lanes. The bright tab is open for editing; the triangle marks
 // the one playing, and a pulsing outline the one waiting for the next bar.

@@ -1,6 +1,6 @@
 #pragma once
 #include "Processor.h"
-#include "Theme.h"
+#include "../../Shared/Theme.h"
 
 // Parallel chains as a row of cards, with one slider that blends along them.
 class ChainStrip final : public juce::Component, public juce::TooltipClient {

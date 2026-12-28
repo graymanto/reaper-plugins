@@ -1,7 +1,7 @@
 #include "Processor.h"
 #include "Editor.h"
 #include "State.h"
-#include "Theme.h"
+#include "../../Shared/Theme.h"
 using namespace juce;
 
 namespace {

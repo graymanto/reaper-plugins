@@ -1,6 +1,6 @@
 #pragma once
 #include "Processor.h"
-#include "Theme.h"
+#include "../../Shared/Theme.h"
 
 // Eight knobs in a row. Drag a knob to move it; click it to edit what it controls.
 class MacroStrip final : public juce::Component, public juce::TooltipClient {
