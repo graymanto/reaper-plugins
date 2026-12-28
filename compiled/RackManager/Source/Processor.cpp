@@ -1,6 +1,7 @@
 #include "Processor.h"
 #include "Editor.h"
 #include "State.h"
+#include "Theme.h"
 using namespace juce;
 
 namespace {
@@ -47,7 +48,13 @@ RackProcessor::RackProcessor()
             const auto& name = patternNames[size_t(jlimit(1, rack::maxPatterns, value) - 1)];
             return name.isEmpty() ? String(value) : String(value) + " - " + name;
         })));
+    addParameter(chain = new AudioParameterFloat(ParameterID { "chain", 1 }, "Chain", NormalisableRange<float> { 1, float(rack::maxChains) }, 1,
+        AudioParameterFloatAttributes().withStringFromValueFunction([this](float v, int) { return chainText(v); })));
+    for (int n = 0; n < rack::maxChains; ++n)
+        addParameter(chainOutputs[size_t(n)] = new AudioParameterFloat(ParameterID { "chainLevel" + String(n + 1), 1 },
+            "Chain " + String(n + 1) + " output", NormalisableRange<float> { 0, 1 }, 0, hidden));
     targetLinks.fill(ReaperHost::Link::released);
+    chainLinks.fill(ReaperHost::Link::released);
     publish();
     startTimerHz(timerHz);
 }
@@ -56,7 +63,7 @@ bool RackProcessor::isBusesLayoutSupported(const BusesLayout& layout) const {
     return !layout.getMainInputChannelSet().isDisabled() && layout.getMainInputChannelSet() == layout.getMainOutputChannelSet();
 }
 
-void RackProcessor::prepareToPlay(double sampleRate, int) { engine.prepare(sampleRate); }
+void RackProcessor::prepareToPlay(double sampleRate, int) { engine.prepare(sampleRate); chainBlend.prepare(sampleRate); }
 
 // Audio and MIDI pass through untouched.
 void RackProcessor::processBlock(AudioBuffer<float>& buffer, MidiBuffer&) {
@@ -83,6 +90,7 @@ void RackProcessor::processBlock(AudioBuffer<float>& buffer, MidiBuffer&) {
         const float value = playing->targetValue(int(n), positions, targetOutputs[n]->get());
         if (value != targetOutputs[n]->get()) targetOutputs[n]->setValueNotifyingHost(value);
     }
+    setChainOutputs(*playing, chainBlend.process(*playing, playing->chainPosition(chain->get(), positions, number), buffer.getNumSamples()));
     lastProcessed.store(jmax(uint32(1), Time::getMillisecondCounter()), std::memory_order_relaxed);
 }
 
@@ -115,7 +123,81 @@ void RackProcessor::timerCallback() {
         if (host.scan(tag, tagParameter)) host.buildRack(guids);
         ticksUntilScan = 0;
     }
+    if (chainWork.kind != ChainWork::nothing) changeChains(std::exchange(chainWork, {}));
     if (--ticksUntilScan <= 0) refreshHost();
+}
+
+String RackProcessor::chainText(float position) const {
+    const ScopedLock hold(namesLock);
+    const auto title = [this](int n) { return String(n + 1) + " - " + chainNames[size_t(n)]; };
+    int below = -1, above = -1;
+    for (int n = 0; n < rack::maxChains; ++n) if (chainNames[size_t(n)].isNotEmpty()) { if (float(n + 1) <= position) below = n; else if (above < 0) above = n; }
+    if (below < 0 && above < 0) return String(position, 2);
+    if (below < 0 || above < 0) return title(jmax(below, above));
+    const int share = roundToInt(100 * (position - float(below + 1)) / float(above - below));
+    return share == 0 ? title(below) : share == 100 ? title(above) : title(below) + " " + String(100 - share) + "% / " + title(above) + " " + String(share) + "%";
+}
+void RackProcessor::setChainOutputs(const rack::Snapshot& snapshot, const rack::Snapshot::ChainMix& mix) {
+    for (int n = 0; n < rack::maxChains; ++n) {
+        const float value = snapshot.chainOutput(n, mix[size_t(n)]);
+        if (value != chainOutputs[size_t(n)]->get()) chainOutputs[size_t(n)]->setValueNotifyingHost(value);
+    }
+}
+void RackProcessor::restChains() {
+    const double position = scratch->chainPosition(chain->get(), knobs(), jlimit(0, rack::maxPatterns - 1, chosenPattern()));
+    if (position > 0) setChainOutputs(*scratch, scratch->chainMix(position));
+}
+double RackProcessor::chainPosition() const { return scratch->chainPosition(chain->get(), knobs(), patternShown()); }
+float RackProcessor::chainLevel(int number) const {
+    const float value = chainOutputs[size_t(number)]->get();
+    return rack::chainFlipped(number) ? 1 - value : value;
+}
+
+// Puts effects into parallel containers, or takes a chain out. The whole change is one step in REAPER's undo.
+void RackProcessor::changeChains(const ChainWork& work) {
+    if (!host.scan(tag, tagParameter)) return;
+    auto next = model;
+    std::vector<std::string> made;
+    double select = 0;
+    host.beginUndo();
+    const auto add = [&](const std::vector<std::string>& effects, const String& name) {
+        const auto guid = host.makeChain(effects, next.chains, name);
+        if (!host.scan(tag, tagParameter) || guid.empty()) return;
+        auto* added = next.addChain(guid, name.toStdString());
+        if (!added) return;
+        added->attached = true;
+        added->colour = theme::lanes[size_t(added->number) % std::size(theme::lanes)].getARGB();
+        select = added->number + 1; // so what was heard before is still heard
+    };
+    if (work.kind == ChainWork::add && int(next.chains.size()) < rack::maxChains) {
+        // The first effects made into a chain get a clean one beside them, ready to blend with.
+        if (next.chains.empty()) add({}, "Clean");
+        if (!work.effects.empty()) {
+            const auto* only = work.effects.size() == 1 ? host.find(work.effects[0]) : nullptr;
+            add(work.effects, only ? only->name : "Chain " + String(next.chains.size() + 1));
+        } else if (!model.chains.empty()) add({}, "Chain " + String(next.chains.size() + 1));
+    }
+    if (work.kind == ChainWork::remove) {
+        const auto found = std::find_if(next.chains.begin(), next.chains.end(), [&](const auto& c) { return c.number == work.number; });
+        if (found != next.chains.end()) {
+            const auto guid = found->fxGuid;
+            next.removeChain(work.number);
+            host.release(*std::find_if(model.chains.begin(), model.chains.end(), [&](const auto& c) { return c.number == work.number; }));
+            host.retireChain(guid, next.chains);
+            select = next.withoutChain(work.number, chain->get());
+            host.scan(tag, tagParameter);
+        }
+    }
+    host.tidyChains(next.chains);
+    host.scan(tag, tagParameter);
+    if (next.chainSource == rack::ChainSource::selector && select > 0 && float(select) != chain->get()) {
+        chain->beginChangeGesture(); *chain = float(select); chain->endChangeGesture();
+    }
+    moveLinks(rack::Sequence(model), next); // a copy, because it changes the model on the way
+    preview(next);
+    host.endUndo(work.kind == ChainWork::add ? "Rack Manager: Add chain" : work.kind == ChainWork::remove ? "Rack Manager: Remove chain" : "Rack Manager: Put chains side by side");
+    if (work.kind != ChainWork::tidy) { history = rack::History<rack::Sequence>(); showChains = true; } // our undo can't rearrange effects
+    refreshHost();
 }
 
 std::array<float, rack::maxMacros> RackProcessor::knobs() const {
@@ -133,7 +215,8 @@ void RackProcessor::restTargets() {
 }
 
 void RackProcessor::restOutputs() {
-    restTargets(); // macros keep working while the audio is idle
+    restTargets(); // macros and chains keep working while the audio is idle
+    restChains();
     std::array<float, rack::maxLanes> resting {};
     for (const auto& lane : model.lanes) resting[size_t(lane.output)] = lane.restingOff ? 1.0f : 0.0f;
     for (size_t n = 0; n < outputs.size(); ++n)
@@ -160,9 +243,12 @@ void RackProcessor::refreshHost() {
         host.keepWetRange(lane);
     }
     for (auto& macro : next.macros) for (auto& target : macro.targets) host.adoptLinked(target);
+    for (auto& c : next.chains) { host.adoptLinked(c); host.keepLink(c); }
     if (next != model) adopt(next); // follows REAPER, so it isn't an edit to undo
     for (size_t i = 0; i < model.lanes.size(); ++i) links[i] = host.linkOf(model.lanes[i]);
     for (const auto& macro : model.macros) for (const auto& target : macro.targets) targetLinks[size_t(target.output)] = host.linkOf(target);
+    for (const auto& c : model.chains) chainLinks[size_t(c.number)] = host.linkOf(c);
+    tidy = host.chainsTidy(model.chains);
 }
 
 void RackProcessor::publish() {
@@ -187,6 +273,10 @@ void RackProcessor::preview(const rack::Sequence& next) {
             renamed = renamed || patternNames[size_t(n)] != text;
             patternNames[size_t(n)] = text;
         }
+        std::array<String, rack::maxChains> names;
+        for (const auto& c : model.chains) names[size_t(c.number)] = c.name.empty() ? "Chain " + String(c.number + 1) : String::fromUTF8(c.name.c_str());
+        renamed = renamed || names != chainNames;
+        chainNames = names;
     }
     if (renamed) updateHostDisplay(ChangeDetails().withParameterInfoChanged(true));
 }
@@ -213,6 +303,11 @@ void RackProcessor::moveLinks(const rack::Sequence& from, rack::Sequence& to) {
     adopt(to);
     restTargets();
     for (auto* target : newTargets) if (!within(oldTargets, *target)) target->attached = host.attach(*target);
+    const auto linked = [](const rack::Sequence& s, const rack::Chain& c) {
+        return std::any_of(s.chains.begin(), s.chains.end(), [&](const auto& other) { return other.attached && other.number == c.number && other.fxGuid == c.fxGuid; }); };
+    for (const auto& c : from.chains) if (c.attached && !linked(to, c)) host.release(c);
+    restChains();
+    for (auto& c : to.chains) if (c.attached && !linked(from, c)) c.attached = host.attach(c);
 }
 
 void RackProcessor::changeLinks(const rack::Sequence& from, rack::Sequence& to, const String& name) {
@@ -238,7 +333,7 @@ void RackProcessor::applyFrom(const rack::Sequence& before, rack::Sequence next,
 }
 
 // Attaches a link that failed or was removed, which apply() would see as no change.
-void RackProcessor::reconnect(int laneOutput, int targetOutput) {
+void RackProcessor::reconnect(int laneOutput, int targetOutput, int chainNumber) {
     auto from = model;
     auto next = model;
     const auto broken = [](ReaperHost::Link link) { return link != ReaperHost::Link::ok && link != ReaperHost::Link::late; };
@@ -252,6 +347,11 @@ void RackProcessor::reconnect(int laneOutput, int targetOutput) {
         if ((targetOutput != all && target.output != targetOutput) || !broken(targetLink(target.output))) continue;
         from.macros[m].targets[i].attached = false;
         target.attached = true;
+    }
+    for (size_t i = 0; i < next.chains.size(); ++i) {
+        if ((chainNumber != all && next.chains[i].number != chainNumber) || chainLink(next.chains[i].number) == ReaperHost::Link::ok) continue;
+        from.chains[i].attached = false;
+        next.chains[i].attached = true;
     }
     changeLinks(from, next, "Connect effects");
     refreshHost();
@@ -278,6 +378,8 @@ void RackProcessor::getStateInformation(MemoryBlock& data) {
     root.setProperty("enabled", enabled->get(), nullptr);
     root.setProperty("showMacros", showMacros, nullptr);
     root.setProperty("follow", follow, nullptr);
+    root.setProperty("showChains", showChains, nullptr);
+    root.setProperty("chain", chain->get(), nullptr);
     root.setProperty("pattern", pattern->get(), nullptr);
     for (int n = 0; n < rack::maxMacros; ++n) root.setProperty("macro" + String(n + 1), macros[size_t(n)]->get(), nullptr);
     if (const auto xml = root.createXml()) copyXmlToBinary(*xml, data);
@@ -291,6 +393,7 @@ void RackProcessor::setStateInformation(const void* data, int size) {
     *enabled = xml->getBoolAttribute("enabled", true);
     showMacros = xml->getBoolAttribute("showMacros", true);
     follow = xml->getBoolAttribute("follow", true);
+    showChains = xml->getBoolAttribute("showChains", false);
     history = rack::History<rack::Sequence>();
     if (!replaced && model != rack::Sequence()) replaced = model; // an undo or a preset, not a project opening
     preview(loaded);
@@ -301,7 +404,11 @@ void RackProcessor::setStateInformation(const void* data, int size) {
         static_cast<AudioProcessorParameter*>(macros[size_t(n)])->setValue(std::isfinite(value) ? jlimit(0.f, 1.f, value) : 0.f);
     }
     static_cast<AudioProcessorParameter*>(pattern)->setValue(pattern->convertTo0to1(float(jlimit(1, rack::maxPatterns, xml->getIntAttribute("pattern", 1)))));
+    const auto at = float(xml->getDoubleAttribute("chain", 1));
+    static_cast<AudioProcessorParameter*>(chain)->setValue(chain->convertTo0to1(std::isfinite(at) ? jlimit(1.f, float(rack::maxChains), at) : 1.f));
     const auto positions = knobs();
+    const auto mix = scratch->chainMix(scratch->chainPosition(chain->get(), positions, chosenPattern()));
+    for (int n = 0; n < rack::maxChains; ++n) static_cast<AudioProcessorParameter*>(chainOutputs[size_t(n)])->setValue(scratch->chainOutput(n, mix[size_t(n)]));
     for (int n = 0; n < rack::maxTargets; ++n)
         static_cast<AudioProcessorParameter*>(targetOutputs[size_t(n)])->setValue(scratch->targetValue(n, positions, targetOutputs[size_t(n)]->get()));
     ticksUntilScan = 0;

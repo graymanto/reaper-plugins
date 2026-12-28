@@ -20,7 +20,7 @@ int main(int argc, char** argv) {
     RackProcessor p;
     Head head; p.setPlayHead(&head);
     p.prepareToPlay(48000, 512);
-    check(p.getParameters().size() == rack::patternParameter + 1 && p.getParameters()[rack::patternParameter]->getName(50) == "Pattern", "parameter count and order");
+    check(p.getParameters().size() == rack::firstChainParameter + rack::maxChains && p.getParameters()[rack::chainParameter]->getName(50) == "Chain" && p.getParameters()[rack::patternParameter]->getName(50) == "Pattern", "parameter count and order");
     check(p.getParameters()[rack::maxLanes]->getName(50) == "Enabled", "outputs come first");
 
     rack::Sequence s;
@@ -65,14 +65,24 @@ int main(int argc, char** argv) {
     { MemoryBlock open; p.getStateInformation(open); RackProcessor r; r.setStateInformation(open.getData(), int(open.getSize())); check(r.sequence() == more && r.timelineOpen(), "an open timeline survives a round trip"); }
     more.openPattern(0); p.preview(more); s = more;
 
+    // Three chains: blending, and the crossfade when it jumps.
+    for (const char* name : { "Clean", "Crushed", "Wide" }) { auto* c = s.addChain(std::string("box") + name, name); c->colour = theme::lanes[c->number].getARGB(); }
+    s.chains[1].level = .5; p.preview(s); head.playing = false;
+    const auto run = [&](float at, int blocks) { *p.chain = at; for (int i = 0; i < blocks; ++i) p.processBlock(audio, midi); };
+    run(1, 20); check(p.chainLevel(0) == 1 && p.chainLevel(1) == 0, "one chain alone");
+    run(3, 1); check(p.chainLevel(0) > .3f && p.chainLevel(0) < .6f && p.chainLevel(2) > .4f, "a jump crossfades"); run(3, 2); check(p.chainLevel(0) == 0 && p.chainLevel(2) == 1, "then finishes");
+    run(1.4f, 9); check(std::abs(p.chainLevel(0) - .6f) < 1e-4f && std::abs(p.chainLevel(1) - .2f) < 1e-4f, "a blend, with a chain's own level");
+    check(p.chain->getCurrentValueAsText() == "1 - Clean 60% / 2 - Crushed 40%", "blend reaches the host as text"); head.playing = true;
+
     MemoryBlock saved; p.getStateInformation(saved);
     RackProcessor q; q.setStateInformation(saved.getData(), int(saved.getSize()));
     check(q.sequence() == p.sequence() && q.chosenPattern() == 1, "state survives a round trip");
     check(q.macros[0]->get() == .5f && std::abs(q.getParameters()[rack::firstTargetParameter + 1]->getValue() - .35f) < 1e-5f, "macro outputs are right as soon as a project loads");
+    check(q.chain->get() == p.chain->get() && std::abs(q.chainLevel(0) - .6f) < 1e-4f && std::abs(q.chainLevel(1) - .2f) < 1e-4f, "chain levels are right as soon as a project loads");
     for (size_t cut = 0; cut < saved.getSize(); cut += 97) q.setStateInformation(saved.getData(), int(cut));
     check(q.sequence() == p.sequence(), "damaged state is ignored");
     auto tree = rack::toTree(p.sequence());
-    tree.getChild(1).setProperty("output", 0, nullptr); tree.getChild(2).setProperty("blocks", "5:1 x:y 99999999999999999999:3 -8:480", nullptr);
+    tree.getChild(4).setProperty("output", 0, nullptr); tree.getChild(5).setProperty("blocks", "5:1 x:y 99999999999999999999:3 -8:480", nullptr);
     tree.setProperty("length", "nan", nullptr);
     rack::Sequence odd; check(rack::fromTree(tree, odd), "odd values load");
     check(odd.lanes.size() == 4 && odd.length > 0, "duplicate outputs are dropped");
@@ -88,11 +98,15 @@ int main(int argc, char** argv) {
         const auto two = p.sequence(); auto full = two; while (full.addPattern(true) >= 0) {}
         p.preview(full); picture(*editor, folder.getChildFile("many.png")); p.preview(two);
         editor->setSize(1100, 730);
+        p.showChains = true; editor->resized(); for (auto* c : editor->getChildren()) if (auto* row = dynamic_cast<ChainStrip*>(c)) row->tick();
+        picture(*editor, folder.getChildFile("chains.png")); editor->setSize(800, 540);
+        { auto many = p.sequence(); while (many.addChain("m" + std::to_string(many.chains.size()), "Parallel comp")) {} for (auto& c : many.chains) c.colour = theme::lanes[c.number].getARGB(); const auto few = p.sequence(); p.preview(many); picture(*editor, folder.getChildFile("chains-small.png")); p.preview(few); }
+        p.showChains = false; editor->setSize(1100, 730);
         for (auto* c : editor->getChildren()) if (auto* bar = dynamic_cast<PatternBar*>(c)) { bar->tick(); picture(*editor, folder.getChildFile("in-use.png")); bar->toggleTimeline(); picture(*editor, folder.getChildFile("timeline.png")); bar->toggleTimeline(); }
         for (auto* c : editor->getChildren()) if (auto* strip = dynamic_cast<MacroStrip*>(c)) strip->onSelect(0);
         editor->setSize(1100, 730); picture(*editor, folder.getChildFile("macro.png"));
         editor->setSize(800, 540); picture(*editor, folder.getChildFile("macro-small.png"));
-        RackProcessor empty; std::unique_ptr<AudioProcessorEditor> blank(empty.createEditor()); picture(*blank, folder.getChildFile("empty.png"));
+        RackProcessor empty; empty.showChains = true; std::unique_ptr<AudioProcessorEditor> blank(empty.createEditor()); picture(*blank, folder.getChildFile("empty.png"));
     }
     std::cout << "plugin smoke test passed\n";
 }

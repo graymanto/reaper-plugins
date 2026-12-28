@@ -1,4 +1,5 @@
 #pragma once
+#include "Chain.h"
 #include "Macro.h"
 #include <algorithm>
 #include <array>
@@ -17,9 +18,10 @@ constexpr int maxLanes = 16; // one plugin output parameter each
 constexpr int maxPatterns = 16; // fixed, because automation stores the Pattern parameter as a fraction of it
 constexpr int songPattern = maxPatterns;    // the song timeline is kept as one more pattern that never loops
 constexpr Tick songTicks = Tick(1) << 30;   // longer than any project
-// The plugin's parameters in order: lane outputs, Enabled, Instance, macro knobs, macro outputs, Pattern.
+// The plugin's parameters in order: lane outputs, Enabled, Instance, macro knobs, macro outputs, Pattern,
+// Chain, chain levels.
 constexpr int firstMacroParameter = maxLanes + 2, firstTargetParameter = firstMacroParameter + maxMacros,
-    patternParameter = firstTargetParameter + maxTargets;
+    patternParameter = firstTargetParameter + maxTargets, chainParameter = patternParameter + 1, firstChainParameter = chainParameter + 1;
 
 constexpr Tick floorDiv(Tick a, Tick b) noexcept { return a / b - (a % b != 0 && (a < 0) != (b < 0)); }
 constexpr Tick floorMod(Tick a, Tick b) noexcept { return a - floorDiv(a, b) * b; }
@@ -133,6 +135,7 @@ struct Pattern {
     Tick length = 0;
     int numerator = 4, denominator = 4;
     std::vector<Part> parts;
+    double chainAt = 1; // where it puts the chain blend, when patterns choose that
     bool operator==(const Pattern&) const = default;
 };
 
@@ -147,6 +150,12 @@ struct Sequence {
     int numerator = 4, denominator = 4; // the meter the length was chosen in, for drawing bars
     std::vector<Lane> lanes;   // in display order, which is separate from the FX chain order
     std::array<Macro, maxMacros> macros;
+    std::vector<Chain> chains; // in number order
+    ChainSource chainSource = ChainSource::selector;
+    int chainMacro = 0;
+    double chainFadeMs = 20;
+    bool constantPower = false; // for chains that sound unrelated; even mixing suits versions of one sound
+    double chainAt = 1;         // the open pattern's
     bool operator==(const Sequence&) const = default;
 
     int freeOutput() const noexcept {
@@ -201,6 +210,34 @@ struct Sequence {
         if (from < to) std::rotate(lanes.begin() + from, lanes.begin() + from + 1, lanes.begin() + to + 1);
         else std::rotate(lanes.begin() + to, lanes.begin() + from, lanes.begin() + from + 1);
     }
+    // Adds a chain in the first free number. Null if there is no room or it is already one.
+    Chain* addChain(const std::string& guid, const std::string& name) {
+        int number = 0;
+        for (const auto& c : chains) {
+            if (c.fxGuid == guid) return nullptr;
+            if (c.number == number) ++number;
+        }
+        if (number == maxChains || guid.empty()) return nullptr;
+        Chain chain;
+        chain.number = number;
+        chain.fxGuid = guid;
+        chain.name = name;
+        return &*chains.insert(chains.begin() + number, std::move(chain));
+    }
+    // Patterns that played the chain get the nearest one left, rather than a blend of its neighbours.
+    void removeChain(int number) {
+        std::erase_if(chains, [number](const Chain& c) { return c.number == number; });
+        chainAt = withoutChain(number, chainAt);
+        for (auto& other : others) other.chainAt = withoutChain(number, other.chainAt);
+    }
+    double withoutChain(int number, double at) const noexcept {
+        if (chains.empty() || std::abs(at - (number + 1)) >= 0.5) return at;
+        const auto away = [number](const Chain& c) { return std::abs(c.number - number); };
+        return std::min_element(chains.begin(), chains.end(), [&](const Chain& a, const Chain& b) { return away(a) < away(b); })->number + 1;
+    }
+    double* chainAtOf(int number) noexcept {
+        return number == pattern ? &chainAt : other(number) ? &const_cast<Pattern*>(other(number))->chainAt : nullptr;
+    }
     // Patterns, by number from 0.
     const Pattern* other(int number) const noexcept {
         const auto it = std::find_if(others.begin(), others.end(), [number](const Pattern& p) { return p.number == number; });
@@ -225,6 +262,7 @@ struct Sequence {
         length = next.length;
         numerator = next.numerator;
         denominator = next.denominator;
+        chainAt = next.chainAt;
         for (auto& lane : lanes) {
             const auto part = std::find_if(next.parts.begin(), next.parts.end(), [&](const Part& p) { return p.output == lane.output; });
             lane.length = part == next.parts.end() ? 0 : part->length;
@@ -291,7 +329,7 @@ struct Sequence {
 
 private:
     Pattern closed() const {
-        Pattern p { pattern, patternName, length, numerator, denominator, {} };
+        Pattern p { pattern, patternName, length, numerator, denominator, {}, chainAt };
         for (const auto& lane : lanes) p.parts.push_back({ lane.output, lane.length, lane.blocks });
         return p;
     }

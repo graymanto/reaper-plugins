@@ -476,6 +476,195 @@ bool ReaperHost::buildRack(const std::vector<std::string>& guids) {
     return moved == int(moving.size());
 }
 
+// ---- Parallel chains ----
+
+bool ReaperHost::attach(rack::Chain& chain) {
+    const auto* fx = find(chain.fxGuid);
+    if (!connected() || !fx || fx->self || fx->rack) return false;
+    const int parameter = linkedParameter(*fx, rack::Switching::wetFade), source = rack::firstChainParameter + chain.number;
+    if (parameter < 0) return false;
+    if (ownsLink(fx->address, parameter, source)) return true;
+    if (api->modulated(fx->address, parameter) || api->envelope(api->track(), fx->address, parameter, false)) return false;
+    const bool flipped = rack::chainFlipped(chain.number);
+    return writeLink(fx->address, parameter, source, flipped ? 1 : 0, flipped ? -1 : 1);
+}
+void ReaperHost::release(const rack::Chain& chain) {
+    const auto* fx = find(chain.fxGuid);
+    if (!connected() || !fx) return;
+    const int parameter = linkedParameter(*fx, rack::Switching::wetFade);
+    if (parameter < 0 || !ownsLink(fx->address, parameter, rack::firstChainParameter + chain.number)) return;
+    const double level = api->getValue(api->track(), fx->address, parameter);
+    api->set(fx->address, Api::key(parameter, "plink.active"), "0");
+    api->set(fx->address, Api::key(parameter, "mod.active"), "0");
+    api->setValue(api->track(), fx->address, parameter, level);
+}
+ReaperHost::Link ReaperHost::linkOf(const rack::Chain& chain) const {
+    const auto* fx = find(chain.fxGuid);
+    if (!fx) return Link::missing;
+    const int parameter = linkedParameter(*fx, rack::Switching::wetFade);
+    if (parameter >= 0 && chain.attached && ownsLink(fx->address, parameter, rack::firstChainParameter + chain.number)) return Link::ok;
+    if (parameter < 0 || api->modulated(fx->address, parameter) || api->envelope(api->track(), fx->address, parameter, false)) return Link::conflict;
+    return chain.attached ? Link::lost : Link::released;
+}
+bool ReaperHost::adoptLinked(rack::Chain& chain) const {
+    if (!connected() || !chain.attached || find(chain.fxGuid)) return false;
+    for (const auto& fx : effects) {
+        const int parameter = fx.self ? -1 : linkedParameter(fx, rack::Switching::wetFade);
+        if (parameter < 0 || !ownsLink(fx.address, parameter, rack::firstChainParameter + chain.number)) continue;
+        chain.fxGuid = fx.guid.toStdString();
+        return true;
+    }
+    return false;
+}
+void ReaperHost::keepLink(const rack::Chain& chain) {
+    const auto* fx = find(chain.fxGuid);
+    if (!connected() || !fx) return;
+    const int parameter = linkedParameter(*fx, rack::Switching::wetFade);
+    if (parameter < 0 || !ownsLink(fx->address, parameter, rack::firstChainParameter + chain.number)) return;
+    const double baseline = rack::chainFlipped(chain.number) ? 1 : 0;
+    if (std::abs(api->config(fx->address, Api::key(parameter, "mod.baseline")).getDoubleValue() - baseline) > 1e-4)
+        api->set(fx->address, Api::key(parameter, "mod.baseline"), String(baseline));
+}
+void ReaperHost::rename(const std::string& guid, const String& name) const {
+    if (const auto* fx = find(guid)) api->set(fx->address, "renamed_name", name);
+}
+
+std::string ReaperHost::guidAt(int address) const {
+    char text[64] {};
+    if (const auto* guid = api->fxGuid(api->track(), address)) api->guidToString(guid, text);
+    return text;
+}
+int ReaperHost::childCount(const Path& container) const {
+    return container.empty() ? api->count(api->track()) : api->config(addressOf(container), "container_count").getIntValue();
+}
+// REAPER packs the index at each level into one number, scaled by how many effects are there.
+int ReaperHost::addressOf(const Path& path) const {
+    if (path.size() == 1) return path[0];
+    int address = insideContainer, scale = 1;
+    Path above;
+    for (int index : path) {
+        address += (index + 1) * scale;
+        if (above.size() + 1 == path.size()) break;
+        scale *= childCount(above) + 1;
+        above.push_back(index);
+    }
+    return address;
+}
+bool ReaperHost::locate(const std::string& guid, Path& path) const {
+    const int count = childCount(path);
+    for (int i = 0; i < count; ++i) {
+        path.push_back(i);
+        if (guidAt(addressOf(path)) == guid || locate(guid, path)) return true;
+        path.pop_back();
+    }
+    return false;
+}
+bool ReaperHost::move(const std::string& guid, const std::string& container, int index) {
+    // Every move renumbers the chain, so look both up again each time. REAPER counts places before the
+    // effect leaves its old one, so a move towards the end of the same container can stop one short.
+    for (int attempt = 0; attempt < 2; ++attempt) {
+        Path from, to;
+        if (!locate(guid, from) || (!container.empty() && !locate(container, to))) return false;
+        const bool same = Path(from.begin(), from.end() - 1) == to;
+        const int last = childCount(to) - (same ? 1 : 0), wanted = jlimit(0, last, index);
+        if (same && from.back() == wanted) return true;
+        to.push_back(wanted + attempt);
+        api->moveFx(api->track(), addressOf(from), api->track(), addressOf(to), true);
+        Path now, target;
+        if (!locate(guid, now) || (!container.empty() && !locate(container, target))) return false;
+        if (Path(now.begin(), now.end() - 1) == target && now.back() == wanted) return true;
+    }
+    return false;
+}
+std::string ReaperHost::parent() const {
+    Path self;
+    if (!nested() || !locate(effects[size_t(selfIndex)].guid.toStdString(), self)) return {};
+    self.pop_back();
+    return guidAt(addressOf(self));
+}
+std::vector<std::string> ReaperHost::order(const std::vector<rack::Chain>& chains) const {
+    std::vector<std::string> result;
+    for (const auto& fx : effects)
+        if (std::any_of(chains.begin(), chains.end(), [&](const auto& c) { return c.fxGuid == fx.guid.toStdString(); })) result.push_back(fx.guid.toStdString());
+    return result;
+}
+
+std::string ReaperHost::makeChain(const std::vector<std::string>& guids, const std::vector<rack::Chain>& others, const String& name) {
+    if (!connected()) return {};
+    auto* const track = api->track();
+    const auto container = parent();
+    const auto group = order(others);
+    int index = selfIndex + 1;
+    if (!group.empty()) index = find(group.back())->index + 1;
+    else for (const auto& fx : effects) if (std::find(guids.begin(), guids.end(), fx.guid.toStdString()) != guids.end()) { index = jmax(index, fx.index); break; }
+    // Effects that sit before the new place leave a gap there.
+    for (const auto& fx : effects) if (fx.index < index && std::find(guids.begin(), guids.end(), fx.guid.toStdString()) != guids.end()) --index;
+    std::map<std::string, bool> floating;
+    for (const auto& guid : guids) if (const auto* fx = find(guid)) floating[guid] = api->window(track, fx->address) != nullptr;
+
+    api->holdRefresh(1);
+    std::string made;
+    bool ok = true;
+    if (guids.size() == 1 && api->config(find(guids[0])->address, "container_count").isNotEmpty()) made = guids[0]; // already a container
+    else {
+        const int at = api->addFx(track, "Container", false, -1);
+        ok = at >= 0;
+        if (ok) {
+            made = guidAt(at);
+            if (api->window(track, at)) api->show(track, at, 2);
+            const String channels(int(api->trackInfo(track, "I_NCHAN")));
+            for (const char* key : { "container_nch", "container_nch_in", "container_nch_out" }) api->set(at, key, channels);
+            api->set(at, "renamed_name", name);
+        }
+    }
+    for (size_t i = 0; ok && made != (guids.empty() ? std::string() : guids[0]) && i < guids.size(); ++i) ok = move(guids[i], made, int(i));
+    ok = ok && move(made, container, index);
+    // REAPER opens windows for what it moves. Keep only those that were open before.
+    for (const auto& [guid, was] : floating) {
+        Path path;
+        if (!locate(guid, path)) continue;
+        const int address = addressOf(path);
+        if ((api->window(track, address) != nullptr) != was) api->show(track, address, was ? 3 : 2);
+    }
+    if (Path path; !made.empty() && !floating.count(made) && locate(made, path) && api->window(track, addressOf(path))) api->show(track, addressOf(path), 2);
+    api->holdRefresh(-1);
+    return ok ? made : std::string();
+}
+
+bool ReaperHost::chainsTidy(const std::vector<rack::Chain>& chains) const {
+    const auto group = order(chains);
+    for (size_t i = 0; i < group.size(); ++i) {
+        const auto* fx = find(group[i]);
+        if (fx->index != find(group[0])->index + int(i) || fx->index < selfIndex) return false;
+        if ((api->config(fx->address, "parallel").getIntValue() != 0) != (i > 0)) return false;
+    }
+    return true;
+}
+void ReaperHost::tidyChains(const std::vector<rack::Chain>& chains) {
+    const auto group = order(chains);
+    if (group.empty()) return;
+    const auto container = parent(), self = effects[size_t(selfIndex)].guid.toStdString();
+    std::string previous = find(group[0])->index < selfIndex ? self : group[0];
+    api->holdRefresh(1);
+    for (size_t i = 0; i < group.size(); ++i) {
+        if (Path before, now; group[i] != previous && locate(previous, before) && locate(group[i], now))
+            move(group[i], container, before.back() + (now.back() > before.back() ? 1 : 0));
+        previous = group[i];
+        if (Path path; locate(group[i], path)) api->set(addressOf(path), "parallel", i > 0 ? "1" : "0");
+    }
+    api->holdRefresh(-1);
+}
+void ReaperHost::retireChain(const std::string& guid, const std::vector<rack::Chain>& others) {
+    Path path;
+    if (!connected() || !locate(guid, path)) return;
+    const int address = addressOf(path);
+    api->setEnabled(api->track(), address, false);
+    api->set(address, "parallel", "0");
+    if (const int wet = api->findParam(api->track(), address, ":wet"); wet >= 0) api->setValue(api->track(), address, wet, 1);
+    const auto group = order(others);
+    if (Path last; !group.empty() && locate(group.back(), last) && last.back() > path.back()) move(guid, parent(), last.back());
+}
+
 ReaperHost::Midi ReaperHost::midiPatterns() const {
     if (!connected()) return Midi::taken;
     const int self = effects[size_t(selfIndex)].address;

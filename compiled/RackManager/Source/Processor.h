@@ -47,9 +47,21 @@ public:
     void applyFrom(const rack::Sequence& before, rack::Sequence next, const juce::String& name);
     // Lanes and macro targets by output number; none for neither, all for every one.
     static constexpr int none = -2, all = -1;
-    void reconnect(int lane, int target);
+    void reconnect(int lane, int target, int chain = none);
     // Moves this plugin and these effects into a new container, once the editor is out of the way.
     void buildRack(std::vector<std::string> guids) { rackToBuild = std::move(guids); }
+    // Parallel chains. Adding and removing them rearranges the FX chain, which REAPER's undo covers and ours
+    // doesn't, so both wait for the timer, like buildRack().
+    void addChain(std::vector<std::string> effects) { chainWork = { ChainWork::add, std::move(effects), 0 }; }
+    void removeChain(int number) { chainWork = { ChainWork::remove, {}, number }; }
+    void tidyChains() { chainWork = { ChainWork::tidy, {}, 0 }; }
+    bool chainsTidy() const noexcept { return tidy; }
+    ReaperHost::Link chainLink(int number) const { return chainLinks[size_t(number)]; }
+    float chainLevel(int number) const; // what is sounding now
+    double chainPosition() const;       // where the blend is set, or is for the open pattern
+    double chainFraction(double fraction) const { return scratch->chainAtFraction(fraction); }
+    int patternShown() const { return timelineOpen() ? chosenPattern() : model.pattern; }
+
     // Patterns, by number from 0. Choosing one plays it, through the automatable Pattern parameter.
     // Opening one shows it for editing, which isn't an edit to undo.
     void choosePattern(int number);
@@ -72,7 +84,8 @@ public:
     juce::AudioParameterBool* enabled = nullptr;
     std::array<MacroParameter*, rack::maxMacros> macros {};
     juce::AudioParameterInt* pattern = nullptr;
-    bool showMacros = true, follow = true; // saved with the project, but not edits to undo
+    juce::AudioParameterFloat* chain = nullptr;
+    bool showMacros = true, showChains = false, follow = true; // saved with the project, but not edits to undo
 
 private:
     void timerCallback() override;
@@ -83,17 +96,24 @@ private:
     void changeLinks(const rack::Sequence& from, rack::Sequence& to, const juce::String& name);
     void restOutputs();
     void restTargets();
+    void restChains();
+    void setChainOutputs(const rack::Snapshot&, const rack::Snapshot::ChainMix&);
+    juce::String chainText(float position) const;
+    struct ChainWork { enum { nothing, add, remove, tidy } kind = nothing; std::vector<std::string> effects; int number = 0; };
+    void changeChains(const ChainWork&);
     void adopt(const rack::Sequence&);
     std::array<float, rack::maxMacros> knobs() const;
 
     // Parameter order is saved in projects as link sources: outputs first, and only ever add at the end.
     std::array<juce::AudioParameterFloat*, rack::maxLanes> outputs {};
     std::array<juce::AudioParameterFloat*, rack::maxTargets> targetOutputs {};
+    std::array<juce::AudioParameterFloat*, rack::maxChains> chainOutputs {};
     static constexpr int tagParameter = rack::maxLanes + 1;
     const juce::String tag = juce::Uuid().toString();
 
     juce::CriticalSection namesLock; // the host may ask for a pattern's name from any thread
     std::array<juce::String, rack::maxPatterns> patternNames;
+    std::array<juce::String, rack::maxChains> chainNames; // empty where there is no chain
 
     juce::CriticalSection modelLock; // the host may ask for the state from another thread
     rack::Sequence model;
@@ -101,6 +121,9 @@ private:
     rack::History<rack::Sequence> history;
     std::vector<ReaperHost::Link> links;
     std::array<ReaperHost::Link, rack::maxTargets> targetLinks {};
+    std::array<ReaperHost::Link, rack::maxChains> chainLinks {};
+    ChainWork chainWork;
+    bool tidy = true;
     int ticksUntilScan = 0;
     bool fromMidi = false;
     std::vector<std::string> rackToBuild;
@@ -111,6 +134,7 @@ private:
     unsigned playingRevision = 0;
     rack::Engine engine;
     rack::PatternSwitch patternSwitch;
+    rack::ChainBlend chainBlend;
     std::atomic<int> playingNow { 0 };
     std::atomic<juce::uint32> lastProcessed { 0 };
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(RackProcessor)

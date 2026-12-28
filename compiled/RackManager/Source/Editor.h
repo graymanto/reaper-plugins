@@ -3,6 +3,7 @@
 #include <map>
 #include <set>
 #include "MacroView.h"
+#include "ChainView.h"
 #include "Picker.h"
 #include "PatternBar.h"
 
@@ -104,18 +105,20 @@ private:
     void openPicker();
     void mapParameters(int macro);
     void buildRack();
+    void pickForChain();
     void select(int macro); // -1 shows the lanes
     void showMenu();
     RackProcessor& plugin;
     theme::Look look;
     LaneView lanes;
     MacroStrip strip;
+    ChainStrip chains;
     PatternBar patterns;
     MacroPanel panel;
     Picker picker;
     Navigator navigator { lanes };
     juce::ComboBox length, grid;
-    juce::TextButton enabled, showMacros { "Macros" }, build { "Build rack" }, menu { "..." }, add { "+ Add FX" }, undo { "Undo" }, redo { "Redo" }, zoomOut { "-" }, zoomIn { "+" }, fit { "Fit" };
+    juce::TextButton enabled, showMacros { "Macros" }, showChains { "Chains" }, build { "Build rack" }, menu { "..." }, add { "+ Add FX" }, undo { "Undo" }, redo { "Redo" }, zoomOut { "-" }, zoomIn { "+" }, fit { "Fit" };
     juce::TooltipWindow tooltips { this, 600 };
     juce::String track, position, status;
     unsigned shown = ~0u;

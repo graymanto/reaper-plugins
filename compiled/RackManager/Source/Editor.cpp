@@ -627,10 +627,10 @@ void RackEditor::Navigator::paint(Graphics& g) {
 }
 void RackEditor::Navigator::mouseDrag(const MouseEvent& e) { view.showFraction(double(e.x) / getWidth() - view.viewFraction() / 2); repaint(); }
 
-RackEditor::RackEditor(RackProcessor& p) : AudioProcessorEditor(&p), plugin(p), lanes(p), strip(p), patterns(p), panel(p) {
+RackEditor::RackEditor(RackProcessor& p) : AudioProcessorEditor(&p), plugin(p), lanes(p), strip(p), chains(p), patterns(p), panel(p) {
     setLookAndFeel(&look);
     setWantsKeyboardFocus(true);
-    for (auto* c : std::initializer_list<Component*> { &enabled, &menu, &length, &grid, &add, &lanes, &undo, &redo, &navigator, &zoomOut, &zoomIn, &fit, &strip, &patterns, &showMacros, &build }) addAndMakeVisible(c);
+    for (auto* c : std::initializer_list<Component*> { &enabled, &menu, &length, &grid, &add, &lanes, &undo, &redo, &navigator, &zoomOut, &zoomIn, &fit, &strip, &chains, &patterns, &showMacros, &showChains, &build }) addAndMakeVisible(c);
     addChildComponent(panel);
     addChildComponent(picker);
     for (int n : bars) length.addItem(String(n) + (n == 1 ? " bar" : " bars"), n);
@@ -662,6 +662,9 @@ RackEditor::RackEditor(RackProcessor& p) : AudioProcessorEditor(&p), plugin(p), 
     enabled.setTooltip("Off puts every sequenced effect back as it was, and keeps your blocks. Macros keep working.");
     showMacros.onClick = [this] { plugin.showMacros = !plugin.showMacros; if (!plugin.showMacros) select(-1); resized(); };
     showMacros.setTooltip("Show or hide the macro knobs");
+    showChains.onClick = [this] { plugin.showChains = !plugin.showChains; resized(); };
+    showChains.setTooltip("Show or hide parallel chains, to switch and blend between");
+    chains.onPick = [this] { pickForChain(); };
     build.onClick = [this] { buildRack(); };
     build.setTooltip("Move Rack Manager and the effects you choose into one REAPER container");
     strip.onSelect = [this](int macro) { select(macro == panel.macro() ? -1 : macro); };
@@ -724,12 +727,40 @@ void RackEditor::openPicker() {
     picker.open(std::move(request));
 }
 
+void RackEditor::pickForChain() {
+    plugin.refreshHost();
+    const auto chain = plugin.host.chain();
+    const auto& s = plugin.sequence();
+    Picker::Request request { "New chain", "These move into one container, in order.", "Search this FX chain", "Use", "FX", {}, int(chain.size()), {} };
+    for (const auto& fx : chain) {
+        Picker::Row row { String(fx.index + 1).paddedLeft('0', 2), fx.name, fx.kind + (fx.enabled ? "" : " - bypassed"), {}, false };
+        const auto guid = fx.guid.toStdString();
+        const auto controls = [&](const auto& item) { return item.fxGuid == guid; };
+        if (fx.self) row.reason = "This plugin";
+        else if (fx.rack) row.reason = "Another Rack Manager";
+        else if (fx.instrument) row.reason = "Instrument";
+        else if (std::any_of(s.chains.begin(), s.chains.end(), controls)) row.reason = "Already a chain";
+        // Links only reach effects beside this plugin, not ones inside another container.
+        else if (std::any_of(s.lanes.begin(), s.lanes.end(), controls)) row.reason = "Has a lane";
+        else if (std::any_of(s.macros.begin(), s.macros.end(), [&](const auto& m) { return std::any_of(m.targets.begin(), m.targets.end(), controls); })) row.reason = "Used by a macro";
+        request.rows.push_back(std::move(row));
+    }
+    request.done = [this, chain](const std::vector<int>& picked) {
+        std::vector<std::string> guids;
+        for (int i : picked) guids.push_back(chain[size_t(i)].guid.toStdString());
+        plugin.addChain(std::move(guids));
+    };
+    select(-1);
+    picker.open(std::move(request));
+}
+
 void RackEditor::buildRack() {
     plugin.refreshHost();
     const auto chain = plugin.host.chain();
     std::set<std::string> used;
     for (const auto& lane : plugin.sequence().lanes) used.insert(lane.fxGuid);
     for (const auto& macro : plugin.sequence().macros) for (const auto& target : macro.targets) used.insert(target.fxGuid);
+    for (const auto& c : plugin.sequence().chains) used.insert(c.fxGuid);
     const auto uses = [&](const ReaperHost::Fx& fx) { return used.count(fx.guid.toStdString()) > 0; };
     const bool any = std::any_of(chain.begin(), chain.end(), uses);
     const auto self = std::find_if(chain.begin(), chain.end(), [](const auto& fx) { return fx.self; });
@@ -781,13 +812,14 @@ void RackEditor::showMenu() {
     PopupMenu m;
     const bool any = !plugin.sequence().lanes.empty();
     const auto& knobs = plugin.sequence().macros;
-    const bool linked = any || std::any_of(knobs.begin(), knobs.end(), [](const auto& macro) { return !macro.targets.empty(); });
+    const bool linked = any || !plugin.sequence().chains.empty() || std::any_of(knobs.begin(), knobs.end(), [](const auto& macro) { return !macro.targets.empty(); });
     const auto all = [this](const String& name, std::function<void(rack::Lane&, const rack::Sequence&)> f, bool macros = false) {
         return [safe = SafePointer<RackEditor>(this), name, f, macros] {
             if (!safe) return;
             auto next = safe->plugin.sequence();
             for (auto& lane : next.lanes) f(lane, next);
             if (macros) for (auto& macro : next.macros) for (auto& target : macro.targets) target.attached = false;
+            if (macros) for (auto& c : next.chains) c.attached = false;
             safe->plugin.apply(std::move(next), name);
         };
     };
@@ -807,9 +839,15 @@ void RackEditor::showMenu() {
             if (!safe) return;
             auto next = safe->plugin.sequence(); next.clearSong(); safe->plugin.apply(std::move(next), "Clear timeline"); });
     }
+    if (sequence.chains.size() > 1) {
+        m.addSectionHeader("Chains");
+        m.addItem("Keep loudness even between unrelated sounds", true, sequence.constantPower, [safe = SafePointer<RackEditor>(this)] {
+            if (!safe) return;
+            auto next = safe->plugin.sequence(); next.constantPower = !next.constantPower; safe->plugin.apply(std::move(next), "Chain blend curve"); });
+    }
     m.addSectionHeader("Before removing Rack Manager while playing");
     m.addItem("Release all effects", linked, false, all("Release all effects", [](auto& l, const auto&) { l.attached = false; }, true));
-    m.addItem("Connect all effects", linked, false, [safe = SafePointer<RackEditor>(this)] { if (safe) safe->plugin.reconnect(RackProcessor::all, RackProcessor::all); });
+    m.addItem("Connect all effects", linked, false, [safe = SafePointer<RackEditor>(this)] { if (safe) safe->plugin.reconnect(RackProcessor::all, RackProcessor::all, RackProcessor::all); });
     m.addSeparator();
     m.addItem("Clear all lanes", any, false, all("Clear all lanes", [](auto& l, const auto&) { l.blocks.clear(); }));
     m.setLookAndFeel(&look);
@@ -836,6 +874,7 @@ void RackEditor::updateControls() {
     enabled.setToggleState(plugin.enabled->get(), dontSendNotification);
     enabled.setButtonText(plugin.enabled->get() ? "Sequencer on" : "Sequencer off");
     showMacros.setToggleState(plugin.showMacros, dontSendNotification);
+    showChains.setToggleState(plugin.showChains, dontSendNotification);
     undo.setEnabled(plugin.canUndo());
     redo.setEnabled(plugin.canRedo());
     add.setEnabled(plugin.host.connected() && int(s.lanes.size()) < rack::maxLanes);
@@ -853,8 +892,9 @@ void RackEditor::timerCallback() {
     if (plugin.follow && !plugin.timelineOpen() && !lanes.busy() && plugin.playingPattern() != plugin.sequence().pattern && plugin.playingPattern() == plugin.chosenPattern()
         && plugin.sequence().hasPattern(plugin.playingPattern())) { plugin.openPattern(plugin.playingPattern()); lanes.fit(); }
     if (lanes.isVisible()) { lanes.tick(transport); patterns.tick(); }
-    if (strip.isVisible() != plugin.showMacros) resized(); // changed by loading a project
+    if (strip.isVisible() != plugin.showMacros || chains.isVisible() != plugin.showChains) resized(); // changed by loading a project
     strip.repaint();
+    if (chains.isVisible()) chains.tick();
     panel.tick();
     if (shown != plugin.revision() || enabled.getToggleState() != plugin.enabled->get()) shown = plugin.revision();
     updateControls();
@@ -892,14 +932,17 @@ void RackEditor::resized() {
     enabled.setBounds(getWidth() - 178, 14, 120, 30);
     length.setBounds(58, 69, 104, 30);
     grid.setBounds(218, 69, 118, 30);
-    add.setBounds(354, 69, 96, 30);
-    showMacros.setBounds(458, 69, 84, 30);
-    build.setBounds(550, 69, 92, 30);
+    add.setBounds(354, 69, 88, 30);
+    showMacros.setBounds(450, 69, 74, 30);
+    showChains.setBounds(530, 69, 74, 30);
+    build.setBounds(612, 69, 86, 30);
     const int utility = getHeight() - 32 - 42;
     const bool mapping = panel.macro() >= 0;
     int top = 124;
     strip.setVisible(plugin.showMacros);
     if (plugin.showMacros) { strip.setBounds(18, top, getWidth() - 36, MacroStrip::height); top += MacroStrip::height + 10; }
+    chains.setVisible(plugin.showChains);
+    if (plugin.showChains) { chains.setBounds(18, top, getWidth() - 36, ChainStrip::height); top += ChainStrip::height + 10; }
     patterns.setVisible(!mapping);
     if (!mapping) { patterns.setBounds(18, top, getWidth() - 36, PatternBar::height); top += PatternBar::height + 8; }
     const Rectangle<int> work(18, top, getWidth() - 36, utility - top - 6);

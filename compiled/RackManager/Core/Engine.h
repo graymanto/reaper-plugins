@@ -19,6 +19,13 @@ struct Snapshot {
     struct LoopData { Tick length = 0; int first = 0, count = 0; };
     struct TargetData { int macro = -1; double from = 0, to = 1, curve = 0; }; // macro is -1 when unused
     std::array<TargetData, maxTargets> targets {};
+    struct ChainData { bool used = false; float level = 1; };
+    std::array<ChainData, maxChains> chains {}; // by number
+    ChainSource chainSource = ChainSource::selector;
+    int chainMacro = 0;
+    double chainFadeMs = 0;
+    bool constantPower = false;
+    std::array<double, maxPatterns> chainAt {}; // by pattern
     bool anySolo = false;
     Tick origin = 0;
     std::array<LaneData, maxLanes> outputs {}; // by output number, not display order
@@ -67,6 +74,16 @@ struct Snapshot {
                     && !add(other.number, part.output, part.length > 0 ? part.length : other.length, part.blocks)) return false;
         }
         std::copy_n(seen.begin(), maxPatterns, target.patterns.begin());
+        for (const auto& c : source.chains) {
+            if (c.number < 0 || c.number >= maxChains || target.chains[std::size_t(c.number)].used) return false;
+            target.chains[std::size_t(c.number)] = { true, float(std::clamp(c.level, 0.0, 1.0)) };
+        }
+        target.chainSource = source.chainSource;
+        target.chainMacro = std::clamp(source.chainMacro, 0, maxMacros - 1);
+        target.chainFadeMs = std::isfinite(source.chainFadeMs) ? std::max(0.0, source.chainFadeMs) : 0.0;
+        target.constantPower = source.constantPower;
+        if (source.pattern < maxPatterns) target.chainAt[std::size_t(source.pattern)] = source.chainAt;
+        for (const auto& other : source.others) if (other.number < maxPatterns) target.chainAt[std::size_t(other.number)] = other.chainAt;
         for (int m = 0; m < maxMacros; ++m) for (const auto& t : source.macros[std::size_t(m)].targets) {
             if (t.output < 0 || t.output >= maxTargets) return false;
             auto& out = target.targets[std::size_t(t.output)];
@@ -80,6 +97,45 @@ struct Snapshot {
     float targetValue(int output, const std::array<float, maxMacros>& knobs, float unused) const noexcept {
         const auto& t = targets[std::size_t(output)];
         return t.macro < 0 ? unused : float(valueAt(t.from, t.to, t.curve, double(knobs[std::size_t(t.macro)])));
+    }
+
+    // Where the blend should be, or 0 to leave it alone. A macro sweeps evenly from the first chain to the last.
+    double chainPosition(double selector, const std::array<float, maxMacros>& knobs, int pattern) const noexcept {
+        if (chainSource == ChainSource::selector) return selector;
+        if (chainSource == ChainSource::pattern) return patterns[std::size_t(pattern)] ? chainAt[std::size_t(pattern)] : 0;
+        return chainAtFraction(double(knobs[std::size_t(chainMacro)]));
+    }
+    double chainAtFraction(double fraction) const noexcept {
+        std::array<int, maxChains> stops {};
+        int count = 0;
+        for (int n = 0; n < maxChains; ++n) if (chains[std::size_t(n)].used) stops[std::size_t(count++)] = n + 1;
+        if (count == 0) return 0;
+        const double x = std::clamp(fraction, 0.0, 1.0) * (count - 1);
+        const int first = std::min(int(x), count - 1), next = std::min(first + 1, count - 1);
+        return stops[std::size_t(first)] + (x - first) * (stops[std::size_t(next)] - stops[std::size_t(first)]);
+    }
+    using ChainMix = std::array<float, maxChains>;
+    // Shares that add up to 1, between the nearest chains either side. Numbers with no chain are skipped over.
+    ChainMix chainMix(double position) const noexcept {
+        ChainMix mix {};
+        int below = -1, above = -1;
+        for (int n = 0; n < maxChains; ++n) if (chains[std::size_t(n)].used) {
+            if (n + 1 <= position) below = n;
+            else if (above < 0) above = n;
+        }
+        if (below < 0 || above < 0) { if (below >= 0 || above >= 0) mix[std::size_t(std::max(below, above))] = 1; return mix; }
+        const double share = (position - (below + 1)) / (above - below);
+        mix[std::size_t(below)] = float(1 - share);
+        mix[std::size_t(above)] = float(share);
+        return mix;
+    }
+    float chainLevel(int number, float share) const noexcept {
+        const auto& c = chains[std::size_t(number)];
+        return c.used ? c.level * (constantPower ? std::sqrt(share) : share) : 0.0f;
+    }
+    float chainOutput(int number, float share) const noexcept {
+        const float level = chainLevel(number, share);
+        return chainFlipped(number) && chains[std::size_t(number)].used ? 1 - level : level;
     }
 
     enum class State { resting, off, on };
@@ -141,6 +197,28 @@ private:
     int active = 0;
     bool wasRunning = false;
     double lastBar = 0, lastQuarters = 0;
+};
+
+// Moves the mix towards where it should be, so that jumping between chains is a crossfade.
+class ChainBlend {
+public:
+    void prepare(double sampleRate) noexcept { rate = sampleRate > 0 ? sampleRate : 44100.0; settled = false; }
+    const Snapshot::ChainMix& process(const Snapshot& s, double position, int samples) noexcept {
+        if (!(position > 0)) return mix; // includes NaN
+        const auto target = s.chainMix(position);
+        float furthest = 0;
+        for (std::size_t n = 0; n < mix.size(); ++n) furthest = std::max(furthest, std::abs(target[n] - mix[n]));
+        const double step = s.chainFadeMs > 0 ? samples / (s.chainFadeMs * 0.001 * rate) : 1;
+        // Every share covers the same fraction of its way, so they still add up to 1.
+        if (!settled || double(furthest) <= step) mix = target;
+        else for (std::size_t n = 0; n < mix.size(); ++n) mix[n] += (target[n] - mix[n]) * float(step / double(furthest));
+        settled = true;
+        return mix;
+    }
+private:
+    double rate = 44100;
+    bool settled = false;
+    Snapshot::ChainMix mix {};
 };
 
 class Engine {

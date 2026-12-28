@@ -67,6 +67,21 @@ public:
     bool nested() const noexcept { return selfIndex >= 0 && effects[size_t(selfIndex)].address >= insideContainer; }
     bool buildRack(const std::vector<std::string>& guids);
 
+    // Parallel chains. Releasing one leaves it at its present level.
+    bool attach(rack::Chain&);
+    void release(const rack::Chain&);
+    Link linkOf(const rack::Chain&) const;
+    bool adoptLinked(rack::Chain&) const;
+    void keepLink(const rack::Chain&); // moving a container can change the link's own values
+    void rename(const std::string& guid, const juce::String& name) const;
+    // These change the FX chain, so scan again afterwards, and never call them from the editor.
+    // A new container beside the other chains, holding these effects. Empty if it failed.
+    std::string makeChain(const std::vector<std::string>& effects, const std::vector<rack::Chain>& others, const juce::String& name);
+    // Chains only mix properly side by side, all but the first set to run in parallel.
+    bool chainsTidy(const std::vector<rack::Chain>&) const;
+    void tidyChains(const std::vector<rack::Chain>&);
+    void retireChain(const std::string& guid, const std::vector<rack::Chain>& others); // bypasses it, after the others
+
     // REAPER can drive our Pattern parameter from MIDI program changes: program 1 picks pattern 1.
     enum class Midi { off, on, taken }; // taken: the parameter already has automation or modulation
     Midi midiPatterns() const;
@@ -97,5 +112,14 @@ private:
     // source is the number of the plugin parameter that drives the link.
     bool ownsLink(int address, int parameter, int source) const;
     bool writeLink(int address, int parameter, int source, double baseline, double scale);
+    // Places anywhere on the track, however deeply nested: an index at each level.
+    using Path = std::vector<int>;
+    std::string guidAt(int address) const;
+    int childCount(const Path& container) const; // an empty path is the track itself
+    int addressOf(const Path&) const;
+    bool locate(const std::string& guid, Path&) const;
+    bool move(const std::string& guid, const std::string& container, int index); // an empty container is the track
+    std::string parent() const; // the container this plugin is in, if any
+    std::vector<std::string> order(const std::vector<rack::Chain>&) const; // as they stand in the FX chain
     int linkedParameter(const Fx&, rack::Switching) const;
 };

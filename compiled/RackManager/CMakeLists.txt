@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(RackManager VERSION 0.5.0 LANGUAGES C CXX)
+project(RackManager VERSION 0.6.0 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 option(RACK_BUILD_PLUGIN "Build the JUCE VST3" ON)
@@ -30,7 +30,7 @@ if(RACK_BUILD_PLUGIN)
         NEEDS_MIDI_INPUT FALSE
         NEEDS_MIDI_OUTPUT FALSE
         COPY_PLUGIN_AFTER_BUILD FALSE)
-    target_sources(RackManager PRIVATE Source/Processor.cpp Source/Editor.cpp Source/MacroView.cpp Source/Picker.cpp Source/PatternBar.cpp Source/ReaperHost.cpp)
+    target_sources(RackManager PRIVATE Source/Processor.cpp Source/Editor.cpp Source/MacroView.cpp Source/Picker.cpp Source/PatternBar.cpp Source/ChainView.cpp Source/ReaperHost.cpp)
     target_include_directories(RackManager SYSTEM PRIVATE
         "${JUCE_MODULES_DIR}/juce_audio_processors/format_types/VST3_SDK"
         "${JUCE_MODULES_DIR}/../examples/Plugins/extern")

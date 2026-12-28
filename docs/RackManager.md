@@ -1,6 +1,6 @@
 # Rack Manager design
 
-**Status:** version 0.5 is a working VST3 with the loop sequencer, patterns, a song timeline, macros and the "Build rack" button. See the [guide](../compiled/RackManager/README.md).
+**Status:** version 0.6 is a working VST3 with the loop sequencer, patterns, a song timeline, macros, parallel chains and the "Build rack" button. See the [guide](../compiled/RackManager/README.md).
 
 Rack Manager is the REAPER equivalent of an Ableton Rack or a Bitwig container. It sits in a REAPER 7 FX container and gives you macros for the effects inside, plus a step sequencer that switches those effects on and off in the style of Infiltrator 2. Turning effects on and off in REAPER is fiddly, and the sequencer is the main reason for building this first.
 
@@ -15,7 +15,8 @@ Items marked **agreed** were chosen on 12 December 2026. The rest are proposals 
 | "Build rack" button | 1 | Built |
 | Several patterns, switchable by automation or MIDI | 1 | Built |
 | Song timeline | 1 | Built |
-| Chain selector for parallel chains | 2 | Agreed as a later step |
+| Switching and blending parallel chains | 1 | Built |
+| Choosing chains by key or velocity | Not assigned | Left out unless needed |
 | Rack presets that keep their mappings | Not assigned | On the roadmap |
 
 ## Where it can sit
@@ -141,7 +142,23 @@ Effects inside a container use REAPER 7's container addresses. A link between tw
 
 ## Chain selector
 
-Version 2. It switches or crossfades parallel chains by key, velocity or a selector value, by driving each chain's Wet parameter.
+Up to 8 parallel chains to switch or blend. The original idea also chose chains by key and velocity. That's left out, because the main use is switching and blending (**agreed**).
+
+Each chain is a REAPER container, with every one after the first set to run in parallel. Rack Manager drives each container's Wet through its own read-only output. Measured in REAPER with a constant signal:
+
+- Wet on a parallel container is a plain level. At 0 it's silent, with no dry signal leaking through, and the chains' outputs add up.
+- A linked Wet moves smoothly, without steps.
+- An empty container passes the clean signal.
+- If every parallel chain is bypassed, the dry signal passes.
+
+Design choices:
+
+- **One blend position** from 1 to 8. Whole numbers are single chains, and fractions mix the two neighbours. Numbers never change, so removing a chain can't redirect automation.
+- **Three things can move it:** the Chain parameter, a macro or the pattern.
+- **Shares add up to 1** by default, which suits chains that share a source. A constant-power option suits unrelated sounds. A jump is a crossfade, 20 ms by default.
+- **Chain 1's link is inverted.** An offline plugin sends 0, so chain 1 then plays alone, rather than all chains or none.
+- **The first chain made from effects gets an empty Clean chain beside it**, and the new chain is selected, so the sound doesn't change.
+- **Removing a chain deletes nothing.** Its container is bypassed and moved after the others.
 
 ## Timing test
 
@@ -307,6 +324,27 @@ Run on 28 December 2026 with 0.5 builds, in a song with three regions and a chan
 
 Not tested in REAPER: Play timeline (covered by the engine tests), songs with tempo changes, and very long projects.
 
+## Chain tests
+
+Run on 28 December 2026 with 0.6 builds. The test signal was constant, and one chain multiplied it by 4, so each blend has a known level.
+
+| Check | Result |
+| --- | --- |
+| Offline render with Chain automated: each chain alone, halfway, and a two-second sweep | Levels within 0.2% |
+| Jump between chains | A 20 ms crossfade with no step above 0.1% of full level |
+| Driven by pattern, in a rack | 3 of 3 changes right, starting within 6 ms of the bar line |
+| Driven by a macro across three chains, in a rack | Levels within 1% |
+| 20 ms of latency in one chain, blended with Clean | REAPER lined them up: one edge at the right place, not two |
+| Add chains from one effect, from two, and empty, on a track and in a rack | Structure, order and links correct |
+| Remove a chain | Bypassed and moved after the others |
+| REAPER undo and redo of adding and removing | Structure, links and levels correct |
+| Build rack with chains | Chains stay parallel and linked |
+| An effect moved between the chains | Rack Manager offers the repair, and it works |
+| Save and reopen, on a track and in a rack | Everything correct, and the project isn't marked as changed |
+| Projects saved by earlier builds | Open unchanged, with links intact |
+
+Not tested in REAPER: blending by ear on real music, renaming a chain, chain levels and the even-loudness option (both covered by the engine tests), using an existing container as a chain, removing Rack Manager while chains are in use, and Windows.
+
 ## Next steps
 
-1. Add the chain selector (version 2).
+1. Rack presets that keep their mappings.

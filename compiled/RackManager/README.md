@@ -1,8 +1,8 @@
 # Rack Manager
 
-A REAPER plugin that switches the effects in its FX chain on and off in time with your project, and gives you eight macro knobs that each control many parameters. Draw blocks on a looping grid: an effect is on inside its blocks and off between them.
+A REAPER plugin that switches the effects in its FX chain on and off in time with your project, blends between parallel effect chains, and gives you eight macro knobs that each control many parameters. Draw blocks on a looping grid: an effect is on inside its blocks and off between them.
 
-This is version 0.5. The [design](../../docs/RackManager.md) covers how it works, the test results and what comes next.
+This is version 0.6. The [design](../../docs/RackManager.md) covers how it works, the test results and what comes next.
 
 ## Use it
 
@@ -62,6 +62,31 @@ For the few songs where patterns aren't enough, such as one delay throw in the l
 - **To hand a lane back to its patterns**, clear it on the timeline, from the lane menu (⋮).
 - **Play timeline** and **Clear timeline** are in the ⋯ menu once there's something on it.
 - Blocks stay where you drew them. Moving a region in REAPER doesn't move them.
+
+## Chains
+
+Chains are alternative sets of effects that run side by side. You can switch between them or blend them. **Chains** in the toolbar shows or hides them.
+
+1. Click **+ Add chain**, choose **From effects in this chain...** and tick the effects. They move into a REAPER container of their own. The first time, you also get **Clean**, a chain with no effects.
+2. Add up to eight chains, from existing effects or empty. Double-click a chain to open it in REAPER and add effects to it.
+3. Click a chain to hear it alone, or drag the slider under the chains to blend from one to the next.
+
+The first list on the right sets what moves the blend:
+
+- **Chain control:** the slider, which is also a **Chain** parameter you can automate in REAPER. Chain 1 is at 1, chain 2 at 2, and 1.5 is an even mix of the two.
+- **A macro:** 0% is the first chain and 100% the last. The same macro can still control its mapped parameters.
+- **Pattern:** each pattern remembers its own chain or blend.
+
+Good to know:
+
+- **Crossfade** sets how long a jump between chains takes, from 5 ms to 2 s.
+- Only neighbouring chains blend, and their shares always add up to 100%. If the sound dips halfway between two very different chains, turn on **Keep loudness even between unrelated sounds** in the ⋯ menu.
+- A chain's menu (⋮) has rename, level and remove. Removing a chain keeps its container, bypassed and placed after the others. The other chains keep their numbers, so automation stays right.
+- The chains must stay next to each other in REAPER. If something gets between them, **Put side by side** appears and fixes it.
+- An effect used by a lane or macro can't move into a chain, because Rack Manager only controls effects beside it. To sequence effects inside a chain, add another Rack Manager in there. A whole chain can also be a lane.
+- Every chain keeps running, even when silent, so its tails carry on and its CPU use doesn't drop.
+- Chains work while stopped, and with **Sequencer off**.
+- To undo adding or removing a chain, use REAPER's undo. It clears Rack Manager's own undo history.
 
 ## Macros
 

@@ -33,6 +33,20 @@ inline juce::ValueTree toTree(const Sequence& s) {
     root.setProperty("openName", juce::String(juce::CharPointer_UTF8(s.patternName.c_str())), nullptr);
     root.setProperty("switchAtBar", s.switchAtBar, nullptr);
     root.setProperty("playTimeline", s.playSong, nullptr);
+    root.setProperty("chainSource", int(s.chainSource), nullptr);
+    root.setProperty("chainMacro", s.chainMacro, nullptr);
+    root.setProperty("chainFadeMs", s.chainFadeMs, nullptr);
+    root.setProperty("constantPower", s.constantPower, nullptr);
+    root.setProperty("chainAt", s.chainAt, nullptr);
+    for (const auto& c : s.chains) {
+        juce::ValueTree node("Chain");
+        const std::pair<const char*, juce::var> properties[] {
+            { "slot", c.number }, { "fx", juce::String(juce::CharPointer_UTF8(c.fxGuid.c_str())) },
+            { "name", juce::String(juce::CharPointer_UTF8(c.name.c_str())) }, { "colour", juce::int64(c.colour) },
+            { "level", c.level }, { "attached", c.attached } };
+        for (const auto& [name, value] : properties) node.setProperty(name, value, nullptr);
+        root.addChild(node, -1, nullptr);
+    }
     for (const auto& lane : s.lanes) {
         juce::ValueTree node("Lane");
         const std::pair<const char*, juce::var> properties[] {
@@ -50,7 +64,7 @@ inline juce::ValueTree toTree(const Sequence& s) {
         juce::ValueTree node("Pattern");
         const std::pair<const char*, juce::var> properties[] {
             { "number", other.number }, { "name", juce::String(juce::CharPointer_UTF8(other.name.c_str())) },
-            { "length", juce::int64(other.length) }, { "numerator", other.numerator }, { "denominator", other.denominator } };
+            { "length", juce::int64(other.length) }, { "numerator", other.numerator }, { "denominator", other.denominator }, { "chainAt", other.chainAt } };
         for (const auto& [name, value] : properties) node.setProperty(name, value, nullptr);
         for (const auto& part : other.parts) {
             juce::ValueTree child("Part");
@@ -101,6 +115,24 @@ inline bool fromTree(const juce::ValueTree& root, Sequence& result) {
     s.playSong = root.getProperty("playTimeline", true);
     s.patternName = root["openName"].toString().substring(0, 200).toStdString();
     s.switchAtBar = root.getProperty("switchAtBar", true);
+    s.chainSource = ChainSource(int(number(root["chainSource"], 0, 2, 0)));
+    s.chainMacro = int(number(root["chainMacro"], 0, maxMacros - 1, 0));
+    s.chainFadeMs = number(root["chainFadeMs"], 0, 10000, 20);
+    s.constantPower = root["constantPower"];
+    s.chainAt = number(root["chainAt"], 1, maxChains, 1);
+    for (const auto& node : root) {
+        Chain c;
+        c.number = int(node.getProperty("slot", -1));
+        if (!node.hasType("Chain") || c.number < 0 || c.number >= maxChains
+            || std::any_of(s.chains.begin(), s.chains.end(), [&](const Chain& other) { return other.number == c.number; })) continue;
+        c.fxGuid = node["fx"].toString().toStdString();
+        c.name = node["name"].toString().substring(0, 200).toStdString();
+        c.colour = std::uint32_t(juce::int64(node["colour"])) | 0xff000000u;
+        c.level = number(node["level"], 0, 1, 1);
+        c.attached = node["attached"];
+        s.chains.push_back(std::move(c));
+    }
+    std::sort(s.chains.begin(), s.chains.end(), [](const Chain& a, const Chain& b) { return a.number < b.number; });
     std::array<bool, maxLanes> taken {};
     for (const auto& node : root) {
         Lane lane;
@@ -130,6 +162,7 @@ inline bool fromTree(const juce::ValueTree& root, Sequence& result) {
         p.length = p.number == songPattern ? songTicks : Tick(number(node["length"], 1, double(longestLoop), double(barsToTicks(4, 4, 4))));
         p.numerator = int(number(node["numerator"], 1, 64, 4));
         p.denominator = int(number(node["denominator"], 1, 64, 4));
+        p.chainAt = number(node["chainAt"], 1, maxChains, 1);
         std::array<bool, maxLanes> has {};
         for (const auto& child : node) {
             const int output = int(child.getProperty("output", -1));

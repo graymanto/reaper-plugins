@@ -13,7 +13,9 @@ void MacroStrip::paint(Graphics& g) {
     for (int n = 0; n < rack::maxMacros; ++n) {
         const auto r = cell(n);
         const auto& macro = processor.sequence().macros[size_t(n)];
-        const bool used = !macro.targets.empty();
+        const auto& s = processor.sequence();
+        const bool blends = s.chains.size() > 1 && s.chainSource == rack::ChainSource::macro && s.chainMacro == n;
+        const bool used = !macro.targets.empty() || blends;
         const auto colour = used ? MacroPanel::colourOf(n) : theme::dim;
         if (n == selected) {
             g.setColour(theme::control); g.fillRect(r.reduced(1));
@@ -39,7 +41,10 @@ void MacroStrip::paint(Graphics& g) {
         g.drawText(MacroPanel::titleOf(processor, n), r.reduced(6, 0).withY(56).withHeight(18), Justification::centred);
         const bool broken = std::any_of(macro.targets.begin(), macro.targets.end(), [&](const auto& t) { return processor.targetLink(t.output) != ReaperHost::Link::ok; });
         g.setColour(used && broken && processor.host.connected() ? theme::warning : theme::dim); g.setFont(theme::font(11.5f));
-        g.drawText(dragging == n || used ? String(roundToInt(v * 100)) + "%" + (used ? "  -  " + String(macro.targets.size()) + " mapped" : String()) : String("Click to map"),
+        String detail = dragging == n || used ? String(roundToInt(v * 100)) + "%" : String("Click to map");
+        if (blends) detail += "  -  chains" + (macro.targets.empty() ? String() : " + " + String(macro.targets.size()));
+        else if (used) detail += "  -  " + String(macro.targets.size()) + " mapped";
+        g.drawText(detail,
             r.reduced(4, 0).withY(74).withHeight(15), Justification::centred);
     }
     g.restoreState();

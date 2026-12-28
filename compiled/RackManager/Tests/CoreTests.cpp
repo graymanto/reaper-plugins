@@ -288,7 +288,49 @@ static void song() {
     s.playSong = false; s.clearSong(); CHECK(s.playSong); CHECK(!s.songHasBlocks()); CHECK(s.others.empty());
 }
 
+static void chains() {
+    Sequence s;
+    auto snap = std::make_unique<Snapshot>();
+    const auto near = [](double a, double b) { return std::abs(a - b) < 1e-5; };
+    const std::array<float, maxMacros> knobs { 0, .5f };
+    Snapshot::compile(s, *snap); for (float v : snap->chainMix(1)) CHECK(v == 0); // none at all
+    CHECK(s.addChain("a", "Clean")->number == 0); CHECK(s.addChain("b", "Crush")->number == 1); CHECK(s.addChain("c", "Wide")->number == 2); CHECK(!s.addChain("b", "again"));
+    CHECK(Snapshot::compile(s, *snap));
+    auto mix = snap->chainMix(1); CHECK(mix[0] == 1 && mix[1] == 0 && mix[2] == 0);
+    mix = snap->chainMix(2.25); CHECK(near(mix[1], .75) && near(mix[2], .25) && mix[0] == 0);
+    mix = snap->chainMix(8); CHECK(mix[2] == 1); mix = snap->chainMix(0.2); CHECK(mix[0] == 1);
+    for (double at = 1; at <= 8; at += .037) { double sum = 0; for (float v : snap->chainMix(at)) sum += v; CHECK(near(sum, 1)); }
+    CHECK(near(snap->chainOutput(0, .25f), .75)); CHECK(near(snap->chainOutput(1, .25f), .25)); CHECK(snap->chainOutput(5, 1) == 0);
+    s.constantPower = true; s.chains[1].level = .5; Snapshot::compile(s, *snap); CHECK(near(snap->chainLevel(2, .25f), .5)); CHECK(near(snap->chainLevel(1, .25f), .25)); s.constantPower = false; s.chains[1].level = 1;
+
+    // What moves the blend.
+    Snapshot::compile(s, *snap); CHECK(snap->chainPosition(2.5, knobs, 0) == 2.5);
+    s.chainSource = ChainSource::macro; s.chainMacro = 1; Snapshot::compile(s, *snap); CHECK(near(snap->chainPosition(3, knobs, 0), 2));
+    s.chainSource = ChainSource::pattern; s.chainAt = 3; s.addPattern(true); CHECK(s.chainAt == 3); s.chainAt = 1; *s.chainAtOf(0) = 2;
+    Snapshot::compile(s, *snap); CHECK(snap->chainPosition(3, knobs, 0) == 2 && snap->chainPosition(3, knobs, 1) == 1 && snap->chainPosition(3, knobs, 5) == 0);
+    s.openPattern(0); CHECK(s.chainAt == 2);
+
+    // Removing one leaves the others' numbers alone, and positions between them still make sense.
+    s.removeChain(1); CHECK(s.chainAt == 1); CHECK(s.chains.size() == 2 && s.chains[1].number == 2); Snapshot::compile(s, *snap);
+    mix = snap->chainMix(2); CHECK(near(mix[0], .5) && near(mix[2], .5)); CHECK(near(snap->chainAtFraction(1), 3)); CHECK(near(snap->chainAtFraction(.5), 2));
+    CHECK(s.addChain("d", "New")->number == 1); CHECK(s.chains[1].fxGuid == "d");
+    while (s.addChain("x" + std::to_string(s.chains.size()), "")) {} CHECK(int(s.chains.size()) == maxChains);
+
+    // A jump is a crossfade of the set length, whatever the block size, and never dips.
+    s.chainFadeMs = 100; Snapshot::compile(s, *snap);
+    for (int block : { 32, 480, 2048 }) {
+        ChainBlend blend; blend.prepare(48000);
+        CHECK(blend.process(*snap, 1, block)[0] == 1); // no fade when it first starts
+        int blocks = 0; while (blend.process(*snap, 4, block)[3] < 1) { double sum = 0; for (float v : blend.process(*snap, 0, block)) sum += v; CHECK(near(sum, 1)); ++blocks; }
+        CHECK(std::abs((blocks + 1) * block - 4800) <= block);
+        const auto held = blend.process(*snap, 0, block); CHECK(held[3] == 1);
+        blend.process(*snap, 1.5, block); for (int i = 0; i < 400; ++i) blend.process(*snap, 1.5, block); // from one chain to two
+        CHECK(near(blend.process(*snap, 1.5, block)[0], .5));
+    }
+    s.chains[1].number = 0; CHECK(!Snapshot::compile(s, *snap));
+}
+
 int main() {
-    time(); editing(); lanes(); playback(); exchange(); macros(); patterns(); song();
+    time(); editing(); lanes(); playback(); exchange(); macros(); patterns(); song(); chains();
     std::cout << checks << " checks passed\n";
 }
