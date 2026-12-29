@@ -3,6 +3,16 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 
 namespace theme {
+inline void drawBar(juce::Graphics& g, juce::Rectangle<int> bounds, const juce::String& name, const juce::String& words, float now, bool over) {
+    const auto r = bounds.toFloat().reduced(.5f);
+    g.setColour(canvas); g.fillRoundedRectangle(r, 5);
+    if (now > 0) { g.saveState(); juce::Path clip; clip.addRoundedRectangle(r, 5); g.reduceClipRegion(clip); g.setColour(accentDark); g.fillRect(r.withWidth(r.getWidth() * now)); g.restoreState(); }
+    g.setColour(over ? dim : border); g.drawRoundedRectangle(r, 5, 1);
+    const auto inner = bounds.reduced(9, 0);
+    g.setColour(muted); g.setFont(font(13)); g.drawText(name, inner, juce::Justification::centredLeft);
+    g.setColour(theme::text); g.setFont(font(13, true)); g.drawText(words, inner, juce::Justification::centredRight);
+}
+
 // A named value to drag, joined to a parameter.
 class ValueBar final : public juce::Component, public juce::SettableTooltipClient {
 public:
@@ -21,6 +31,58 @@ private:
     juce::ParameterAttachment attachment;
 };
 
+// The same, for a value that isn't a parameter. Values run from 0 to 1.
+class NumberBar final : public juce::Component, public juce::SettableTooltipClient {
+public:
+    struct Value { std::function<double()> get; std::function<void(double, bool done)> set; std::function<juce::String()> say; double start = 0; };
+    NumberBar(juce::String n, const juce::String& tip, Value v) : name(std::move(n)), value(std::move(v)) { setTooltip(tip + "\nDrag, hold Shift for fine control, double-click to reset."); setMouseCursor(juce::MouseCursor::LeftRightResizeCursor); }
+    void paint(juce::Graphics& g) override { drawBar(g, getLocalBounds(), name, value.say(), float(value.get()), isMouseOverOrDragging()); }
+    void mouseDown(const juce::MouseEvent&) override { from = last = value.get(); }
+    void mouseDrag(const juce::MouseEvent& e) override {
+        if (!e.mouseWasDraggedSinceMouseDown()) return;
+        last = juce::jlimit(0.0, 1.0, from + double(e.getDistanceFromDragStartX()) / getWidth() * (e.mods.isShiftDown() ? .2 : 1));
+        value.set(last, false); repaint();
+    }
+    void mouseUp(const juce::MouseEvent& e) override { if (e.mouseWasDraggedSinceMouseDown()) { value.set(last, true); repaint(); } }
+    void mouseDoubleClick(const juce::MouseEvent&) override { value.set(value.start, true); repaint(); }
+    void mouseEnter(const juce::MouseEvent&) override { repaint(); }
+    void mouseExit(const juce::MouseEvent&) override { repaint(); }
+private:
+    const juce::String name;
+    const Value value;
+    double from = 0, last = 0;
+};
+
+// A few choices side by side, one of them lit.
+class Segments final : public juce::Component, public juce::SettableTooltipClient {
+public:
+    Segments(juce::StringArray c, const juce::String& tip, std::function<void(int)> f) : choices(std::move(c)), onChoose(std::move(f)) { setTooltip(tip); }
+    void choose(int n) { if (chosen != n) { chosen = n; repaint(); } }
+    int width() const { int w = 0; for (const auto& c : choices) w += widthOf(c); return w; }
+    void paint(juce::Graphics& g) override {
+        const auto r = getLocalBounds().toFloat().reduced(.5f);
+        g.setColour(canvas); g.fillRoundedRectangle(r, 5);
+        for (int i = 0; i < choices.size(); ++i) {
+            const auto cell = cellOf(i);
+            if (i == chosen) { g.setColour(accentDark); g.fillRoundedRectangle(cell.toFloat().reduced(1.5f), 4); }
+            g.setColour(i == chosen ? accent : isEnabled() ? muted : dim); g.setFont(font(13, i == chosen)); g.drawText(choices[i], cell, juce::Justification::centred);
+        }
+        g.setColour(border); g.drawRoundedRectangle(r, 5, 1);
+    }
+    void mouseDown(const juce::MouseEvent& e) override { for (int i = 0; i < choices.size(); ++i) if (cellOf(i).contains(e.getPosition()) && i != chosen) { choose(i); onChoose(i); break; } }
+private:
+    static int widthOf(const juce::String& s) { return juce::roundToInt(juce::GlyphArrangement::getStringWidth(font(13, true), s)) + 24; }
+    juce::Rectangle<int> cellOf(int n) const {
+        const int all = juce::jmax(1, width());
+        int x = 0; for (int i = 0; i < n; ++i) x += widthOf(choices[i]);
+        const int left = x * getWidth() / all;
+        return { left, 0, (x + widthOf(choices[n])) * getWidth() / all - left, getHeight() };
+    }
+    const juce::StringArray choices;
+    std::function<void(int)> onChoose;
+    int chosen = 0;
+};
+
 class Switch final : public juce::ToggleButton {
 public:
     using juce::ToggleButton::ToggleButton;
@@ -32,15 +94,7 @@ inline ValueBar::ValueBar(juce::RangedAudioParameter& p, juce::String n, const j
     setMouseCursor(juce::MouseCursor::LeftRightResizeCursor);
     attachment.sendInitialUpdate();
 }
-inline void ValueBar::paint(juce::Graphics& g) {
-    const auto r = getLocalBounds().toFloat().reduced(.5f);
-    g.setColour(canvas); g.fillRoundedRectangle(r, 5);
-    if (now > 0) { g.saveState(); juce::Path clip; clip.addRoundedRectangle(r, 5); g.reduceClipRegion(clip); g.setColour(accentDark); g.fillRect(r.withWidth(r.getWidth() * now)); g.restoreState(); }
-    g.setColour(isMouseOverOrDragging() ? dim : border); g.drawRoundedRectangle(r, 5, 1);
-    const auto inner = getLocalBounds().reduced(9, 0);
-    g.setColour(muted); g.setFont(font(13)); g.drawText(name, inner, juce::Justification::centredLeft);
-    g.setColour(theme::text); g.setFont(font(13, true)); g.drawText(parameter.getCurrentValueAsText() + parameter.getLabel(), inner, juce::Justification::centredRight);
-}
+inline void ValueBar::paint(juce::Graphics& g) { drawBar(g, getLocalBounds(), name, parameter.getCurrentValueAsText() + parameter.getLabel(), now, isMouseOverOrDragging()); }
 inline void ValueBar::mouseDown(const juce::MouseEvent&) { from = now; attachment.beginGesture(); }
 inline void ValueBar::mouseDrag(const juce::MouseEvent& e) {
     if (!e.mouseWasDraggedSinceMouseDown()) return;

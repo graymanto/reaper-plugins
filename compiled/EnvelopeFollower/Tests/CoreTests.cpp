@@ -54,8 +54,8 @@ int main() {
     CHECK(fitRange(levels, lo, hi) && lo == -48 && hi == -10); CHECK(fitRange(std::vector<double>(100, -20.), lo, hi) && lo == -26 && hi == -20); CHECK(fitRange(std::vector<double>(100, 5.), lo, hi) && hi <= 0 && hi - lo >= leastRange);
     // Targets
     Targets all; for (int n = 0; n < maxTargets; ++n) { CHECK(freeOutput(all) == n); { Target t; t.output = n; all.push_back(t); } } CHECK(freeOutput(all) == -1); all.erase(all.begin() + 5); CHECK(freeOutput(all) == 5);
-    for (double v = 0; v <= 1; v += .05) { const auto [a, b] = firstRange(v, false); CHECK(a == v && b >= 0 && b <= 1 && std::abs(a - b) > .249); const auto [c, d] = firstRange(v, true); CHECK(c == v && d <= c && d >= 0); }
-    CHECK(isLoud("Adjustment (dB)", "6.0") && isLoud("Gain-Band 2", "0.0") && isLoud("Threshold", "-20.0 dB") && isLoud("Wet", "1.00") && isLoud("Feedback", "30%") && !isLoud("Freq-Low Shelf", "100.0 Hz") && !isLoud("Cutoff", "40%") && !isLoud("Pan", "C"));
+    for (double v = 0; v <= 1; v += .05) { const auto [a, b] = range::firstRange(v, false); CHECK(a == v && b >= 0 && b <= 1 && std::abs(a - b) > .249); const auto [c, d] = range::firstRange(v, true); CHECK(c == v && d <= c && d >= 0); }
+    CHECK(range::isLoud("Adjustment (dB)", "6.0") && range::isLoud("Gain-Band 2", "0.0") && range::isLoud("Threshold", "-20.0 dB") && range::isLoud("Wet", "1.00") && range::isLoud("Feedback", "30%") && !range::isLoud("Freq-Low Shelf", "100.0 Hz") && !range::isLoud("Cutoff", "40%") && !range::isLoud("Pan", "C"));
     CHECK(range::valueAt(.8, .2, 0, .5) == .5 && range::valueAt(0, 1, 1, .5) < .1 && range::valueAt(0, 1, -1, .5) > .9 && range::valueAt(.3, .9, .7, 0) == .3 && std::abs(range::valueAt(.3, .9, .7, 1) - .9) < 1e-12);
     std::cout << checks << " checks, " << failures << " failed\n"; return failures != 0;
 }

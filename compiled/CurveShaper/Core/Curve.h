@@ -16,6 +16,36 @@ struct Point {
     double handle1Y = 1, handle2Y = 1;
     bool operator==(const Point&) const = default;
 };
+// The curve from a to b, at an x between them. Also used by ModHub.
+inline double between(const Point& a, const Point& b, double x) noexcept {
+    double t = (x - a.x) / (b.x - a.x);
+    switch (a.shape) {
+        case Shape::step: t = 0; break;
+        case Shape::power: if (a.tension != 0) t = std::pow(t, std::exp2(3 * a.tension)); break;
+        case Shape::smooth: {
+            double e = std::exp2(2 * a.tension + 1);
+            double u = std::pow(t,e), v = std::pow(1-t,e);
+            t = u / (u+v); break;
+        }
+        case Shape::bezier: {
+            if(t<=0) return a.y;
+            const auto cubic=[](double t,double a,double b,double c,double d) {
+                const auto u=1-t;
+                return u*u*u*a+3*u*u*t*b+3*u*t*t*c+t*t*t*d;
+            };
+            double lo=0, hi=1;
+            for(int iteration=0;iteration<18;++iteration) {
+                const auto mid=(lo+hi)*.5;
+                if(cubic(mid,0,a.handle1X,a.handle2X,1)<t) lo=mid;
+                else hi=mid;
+            }
+            return cubic((lo+hi)*.5,a.y,a.handle1Y,a.handle2Y,b.y);
+        }
+        case Shape::sine: t = .5 * (1 - std::cos(std::numbers::pi * t)); break;
+        case Shape::linear: break;
+    }
+    return a.y + (b.y - a.y) * t;
+}
 struct Curve {
     static constexpr int capacity = 256;
     static constexpr double separation = 0.00001;
@@ -47,34 +77,7 @@ struct Curve {
         if (!std::isfinite(x) || x <= 0) return points[0].y;
         if (x >= 1) return points[count-1].y;
         const int i = segment(x);
-        auto& a = points[i]; auto& b = points[i+1];
-        double t = (x - a.x) / (b.x - a.x);
-        switch (a.shape) {
-            case Shape::step: t = 0; break;
-            case Shape::power: if (a.tension != 0) t = std::pow(t, std::exp2(3 * a.tension)); break;
-            case Shape::smooth: {
-                double e = std::exp2(2 * a.tension + 1);
-                double u = std::pow(t,e), v = std::pow(1-t,e);
-                t = u / (u+v); break;
-            }
-            case Shape::bezier: {
-                if(t<=0) return a.y;
-                const auto cubic=[](double t,double a,double b,double c,double d) {
-                    const auto u=1-t;
-                    return u*u*u*a+3*u*u*t*b+3*u*t*t*c+t*t*t*d;
-                };
-                double lo=0, hi=1;
-                for(int iteration=0;iteration<18;++iteration) {
-                    const auto mid=(lo+hi)*.5;
-                    if(cubic(mid,0,a.handle1X,a.handle2X,1)<t) lo=mid;
-                    else hi=mid;
-                }
-                return cubic((lo+hi)*.5,a.y,a.handle1Y,a.handle2Y,b.y);
-            }
-            case Shape::sine: t = .5 * (1 - std::cos(std::numbers::pi * t)); break;
-            case Shape::linear: break;
-        }
-        return a.y + (b.y - a.y) * t;
+        return between(points[i], points[i+1], x);
     }
     int insert(double x, double y) noexcept {
         if (count == capacity || !std::isfinite(x) || !std::isfinite(y) || x <= 0 || x >= 1) return -1;

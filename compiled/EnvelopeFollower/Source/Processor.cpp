@@ -14,7 +14,8 @@ NormalisableRange<float> skewed(float low, float high, float centre) { Normalisa
 EnvelopeProcessor::EnvelopeProcessor()
     : AudioProcessor(BusesProperties().withInput("Input", AudioChannelSet::stereo(), true).withInput("Sidechain", AudioChannelSet::stereo(), true)
                                       .withOutput("Output", AudioChannelSet::stereo(), true)),
-      link("Envelope Follower", Uuid().toString(), tagParameter) {
+      link("Envelope Follower", Uuid().toString(), tagParameter),
+      links(link, env::maxTargets, [this](int output, float value) { outputs[size_t(output)]->setValueNotifyingHost(value); }) {
     // The meter category makes these read-only outputs, which REAPER links to but never records.
     const auto hidden = AudioParameterFloatAttributes().withCategory(AudioProcessorParameter::outputMeter);
     for (int n = 0; n < env::maxTargets; ++n)
@@ -88,19 +89,13 @@ void EnvelopeProcessor::timerCallback() {
     const auto last = lastProcessed.load(std::memory_order_relaxed);
     if (!isNonRealtime() && (last == 0 || Time::getMillisecondCounter() - last > 300)) setOutputs(0);
     if (--ticksUntilScan <= 0) refreshHost();
-    letGo();
+    links.letGo(linked(model));
 }
 
-void EnvelopeProcessor::letGo() {
-    if (leaving.empty()) return;
-    const bool late = --leavingTicks <= 0;
-    if (!link.scan()) return;
-    std::erase_if(leaving, [&](const auto& t) {
-        if (std::any_of(model.begin(), model.end(), [&](const auto& o) { return o.output == t.output; })) return true; // back in use
-        if (!late && std::abs(link.value(t.guid, t.param) - t.from) > 1e-4) return false;
-        link.release(t.guid, t.param, t.output, t.from);
-        return true;
-    });
+LinkSet::List EnvelopeProcessor::linked(const env::Targets& all) {
+    LinkSet::List result;
+    for (const auto& t : all) result.push_back({ t.output, t.guid, t.param, t.from });
+    return result;
 }
 void EnvelopeProcessor::adopt(const env::Targets& next) {
     { const ScopedLock lock(modelLock); model = next; }
@@ -114,21 +109,13 @@ void EnvelopeProcessor::adopt(const env::Targets& next) {
 }
 void EnvelopeProcessor::preview(const env::Targets& next) { adopt(next); }
 
-// Releases the links only `from` has, then makes the ones only `to` has. Needs a recent scan.
-void EnvelopeProcessor::moveLinks(const env::Targets& from, const env::Targets& to) {
-    const auto within = [](const env::Targets& list, const env::Target& t) { return std::any_of(list.begin(), list.end(), [&](const auto& o) { return o.output == t.output && o.guid == t.guid && o.param == t.param; }); };
-    for (const auto& t : from) if (!within(to, t)) link.release(t.guid, t.param, t.output, t.from);
-    adopt(to);
-    setOutputs(now()); // the outputs need their values before the links exist, or the parameters would jump
-    for (const auto& t : to) if (!within(from, t)) link.attach(t.guid, t.param, t.output);
-}
 // REAPER only asks for our state again, to undo or save it, once it hears that it changed.
 void EnvelopeProcessor::tellHost() { updateHostDisplay(ChangeDetails().withNonParameterStateChanged(true)); }
 void EnvelopeProcessor::apply(const env::Targets& next, const String& name) {
     const auto before = model;
     if (!link.scan()) { adopt(next); tellHost(); return; }
     link.beginUndo();
-    moveLinks(before, next);
+    links.move(linked(before), linked(next), [&] { adopt(next); setOutputs(now()); });
     tellHost();
     link.endUndo("Envelope Follower: " + name);
     refreshHost();
@@ -139,7 +126,7 @@ bool EnvelopeProcessor::map(env::Targets& next, const std::string& guid, int par
     const double value = link.value(guid, parameter);
     if (!fx || fx->self || output < 0 || value < 0 || std::any_of(next.begin(), next.end(), [&](const auto& t) { return t.guid == guid && t.param == parameter; })) return false;
     const auto name = link.parameterName(guid, parameter).toStdString();
-    const auto [from, to] = env::firstRange(value, env::isLoud(name, link.describe(guid, parameter, value).toStdString()));
+    const auto [from, to] = range::firstRange(value, range::isLoud(name, link.describe(guid, parameter, value).toStdString()));
     next.push_back({ output, guid, fx->name.toStdString(), name, parameter, from, to, 0 });
     return true;
 }
@@ -154,27 +141,16 @@ void EnvelopeProcessor::reconnect(int output) {
 
 void EnvelopeProcessor::refreshHost() {
     ticksUntilScan = timerHz / scansPerSecond;
-    states.fill(ReaperLink::State::lost);
+    links.check({});
     if (!link.scan()) return;
     if (replaced) {
-        // On a normal chain REAPER's undo restores the links along with our state. In a container it restores
-        // only our state, so remove the links that no longer belong and add the missing ones.
         const auto old = std::exchange(replaced, {});
-        // Changing a parameter here would add an undo step and lose the redo ones. So a link that has to go first
-        // carries its parameter back to rest, and is released by letGo() once it's there.
-        leaving.clear(); leavingTicks = timerHz / 2;
-        for (const auto& t : *old) {
-            if (std::any_of(model.begin(), model.end(), [&](const auto& o) { return o.output == t.output; })) continue;
-            leaving.push_back(t); outputs[size_t(t.output)]->setValueNotifyingHost(float(t.from));
-        }
-        auto kept = *old;
-        std::erase_if(kept, [this](const auto& t) { return std::any_of(leaving.begin(), leaving.end(), [&](const auto& l) { return l.output == t.output; }); });
-        moveLinks(kept, env::Targets(model));
+        links.restored(linked(*old), linked(model), timerHz / 2, [this] { adopt(env::Targets(model)); setOutputs(now()); });
     }
     auto next = model;
-    for (auto& t : next) if (!link.find(t.guid)) if (const auto id = link.linkedTo(t.param, t.output); !id.empty()) t.guid = id; // a copied track
+    for (auto& t : next) t.guid = links.whereabouts({ t.output, t.guid, t.param, t.from });
     if (next != model) adopt(next);
-    for (const auto& t : model) states[size_t(t.output)] = link.stateOf(t.guid, t.param, t.output);
+    links.check(linked(model));
     StringArray names;
     if (input->getIndex() == 1) for (const auto& t : link.listening()) names.add(t.name);
     source = input->getIndex() == 0 ? String("This track") : names.isEmpty() ? String("Sidechain, nothing sent") : names.joinIntoString(" + ");

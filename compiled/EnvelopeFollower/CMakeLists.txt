@@ -28,7 +28,7 @@ if(ENVELOPE_BUILD_PLUGIN)
         NEEDS_MIDI_INPUT FALSE
         NEEDS_MIDI_OUTPUT FALSE
         COPY_PLUGIN_AFTER_BUILD FALSE)
-    target_sources(EnvelopeFollower PRIVATE Source/Processor.cpp Source/Editor.cpp Source/LevelView.cpp Source/TargetList.cpp ../Shared/ReaperLink.cpp ../Shared/Picker.cpp)
+    target_sources(EnvelopeFollower PRIVATE Source/Processor.cpp Source/Editor.cpp Source/LevelView.cpp ../Shared/RangeList.cpp ../Shared/ReaperLink.cpp ../Shared/Picker.cpp)
     target_include_directories(EnvelopeFollower SYSTEM PRIVATE
         "${JUCE_MODULES_DIR}/juce_audio_processors/format_types/VST3_SDK"
         "${JUCE_MODULES_DIR}/../examples/Plugins/extern")

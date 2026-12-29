@@ -1,6 +1,6 @@
 #pragma once
 #include "../Core/Follower.h"
-#include "../../Shared/ReaperLink.h"
+#include "../../Shared/LinkSet.h"
 
 class EnvelopeProcessor final : public juce::AudioProcessor, private juce::Timer {
 public:
@@ -32,7 +32,7 @@ public:
     void apply(const env::Targets& next, const juce::String& name);     // links and releases, as one step in REAPER's undo
     bool map(env::Targets&, const std::string& guid, int parameter);    // adds one to the copy
     void reconnect(int output);
-    ReaperLink::State stateOf(int output) const { return states[size_t(output)]; }
+    ReaperLink::State stateOf(int output) const { return links.stateOf(output); }
     void refreshHost();
     juce::String listenTo(const juce::String& trackGuid); // empty for this track. Returns what went wrong
     juce::String sourceName() const { return source; }
@@ -53,10 +53,7 @@ private:
     void timerCallback() override;
     void adopt(const env::Targets&);
     void tellHost();
-    void letGo();
-    env::Targets leaving; // links to release after an undo, once their parameters are back at rest
-    int leavingTicks = 0;
-    void moveLinks(const env::Targets& from, const env::Targets& to);
+    static LinkSet::List linked(const env::Targets&);
     void setOutputs(double value);
     template <class T> T* add(T* p) { addParameter(p); parameters.push_back(p); return p; }
     static constexpr int tagParameter = env::maxTargets;
@@ -67,7 +64,7 @@ private:
     juce::CriticalSection modelLock; // the host may ask for the state from another thread
     env::Targets model;
     unsigned changes = 0;
-    std::array<ReaperLink::State, env::maxTargets> states {};
+    LinkSet links;
     std::optional<env::Targets> replaced; // what a loaded state took the place of, until its links are checked
     juce::String source { "This track" }, ownSend; // the track whose send we made
     int ticksUntilScan = 0;

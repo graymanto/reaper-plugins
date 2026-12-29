@@ -51,8 +51,8 @@ int main(int argc, char** argv) {
     *p.attack = 5; *p.lowCut = 20; *p.floor = -40; *p.mode = 0;
     {
         std::unique_ptr<AudioProcessorEditor> e(p.createEditor());
-        auto& list = part<TargetList>(*e); auto& view = part<LevelView>(*e);
-        const float w = float(list.getWidth()), left = float(jmax(190, list.getWidth() * 3 / 10)), length = w - 136 - left; // as TargetList lays it out
+        auto& list = part<RangeList>(*e); auto& view = part<LevelView>(*e);
+        const float w = float(list.getWidth()), left = RangeList::rangeLeft(list.getWidth()), length = w - (w < 500 ? 120 : 136) - left; // as RangeList lays it out
         drag(list, { left + length * .2f, 68 }, { left + length * .4f, 68 }); check(std::abs(p.targets()[0].from - .4) < .01 && p.targets()[0].to == .7, "drag an end of the range");
         drag(list, { w - 80, 126 }, { w - 80, 96 }); check(p.targets()[1].curve > .7, "drag a falling curve up");
         const float before = p.floor->get(); drag(view, { 300, 12 + (float(view.getHeight()) - 24) * before / -72 }, { 300, 12 + (float(view.getHeight()) - 24) * 30 / 72 });

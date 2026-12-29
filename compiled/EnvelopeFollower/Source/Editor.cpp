@@ -6,35 +6,57 @@ EnvelopeEditor::EnvelopeEditor(EnvelopeProcessor& p) : AudioProcessorEditor(p), 
     lowCut(*p.lowCut, "Low cut", "Leaves out what is below this, so the envelope doesn't follow the bass.\nThe track's own sound isn't changed."),
     highCut(*p.highCut, "High cut", "Leaves out what is above this. Turn it down to follow only a kick drum.\nThe track's own sound isn't changed."),
     attack(*p.attack, "Attack", "How fast the envelope rises"), hold(*p.hold, "Hold", "How long it waits before it falls"), release(*p.release, "Release", "How long it takes to fall by 20 dB"),
-    targets(p), powerLink(*p.on, power) {
+    targets(*this, { "Moves", "The value when it's quiet", "The value when it's loud. Put it on the left to turn the parameter down.", "The sound doesn't move anything yet.",
+        "Choose Map parameters, or turn on Learn and move a control.", "That's in another chain. Add an Envelope Follower there, and let it listen to this track.",
+        "This parameter already has automation or modulation, so Envelope Follower is leaving it alone." }), powerLink(*p.on, power) {
     setLookAndFeel(&look);
     power.setTooltip("Off, the parameters rest where they are when it's quiet");
     source.setTooltip("The sound to follow. Choose another track and the send is made for you."); source.onClick = [this] { chooseSource(); };
     mode.setTooltip("Peak follows every hit. RMS follows loudness, and moves more smoothly.");
-    mode.onClick = [this] { auto* m = processor_.mode; m->beginChangeGesture(); *m = 1 - m->getIndex(); m->endChangeGesture(); refresh(); };
-    targets.onMap = [this] { openPicker(); };
+    mode.onClick = [this] { auto* m = processor_.mode; m->beginChangeGesture(); *m = 1 - m->getIndex(); m->endChangeGesture(); update(); };
     for (auto* c : std::initializer_list<Component*> { &power, &source, &mode, &levels, &lowCut, &highCut, &attack, &hold, &release, &targets }) addAndMakeVisible(c);
     addChildComponent(picker);
     setResizable(true, true);
     setResizeLimits(720, 470, 1800, 1400);
     setSize(880, 600);
     processor_.link.searchAgain(); processor_.refreshHost();
-    refresh();
+    update();
     startTimerHz(30);
 }
 EnvelopeEditor::~EnvelopeEditor() { stopTimer(); setLookAndFeel(nullptr); }
 
-void EnvelopeEditor::refresh() {
+void EnvelopeEditor::update() {
     levels.repaint(); targets.tick();
     mode.setButtonText(processor_.mode->getCurrentChoiceName());
     if (message.isNotEmpty() && Time::getMillisecondCounter() > messageUntil) message.clear();
     const auto words = message.isNotEmpty() ? message : "Listening to: " + processor_.sourceName();
     if (words != shown) { shown = words; source.setButtonText(words); source.setColour(TextButton::textColourOffId, message.isNotEmpty() ? warning : theme::text); }
 }
+std::vector<RangeList::Row> EnvelopeEditor::ranges() {
+    std::vector<RangeList::Row> rows;
+    for (const auto& t : processor_.targets()) rows.push_back({ t.output, t.guid, t.fx, t.name, t.param, t.from, t.to, t.curve, double(processor_.now()), -1, processor_.stateOf(t.output), lanes[size_t(t.output) % std::size(lanes)], {} });
+    return rows;
+}
+env::Targets EnvelopeEditor::with(const RangeList::Row& r) const {
+    auto next = processor_.targets();
+    for (auto& t : next) if (t.output == r.id) { t.from = r.from; t.to = r.to; t.curve = r.curve; }
+    return next;
+}
+void EnvelopeEditor::removeRange(int id) {
+    auto next = processor_.targets();
+    std::erase_if(next, [id](const auto& t) { return t.output == id; });
+    processor_.apply(next, "Remove parameter");
+}
+bool EnvelopeEditor::mapRange(const std::string& guid, int parameter) {
+    auto next = processor_.targets();
+    if (!processor_.map(next, guid, parameter)) return false;
+    processor_.apply(next, "Map parameter");
+    return true;
+}
 void EnvelopeEditor::listenTo(const String& guid) {
     message = processor_.listenTo(guid);
     messageUntil = Time::getMillisecondCounter() + 5000;
-    refresh();
+    update();
 }
 void EnvelopeEditor::chooseSource() {
     PopupMenu m;
