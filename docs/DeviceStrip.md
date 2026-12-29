@@ -39,7 +39,7 @@ A blue dot marks a control that something else is moving. Turning it sets where 
 
 The button beside a device's name shows its page. Click it to choose another, or scroll over it. The same menu adds, renames, moves and removes pages, up to 16.
 
-Pages and the controls on them are kept for that plugin, on every track and in every project. *Show its usual controls* in the device's menu goes back to the original ones. Normally these are the plugin's parameters in order. Rack Manager shows its macros, and ModHub, Note FX and ReaComp have pages picked out.
+Pages and the controls on them are kept for that plugin, on every track and in every project. *Show its usual controls* in the device's menu goes back to the original ones. Normally these are the plugin's parameters in order. Rack Manager shows its macros, and ModHub, Note FX, Envelope Follower and ReaComp have pages picked out.
 
 ## Using a MIDI controller
 

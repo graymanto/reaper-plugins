@@ -109,6 +109,7 @@ end
 local function numbered(name, from, to) local out = {} for i = from, to do out[#out + 1] = name:format(i) end return out end
 local FAVOURITES = {
   { "Rack Manager", { "Macros", numbered("Macro %d", 1, 8) }, only = true },
+  { "Envelope Follower", { "Main", { "Attack", "Hold", "Release", "Low cut", "High cut", "Floor", "Ceiling", "On" } }, only = true },
   { "ReaComp", { "Main", { "Threshold", "Ratio", "Attack", "Release", "Knee", "Wet", "Dry", "Pre-comp" } } },
   { "ModHub", { "Main", { "Scene select (automatable; MIDI ch16)", "XY X", "XY Y", "LFO 1 Period beats", "LFO 2 Period beats", "LFO 3 Period beats", "LFO 4 Period beats", "Random Period beats" } },
     { "LFO 1 and 2", { "LFO 1 Shape", "LFO 1 Sync", "LFO 1 Rate Hz", "LFO 1 Phase degrees", "LFO 2 Shape", "LFO 2 Sync", "LFO 2 Rate Hz", "LFO 2 Phase degrees" } },

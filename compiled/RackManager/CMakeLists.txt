@@ -30,7 +30,7 @@ if(RACK_BUILD_PLUGIN)
         NEEDS_MIDI_INPUT FALSE
         NEEDS_MIDI_OUTPUT FALSE
         COPY_PLUGIN_AFTER_BUILD FALSE)
-    target_sources(RackManager PRIVATE Source/Processor.cpp Source/Editor.cpp Source/MacroView.cpp Source/Picker.cpp Source/SavePrompt.cpp Source/PatternBar.cpp Source/ChainView.cpp Source/ReaperHost.cpp)
+    target_sources(RackManager PRIVATE Source/Processor.cpp Source/Editor.cpp Source/MacroView.cpp ../Shared/Picker.cpp Source/SavePrompt.cpp Source/PatternBar.cpp Source/ChainView.cpp Source/ReaperHost.cpp)
     target_include_directories(RackManager SYSTEM PRIVATE
         "${JUCE_MODULES_DIR}/juce_audio_processors/format_types/VST3_SDK"
         "${JUCE_MODULES_DIR}/../examples/Plugins/extern")

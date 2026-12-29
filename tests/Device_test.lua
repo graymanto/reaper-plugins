@@ -56,6 +56,8 @@ local ok, err = xpcall(function()
   r.TrackFX_SetNamedConfigParm(t, c.fx, "param.0.lfo.active", "1") check(L.modulated(t, c.fx, 0) and not L.modulated(t, c.fx, 1), "modulated")
   L.set(t, c.fx, 0, .25, true) check(math.abs(L.value(t, c.fx, 0, true) - .25) < .001, "baseline") check(L.modulated(t, c.fx, 0), "still modulated")
   r.TrackFX_SetNamedConfigParm(t, c.fx, "param.0.lfo.active", "0") r.TrackFX_SetNamedConfigParm(t, c.fx, "param.0.mod.active", "0")
+  local env = add("Envelope Follower")
+  if env >= 0 then local pages = L.default_pages(t, env, "VST3: Envelope Follower (Grayman)") check(#pages == 1 and #pages[1].list == 8 and L.param_name(t, env, pages[1].list[1]) == "Attack", "Envelope Follower shows its controls, not its outputs") end
   local rack = add("Rack Manager")
   if rack >= 0 then local pages = L.default_pages(t, rack, "VST3: Rack Manager (Grayman)") local list = pages[1].list check(#pages == 1, "only macros") local names = {} for _, p in ipairs(list) do names[#names + 1] = L.param_name(t, rack, p) end check(#list == 8 and names[1]:find("Macro 1") and names[8]:find("Macro 8"), "macros: " .. table.concat(names, ", ")) end
   for _, n in ipairs({ "ModHub", "Note FX", "CurveShaper", "ReaEQ", "ReaDelay" }) do local fx = add(n) if fx >= 0 then local names = {} for _, g in ipairs(L.default_pages(t, fx, select(2, r.TrackFX_GetFXName(t, fx)))) do names[#names + 1] = g.name .. " " .. #g.list end notes[#notes + 1] = n .. ": " .. table.concat(names, ", ") check(#names > 1, n) end end

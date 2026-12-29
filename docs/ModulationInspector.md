@@ -5,7 +5,7 @@ One list of everything that moves a plugin parameter in the project, showing wha
 It lists:
 
 - REAPER's own parameter modulation: **LFO**, **audio control**, **parameter links** and **MIDI links**
-- links made by **Rack Manager** and **ModHub**
+- links made by **Rack Manager**, **ModHub** and **Envelope Follower**
 - **CurveShaper** targets, on any track
 
 It looks at effects on tracks, inputs, items, the master and monitoring, and inside containers. Envelopes and MIDI learn aren't listed.
@@ -47,7 +47,7 @@ The parameter isn't put back on its baseline if it has an envelope, or if the tr
 
 ## Limits
 
-- **Rack Manager and ModHub links** can be switched and adjusted here, but are removed in their own windows, which also put the parameter back.
+- **Rack Manager, ModHub and Envelope Follower links** can be switched and adjusted here, but are removed in their own windows, which also put the parameter back.
 - **CurveShaper targets** are changed in CurveShaper.
 - **The audio curve and MIDI message** are set in REAPER's window.
 

@@ -154,7 +154,7 @@ local function record_of(row)
   return { baseline = row.baseline, lfo = row.lfo, acs = row.acs, plink = link, source = link and (link.source and link.source.guid or link.lost) or nil }
 end
 
-local OWNERS = { "Rack Manager", "ModHub" } -- these make their own links, and keep a record of them
+local OWNERS = { "Rack Manager", "ModHub", "Envelope Follower" } -- these make their own links, and keep a record of them
 
 local function describe_link(row, siblings)
   local link = row.plink

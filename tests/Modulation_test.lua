@@ -57,6 +57,7 @@ local ok, err = xpcall(function()
   if items[1] then set(c, items[1], "1.plink.active", 1) set(c, items[1], "1.plink.effect", 0) set(c, items[1], "1.plink.param", 2) rows = on("C") check(#rows == 1 and rows[1].plink.source and rows[1].plink.source.name == "ReaComp" and rows[1].plink.source.fx == items[0], "a link between two in a container") end
   -- The suite's own plugins keep a record of their links, so those are removed there.
   local d = track("D") local rack = add(d, "Rack Manager") if rack then local e = add(d, "ReaEQ") set(d, e, "1.plink.active", 1) set(d, e, "1.plink.effect", rack) set(d, e, "1.plink.param", 0) rows = on("D") check(rows[1].owner == "Rack Manager" and not L.remove(rows[1]) and #on("D") == 1, "Rack Manager's link stays") end
+  local d = track("Env") local rack = add(d, "Envelope Follower") if rack then local e = add(d, "ReaEQ") set(d, e, "1.plink.active", 1) set(d, e, "1.plink.effect", rack) set(d, e, "1.plink.param", 0) rows = on("Env") check(rows[1].owner == "Envelope Follower" and not L.remove(rows[1]) and #on("Env") == 1, "Envelope Follower link stays") end
   -- CurveShaper keeps its target in its state.
   local curve = add(d, "CurveShaper") if curve then check(#on("D") == (rack and 1 or 0), "no target, no row") end
   -- A big project

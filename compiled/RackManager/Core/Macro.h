@@ -1,4 +1,5 @@
 #pragma once
+#include "../../Shared/Range.h"
 #include <algorithm>
 #include <cmath>
 #include <string>
@@ -27,14 +28,8 @@ struct Macro {
     bool operator==(const Macro&) const = default;
 };
 
-inline double shape(double x, double curve) noexcept {
-    x = std::clamp(x, 0.0, 1.0);
-    const double k = std::clamp(curve, -1.0, 1.0) * 6.0;
-    return std::abs(k) < 1e-6 ? x : std::expm1(k * x) / std::expm1(k);
-}
-inline double valueAt(double from, double to, double curve, double macro) noexcept {
-    return std::clamp(from + (to - from) * shape(macro, curve), 0.0, 1.0);
-}
+using range::shape;
+using range::valueAt;
 
 // The widest range that leaves the parameter at its present value with the macro where it is,
 // so mapping doesn't change the sound. Prefers a range that rises with the macro. A parameter at

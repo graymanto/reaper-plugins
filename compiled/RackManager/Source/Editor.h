@@ -4,7 +4,7 @@
 #include <set>
 #include "MacroView.h"
 #include "ChainView.h"
-#include "Picker.h"
+#include "../../Shared/Picker.h"
 #include "SavePrompt.h"
 #include "PatternBar.h"
 
