@@ -111,6 +111,8 @@ local FAVOURITES = {
   { "Rack Manager", { "Macros", numbered("Macro %d", 1, 8) }, only = true },
   { "Envelope Follower", { "Main", { "Attack", "Hold", "Release", "Low cut", "High cut", "Floor", "Ceiling", "On" } }, only = true },
   { "ReaComp", { "Main", { "Threshold", "Ratio", "Attack", "Release", "Knee", "Wet", "Dry", "Pre-comp" } } },
+  { "VST3: ModHub", { "Main", { "Scene", "Knob 1", "Knob 2", "Knob 3", "Knob 4", "Knob 5", "Knob 6", "On" } },
+    { "Pads", { "Knob 7", "Knob 8", "Knob 1 up/down", "Knob 2 up/down", "Knob 3 up/down", "Knob 4 up/down", "Knob 5 up/down", "Knob 6 up/down" } }, only = true },
   { "ModHub", { "Main", { "Scene select (automatable; MIDI ch16)", "XY X", "XY Y", "LFO 1 Period beats", "LFO 2 Period beats", "LFO 3 Period beats", "LFO 4 Period beats", "Random Period beats" } },
     { "LFO 1 and 2", { "LFO 1 Shape", "LFO 1 Sync", "LFO 1 Rate Hz", "LFO 1 Phase degrees", "LFO 2 Shape", "LFO 2 Sync", "LFO 2 Rate Hz", "LFO 2 Phase degrees" } },
     { "LFO 3 and 4", { "LFO 3 Shape", "LFO 3 Sync", "LFO 3 Rate Hz", "LFO 3 Phase degrees", "LFO 4 Shape", "LFO 4 Sync", "LFO 4 Rate Hz", "LFO 4 Phase degrees" } },

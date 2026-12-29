@@ -213,7 +213,7 @@ void EnvelopeProcessor::setStateInformation(const void* data, int size) {
         loaded.push_back({ output, e->getStringAttribute("guid").toStdString(), e->getStringAttribute("fx").toStdString(), e->getStringAttribute("name").toStdString(),
             e->getIntAttribute("param", -1), share(*e, "from", 0, 0), share(*e, "to", 0, 1), share(*e, "curve", -1, 0) });
     }
-    if (!replaced && !model.empty()) replaced = model; // an undo or a preset, not a project opening
+    if (!replaced && link.connected()) replaced = model; // an undo or a preset, not a project opening
     { const ScopedLock lock(modelLock); ownSend = xml->getStringAttribute("ownSend"); }
     adopt(loaded);
     // The outputs have to be right straight away, because linked parameters follow them before the audio starts.

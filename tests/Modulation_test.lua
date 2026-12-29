@@ -58,6 +58,7 @@ local ok, err = xpcall(function()
   -- The suite's own plugins keep a record of their links, so those are removed there.
   local d = track("D") local rack = add(d, "Rack Manager") if rack then local e = add(d, "ReaEQ") set(d, e, "1.plink.active", 1) set(d, e, "1.plink.effect", rack) set(d, e, "1.plink.param", 0) rows = on("D") check(rows[1].owner == "Rack Manager" and not L.remove(rows[1]) and #on("D") == 1, "Rack Manager's link stays") end
   local d = track("Env") local rack = add(d, "Envelope Follower") if rack then local e = add(d, "ReaEQ") set(d, e, "1.plink.active", 1) set(d, e, "1.plink.effect", rack) set(d, e, "1.plink.param", 0) rows = on("Env") check(rows[1].owner == "Envelope Follower" and not L.remove(rows[1]) and #on("Env") == 1, "Envelope Follower link stays") end
+  local d = track("Hub") local rack = add(d, "VST3:ModHub") if rack then local e = add(d, "ReaEQ") set(d, e, "1.plink.active", 1) set(d, e, "1.plink.effect", rack) set(d, e, "1.plink.param", 0) rows = on("Hub") check(rows[1].owner == "ModHub" and not L.remove(rows[1]) and #on("Hub") == 1, "ModHub link stays") end
   -- CurveShaper keeps its target in its state.
   local curve = add(d, "CurveShaper") if curve then check(#on("D") == (rack and 1 or 0), "no target, no row") end
   -- A big project

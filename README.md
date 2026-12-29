@@ -4,7 +4,7 @@ This repository is a growing collection of plugins designed for [REAPER](https:/
 
 | Plugin | Format | What it does |
 | --- | --- | --- |
-| [ModHub](docs/ModHub.md) | JSFX and Lua ReaScript | Routes LFOs, curves, steps and other sources through eight modulation lanes. Includes rhythmic gates, FX switching and 16 scenes for arranging changes across a project. |
+| [ModHub](compiled/ModHub/README.md) | VST3 | Moves the controls of other effects with up to eight LFOs, curves, steps, envelopes, followers, notes, knobs and pads. Has rhythmic gates, and 16 scenes to switch or blend. |
 | [CurveShaper](compiled/CurveShaper/README.md) | VST3 | Draw a modulation curve and map it to an FX parameter, including on another track, or use it for audio-rate volume shaping. |
 | [Rack Manager](compiled/RackManager/README.md) | VST3 | Switch the effects in a chain on and off with blocks on a looping grid, switch between patterns, place one-off changes on a song timeline, switch or blend parallel effect chains, control many parameters from eight macros, and pack it all into a container you can save and reuse. Early version. |
 | [Note FX](compiled/NoteFX/README.md) | VST3 | Chance, chord, arpeggio, scale, strum and echo in one plugin, with a key shared by the whole project and an action that keeps the MIDI editor in it. |

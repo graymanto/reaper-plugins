@@ -46,6 +46,7 @@ public:
     static constexpr int columns = 512, columnsPerSecond = 60;
     Moment now(int slot) const noexcept { return column(slot, written() - 1); }
     int firstColumn(int slot) const noexcept { return began[size_t(slot)]; } // since this slot has had its present type
+    bool isLive(int slot) const noexcept { return written() > firstColumn(slot); } // false until it has run, as when REAPER is idle
     int written() const noexcept { return head.load(std::memory_order_acquire); }
     Moment column(int slot, int n) const noexcept;
     float mixOf(int number) const noexcept { return shares[size_t(number)].load(std::memory_order_relaxed); }
@@ -83,6 +84,7 @@ private:
     std::array<hub::Event, 1024> events;
     std::array<std::atomic<bool>, hub::maxTargets> used {};
     void noteTypes();
+    std::atomic<int> blocksToNudge { 0 };
     std::array<int, hub::maxModulators> began {}, types {};
     std::array<std::array<std::array<std::atomic<float>, 5>, columns>, hub::maxModulators> history {};
     std::array<std::atomic<float>, hub::maxScenes> shares {};

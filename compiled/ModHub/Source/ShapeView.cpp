@@ -67,9 +67,11 @@ void ShapeView::paint(Graphics& g) {
             g.setColour(theme::control); g.fillRoundedRectangle(box, 4); g.setColour(theme::text); g.setFont(font(12)); g.drawText(String(p.x * 100, 1) + "   " + String(roundToInt(p.y * 100)) + "%", box, Justification::centred);
         }
     }
-    const auto x = r.getX() + r.getWidth() * reading.phase;
-    g.setColour(theme::text.withAlpha(.35f)); g.drawVerticalLine(roundToInt(x), r.getY(), r.getBottom());
-    if (!m->steps || m->glide > 0) pictures::dot(g, { x, r.getBottom() - r.getHeight() * reading.value }, colour);
+    if (bench.plugin.isLive(m->slot)) {
+        const auto x = r.getX() + r.getWidth() * reading.phase;
+        g.setColour(theme::text.withAlpha(.35f)); g.drawVerticalLine(roundToInt(x), r.getY(), r.getBottom());
+        if (!m->steps || m->glide > 0) pictures::dot(g, { x, r.getBottom() - r.getHeight() * reading.value }, colour);
+    }
     g.setColour(theme::border); g.drawRoundedRectangle(whole.reduced(.5f), 6, 1);
 }
 void ShapeView::setSteps(Point<float> p) { // every step the mouse went over, even in a fast drag

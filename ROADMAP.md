@@ -24,7 +24,7 @@ The plugins share one pattern: a processing piece (JSFX, VST3 or CLAP) paired wi
 
 In this order.
 
-- [ ] **ModHub 2**. Started. Rebuilt as one VST3 window in the suite's look, in place of a JSFX with a separate editor.
+- [x] **ModHub 2**. Rebuilt as one VST3 window in the suite's look, in place of a JSFX with a separate editor. Version 2.0. See the [guide](compiled/ModHub/README.md).
   - One rack of modulators, each a card with a live preview, added from a picker that shows what every type does (modelled on the rack in `filtered`).
   - LFO, drawn curve and steps become one kind of modulator with one editor, so there are no separate drawing screens.
   - The routing matrix and patch bay become a list of what the selected modulator moves, always in view, with a range and curve for each. Modulators can also move each other.
@@ -77,4 +77,4 @@ Chord pads, Rhythm patterns and Scales over time belong together: chords, then s
 - Bitwig Grid-style modular.
 - Polyphonic per-voice modulation.
 
-Next: ModHub 2, then DynEQ 2.
+Next: DynEQ 2, then CurveShaper.

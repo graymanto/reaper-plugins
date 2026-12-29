@@ -1,5 +1,7 @@
 # ModHub v1.2
 
+> This is the older version, made of a JSFX and a script. [ModHub 2](../compiled/ModHub/README.md) replaces it with a single VST3. Projects that use this one keep working, and the two can be used side by side, but settings don't carry over.
+
 ModHub runs eight modulation lanes on a REAPER track. Use LFOs, drawn curves, steps, random values, an envelope follower or XY controls to drive downstream FX parameters. The modulation and FX grids can gate modulation or switch effects independently. Sixteen scenes let you save different modulation settings and recall them from the timeline or MIDI.
 
 The **ModHub Hub** JSFX generates the modulation. **ModHub Manager** is the Lua editor that configures the hub and creates native REAPER parameter links. Once configured, the links and scene engine keep running with the manager window closed. ModHub supports ordinary top-level FX on the same track as the hub, including the master track.

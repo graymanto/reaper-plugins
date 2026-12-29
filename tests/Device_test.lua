@@ -58,9 +58,11 @@ local ok, err = xpcall(function()
   r.TrackFX_SetNamedConfigParm(t, c.fx, "param.0.lfo.active", "0") r.TrackFX_SetNamedConfigParm(t, c.fx, "param.0.mod.active", "0")
   local env = add("Envelope Follower")
   if env >= 0 then local pages = L.default_pages(t, env, "VST3: Envelope Follower (Grayman)") check(#pages == 1 and #pages[1].list == 8 and L.param_name(t, env, pages[1].list[1]) == "Attack", "Envelope Follower shows its controls, not its outputs") end
+  local hub = add("VST3:ModHub")
+  if hub >= 0 then local pages = L.default_pages(t, hub, "VST3: ModHub (Grayman)") check(#pages == 2 and #pages[1].list == 8 and #pages[2].list == 8 and L.param_name(t, hub, pages[1].list[1]) == "Scene", "ModHub shows its scene and knobs, not its outputs") end
   local rack = add("Rack Manager")
   if rack >= 0 then local pages = L.default_pages(t, rack, "VST3: Rack Manager (Grayman)") local list = pages[1].list check(#pages == 1, "only macros") local names = {} for _, p in ipairs(list) do names[#names + 1] = L.param_name(t, rack, p) end check(#list == 8 and names[1]:find("Macro 1") and names[8]:find("Macro 8"), "macros: " .. table.concat(names, ", ")) end
-  for _, n in ipairs({ "ModHub", "Note FX", "CurveShaper", "ReaEQ", "ReaDelay" }) do local fx = add(n) if fx >= 0 then local names = {} for _, g in ipairs(L.default_pages(t, fx, select(2, r.TrackFX_GetFXName(t, fx)))) do names[#names + 1] = g.name .. " " .. #g.list end notes[#notes + 1] = n .. ": " .. table.concat(names, ", ") check(#names > 1, n) end end
+  for _, n in ipairs({ "JS:ModHub_Hub", "Note FX", "CurveShaper", "ReaEQ", "ReaDelay" }) do local fx = add(n) if fx >= 0 then local names = {} for _, g in ipairs(L.default_pages(t, fx, select(2, r.TrackFX_GetFXName(t, fx)))) do names[#names + 1] = g.name .. " " .. #g.list end notes[#notes + 1] = n .. ": " .. table.concat(names, ", ") check(#names > 1, n) end end
   local n = r.TrackFX_GetCount(t) L.remove(t, L.read(t)[1]) check(r.TrackFX_GetCount(t) == n - 1, "removed") r.Undo_DoUndo2(0) check(r.TrackFX_GetCount(t) == n, "and back")
   local start = r.time_precise() for _ = 1, 20 do L.read(t) end notes[#notes + 1] = ("Reading a chain of %d took %.2f ms"):format(n, (r.time_precise() - start) * 50)
 end, debug.traceback)

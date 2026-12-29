@@ -7,7 +7,7 @@ namespace pictures {
 using namespace juce;
 inline Colour colourOf(int slot) { return theme::lanes[size_t(slot) % std::size(theme::lanes)]; }
 inline String kindOf(const hub::Modulator& m) {
-    if (m.type == hub::Type::shape) return m.steps ? "Steps" : m.fromNotes && m.once ? "Shot" : "LFO";
+    if (m.type == hub::Type::shape) return m.steps ? "Steps" : m.fromNotes && m.once ? "Shot" : hub::waveOf(m.points) < 0 ? "Curve" : "LFO";
     if (m.type == hub::Type::controller) return "CC " + String(m.number);
     return hub::typeNames[int(m.type)];
 }

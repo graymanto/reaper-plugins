@@ -82,6 +82,15 @@ int main(int argc, char** argv) {
           drag(gates, { 210 + unit * 3.5f, y }, { 210 + unit * 3.6f, y }); check(g.gate.contains(720) && !g.gate.contains(480) && !g.gate.contains(960), "drag draws one cell"); }
         click(bar, { 100, 10 }); check(p.openScene() == 1, "choose a scene"); click(bar, { 20, 10 }); check(p.openScene() == 0, "and back");
         drag(bar, { 41, float(bar.getHeight()) - 4 }, { 84, float(bar.getHeight()) - 4 }); check(p.scene->get() > 1.3f && p.scene->get() < 1.7f, "slide between two"); p.playScene(1);
+        { auto& tiles = part<Tiles>(e); const auto before = now().modulators.size(); const auto one = now().modulators.front().slot; p.apply([&] { auto fewer = p.model(); fewer.scenes[0].remove(one); return fewer; }(), "Test");
+          e.showTypes(); check(tiles.isVisible(), "types open"); click(tiles, { 212, 198 }); check(!tiles.isVisible() && now().modulators.size() == before && now().at(one)->type == hub::Type::shape && p.selected == one, "add one from its tile");
+          e.showTypes(); click(tiles, { 5, 5 }); check(!tiles.isVisible(), "clicking outside closes them"); }
+        { auto& picker = part<Picker>(e); e.choose(3); e.update(); const auto had = now().routes.size(); // map one modulator to another through the picker
+          for (auto* c : list.getChildren()) if (auto* b = dynamic_cast<TextButton*>(c); b && b->getButtonText().contains("Map")) b->onClick();
+          check(picker.isVisible(), "the picker opens");
+          const auto press = [&](Point<int> spot) { auto* under = picker.getComponentAt(spot); check(under != nullptr, "something to click"); if (auto* b = dynamic_cast<TextButton*>(under)) b->onClick(); else click(*under, under->getLocalPoint(&picker, spot).toFloat()); };
+          const auto middle = picker.getLocalBounds().getCentre(); press({ middle.x, middle.y - 125 }); press({ middle.x, middle.y - 81 }); press({ middle.x + 150, middle.y + 218 });
+          check(!picker.isVisible() && now().routes.size() == had + 2 && now().routes.back().slot == 3 && now().routes.back().output < 0, "two mapped"); }
         Component::unfocusAllComponents();
     }
     if (argc > 1) {

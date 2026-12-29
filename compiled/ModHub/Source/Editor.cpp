@@ -34,6 +34,7 @@ HubEditor::HubEditor(HubProcessor& p) : AudioProcessorEditor(p), Workbench(p), p
     pages({ "Edit", "Gates" }, "Edit the chosen modulator, or draw when each of them gets through", [this](int n) { showGates(n == 1); }),
     list(*this, {}) {
     setLookAndFeel(&look);
+    tooltips.setInterceptsMouseClicks(false, false); // one must never swallow a click
     power.setTooltip("Off, everything ModHub moves goes back to rest");
     menu.setTooltip("How scenes change");
     menu.onClick = [this] { showMenu(); };
@@ -251,7 +252,7 @@ void HubEditor::showMenu() {
     for (auto [label, beats] : { std::pair { "At once", 0.0 }, { "1/4", 1.0 }, { "1/2", 2.0 }, { "4 beats", 4.0 }, { "8 beats", 8.0 }, { "16 beats", 16.0 }, { "32 beats", 32.0 } })
         m.addItem(label, true, plugin.model().morph == beats, set("Scene glide", [length = beats](auto& h) { h.morph = length; }));
     m.addSeparator();
-    m.addItem("Change scenes with MIDI channel 16 (C1 to D#2, or CC 20)", true, plugin.model().scenesFromMidi, set("Scenes from MIDI", [](auto& h) { h.scenesFromMidi = !h.scenesFromMidi; }));
+    m.addItem("Change scenes with MIDI channel 16 (C2 to D#3, or CC 20)", true, plugin.model().scenesFromMidi, set("Scenes from MIDI", [](auto& h) { h.scenesFromMidi = !h.scenesFromMidi; }));
     m.setLookAndFeel(&look); m.showMenuAsync(PopupMenu::Options().withTargetComponent(menu));
 }
 void HubEditor::rename(const String& title, const String& now, std::function<void(const std::string&)> done) {

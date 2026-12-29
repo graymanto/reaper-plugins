@@ -16,7 +16,7 @@ void RackView::drawPreview(Graphics& g, Rectangle<float> r, const hub::Modulator
     const auto now = bench.plugin.now(m.slot);
     const auto at = [&](float x) { return Point<float>(r.getX() + r.getWidth() * x, r.getBottom() - r.getHeight() * now.value); };
     if (m.type == Type::shape && m.steps) pictures::steps(g, m.levels, r, colour, jlimit(0, int(m.levels.size()) - 1, int(now.phase * float(m.levels.size()))));
-    else if (m.type == Type::shape) { pictures::stroke(g, pictures::curve(m.points, r), r, colour); pictures::dot(g, at(now.phase), colour); }
+    else if (m.type == Type::shape) { pictures::stroke(g, pictures::curve(m.points, r), r, colour); if (bench.plugin.isLive(m.slot)) pictures::dot(g, at(now.phase), colour); }
     else if (m.type == Type::envelope) { g.setColour(colour); g.strokePath(pictures::envelope(pictures::outline(m, r)), PathStrokeType(1.8f, PathStrokeType::curved, PathStrokeType::rounded)); g.setColour(colour.withMultipliedAlpha(.25f)); g.fillRect(r.withTop(r.getBottom() - r.getHeight() * now.value)); }
     else if (m.type == Type::note) { pictures::keys(g, r.withTrimmedTop(r.getHeight() * .25f), colour, now.value); }
     else if (m.type == Type::pad) { const auto box = r.withSizeKeepingCentre(r.getHeight() * 1.5f, r.getHeight()); g.setColour(colour.withMultipliedAlpha(.12f)); g.fillRoundedRectangle(box, 3); g.setColour(colour.withMultipliedAlpha(.6f)); g.drawRoundedRectangle(box, 3, 1); pictures::dot(g, { box.getX() + box.getWidth() * now.value, box.getBottom() - box.getHeight() * now.second }, colour); }

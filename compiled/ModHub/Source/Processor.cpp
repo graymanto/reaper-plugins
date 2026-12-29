@@ -65,7 +65,14 @@ void HubProcessor::processBlock(AudioBuffer<float>& buffer, MidiBuffer& midi) {
     for (size_t n = 0; n < knobs.size(); ++n) { in.knobs[n] = knobs[n]->get(); in.seconds[n] = seconds[n]->get(); }
 
     const auto& values = engine.process(in, double(scene->get()));
-    if (on->get()) for (size_t n = 0; n < values.size(); ++n) if (used[n].load(std::memory_order_acquire) && values[n] != outputs[n]->get()) outputs[n]->setValueNotifyingHost(values[n]);
+    // Undo also puts back an effect's own value, and REAPER only applies a link again when the output has changed. So
+    // after one, every output is a hair off for a few blocks.
+    float hair = 0;
+    if (const int left = blocksToNudge.load(std::memory_order_relaxed); left > 0) { blocksToNudge = left - 1; if (left > 1) hair = 1e-4f; }
+    if (on->get()) for (size_t n = 0; n < values.size(); ++n) if (used[n].load(std::memory_order_acquire)) {
+        const float value = values[n] > .5f ? values[n] - hair : values[n] + hair;
+        if (value != outputs[n]->get()) outputs[n]->setValueNotifyingHost(value);
+    }
 
     songBeats = in.beats; songPlaying = in.playing; heardController = engine.lastController();
     for (size_t n = 0; n < shares.size(); ++n) shares[n].store(engine.playing()[n], std::memory_order_relaxed);
@@ -162,6 +169,7 @@ void HubProcessor::refreshHost() {
     if (replaced) {
         const auto old = std::exchange(replaced, {});
         links.restored(linked(*old), linked(kept), timerHz / 2, [this] { adopt(kept); });
+        blocksToNudge = 4;
     }
     auto next = kept;
     for (auto& t : next.targets) t.guid = links.whereabouts({ t.output, t.guid, t.param, t.rest });
