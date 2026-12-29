@@ -11,7 +11,7 @@ The plugins share one pattern: a processing piece (JSFX, VST3 or CLAP) paired wi
 - [x] **Modulation Inspector**. A project-wide list of every parameter modulation and link (source → target), CurveShaper targets included, with switches that keep their settings, editing and removal. Version 0.1. See the [guide](docs/ModulationInspector.md).
 - [x] **Note FX suite**. One VST3: chance, chord, arpeggio, scale, strum and echo. See the [guide](compiled/NoteFX/README.md).
 - [x] **Project scale / key awareness**. Note FX keeps the project's key in the project file and shares it between instances. `Key_Sync.lua` keeps the MIDI editor's key snap in step with it, both ways.
-- [x] **Non-destructive Groove Pool**. Live timing and velocity grooves with amounts, quantize and random; taken from MIDI items or audio hits, edited step by step, and shared by every track in the project. Version 0.1. See the [guide](compiled/GroovePool/README.md).
+- [x] **Non-destructive Groove Pool**. Live timing and velocity grooves with amounts, quantize and random; taken from MIDI items or audio hits, edited step by step, and shared by every track in the project. Can apply to chosen notes or one channel, such as only the hi-hats. Version 0.2. See the [guide](compiled/GroovePool/README.md).
 - [ ] **Capture MIDI**. Ableton-style capture that infers tempo and loop length (check REAPER 7's retroactive record buffer first).
 - [ ] **Envelope Follower**. Use the dynamics of incoming audio to modulate arbitrary FX parameters, with a clear visual representation of the detected envelope.
 

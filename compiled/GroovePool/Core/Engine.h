@@ -29,7 +29,7 @@ public:
                 finish(slot, at);
                 long long shift = 0;
                 int velocity = e.b;
-                if (s.on && t.playing) {
+                if (s.on && t.playing && s.filter.has((e.status & 15) + 1, e.a)) { // the rest only wait, to stay in step
                     const double beat = place(t, t.beat + e.at * perSample), pos = beat / s.shape.beats;
                     double beats = (move(s, pos) - pos) * s.shape.beats;
                     if (s.random > 0) beats += s.random * randomSeconds * perSample * rate * (chance(beat, slot) * 2 - 1);

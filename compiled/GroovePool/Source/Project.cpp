@@ -85,7 +85,7 @@ double Project::slowest(double otherwise) const {
     return low < 1e9 ? low : otherwise;
 }
 
-Project::Source Project::selected() const {
+Project::Source Project::selected(const groove::Filter& filter) const {
     Source s;
     const auto fail = [&s](const char* why) { s.problem = why; return s; };
     if (!api) return fail("This needs REAPER");
@@ -109,11 +109,11 @@ Project::Source Project::selected() const {
         api->count(take, &notes, &others, &texts);
         for (int i = 0; i < notes; ++i) {
             bool chosen, muted; double on, off; int channel, pitch, velocity;
-            if (!api->note(take, i, &chosen, &muted, &on, &off, &channel, &pitch, &velocity) || muted) continue;
+            if (!api->note(take, i, &chosen, &muted, &on, &off, &channel, &pitch, &velocity) || muted || !filter.has(channel + 1, pitch)) continue;
             const double at = api->noteTime(take, on);
             if (at >= start - 1e-6 && at < end) s.hits.push_back({ api->toBeats(project, at) - from, double(velocity) });
         }
-        return s.hits.empty() ? fail("The selected item has no notes") : s;
+        return s.hits.empty() ? fail(filter.any() ? "The selected item has none of the chosen notes" : "The selected item has no notes") : s;
     }
     constexpr int rate = 44100, piece = 65536;
     std::vector<float> audio;

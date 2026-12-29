@@ -4,7 +4,7 @@ using namespace theme;
 
 namespace { constexpr int lengths[] { 1, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64 }; }
 
-GrooveEditor::GrooveEditor(GrooveProcessor& p) : AudioProcessorEditor(p), processor_(p), view(p),
+GrooveEditor::GrooveEditor(GrooveProcessor& p) : AudioProcessorEditor(p), processor_(p), picker(p), view(p),
     timing(*p.timing, "Timing", "How far notes move towards the groove"), velocity(*p.velocity, "Velocity", "How much of the groove's loud and quiet steps you hear"),
     quantize(*p.quantize, "Quantize", "Pulls notes to the grid before the groove moves them"), random(*p.random, "Random", "Small differences in timing and velocity, the same every time you play the song"),
     powerLink(*p.on, power) {
@@ -21,7 +21,7 @@ GrooveEditor::GrooveEditor(GrooveProcessor& p) : AudioProcessorEditor(p), proces
     };
     previous.setTooltip("Previous groove"); next.setTooltip("Next groove"); previous.onClick = [step] { step(-1); }; next.onClick = [step] { step(1); };
     take.setTooltip("Makes a groove from the item selected in the arrangement: its notes, or the hits in its audio.\nEvery Groove Pool in the project can then use it.");
-    take.onClick = [this] { const auto problem = processor_.take(); if (problem.isNotEmpty()) say(problem); refresh(); };
+    take.onClick = [this] { const auto problem = processor_.take(picker.onlyChosen()); if (problem.isNotEmpty()) say(problem); refresh(); };
     share.setTooltip("Shared: a change here changes every track that uses this groove. It's kept in the project.\nOff: this track has its own copy.");
     share.onClick = [this] { if (!processor_.project.connected()) say("This needs REAPER"); processor_.share(!processor_.shared()); refresh(); };
     for (int i = 0; i < ::groove::gridCount; ++i) grid.addItem(::groove::grids[i].name, i + 1);
@@ -29,7 +29,9 @@ GrooveEditor::GrooveEditor(GrooveProcessor& p) : AudioProcessorEditor(p), proces
     for (int n : lengths) length.addItem(String(n) + (n == 1 ? " step" : " steps"), n);
     length.setTooltip("How long the groove is before it repeats"); length.onChange = [this] { if (const int n = length.getSelectedId(); n > 0 && n != processor_.groove().length) processor_.setLength(n); refresh(); };
     for (auto* c : std::initializer_list<Component*> { &power, &previous, &name, &next, &take, &share, &grid, &length, &view, &timing, &velocity, &quantize, &random }) addAndMakeVisible(c);
-    addChildComponent(title);
+    applies.setTooltip("The notes this groove changes. Click to choose, such as only the hi-hats of a drum part.");
+    applies.onClick = [this] { const bool open = !picker.isVisible(); if (!open) picker.close(); picker.setVisible(open); resized(); };
+    addAndMakeVisible(applies); addChildComponent(picker); addChildComponent(title);
     title.setFont(font(13.5f)); title.setJustificationType(Justification::centred); title.setColour(Label::backgroundWhenEditingColourId, canvas); title.setColour(Label::textWhenEditingColourId, theme::text);
     title.onEditorHide = [this] {
         title.setVisible(false); name.setVisible(true);
@@ -38,7 +40,7 @@ GrooveEditor::GrooveEditor(GrooveProcessor& p) : AudioProcessorEditor(p), proces
         refresh();
     };
     setResizable(true, true);
-    setResizeLimits(700, 330, 1600, 900);
+    setResizeLimits(700, 380, 1600, 900);
     setSize(860, 420);
     refresh();
     startTimerHz(30);
@@ -65,7 +67,9 @@ void GrooveEditor::rename() { title.setText(utf8(processor_.groove().name), dont
 
 void GrooveEditor::refresh() {
     processor_.follow();
-    view.tick();
+    view.tick(); picker.tick();
+    const auto chosen = processor_.filter();
+    applies.setButtonText(NotePicker::describe(chosen)); applies.setToggleState(chosen.any(), dontSendNotification);
     const auto& g = processor_.groove();
     name.setButtonText(utf8(g.name).isEmpty() ? String("Choose a groove") : utf8(g.name));
     share.setToggleState(processor_.shared(), dontSendNotification); share.setButtonText(processor_.shared() ? "Shared" : "Share");
@@ -75,7 +79,7 @@ void GrooveEditor::refresh() {
     for (auto* c : std::initializer_list<Component*> { &view, &timing, &velocity, &quantize, &random }) { const float a = on ? 1.f : .45f; if (!approximatelyEqual(c->getAlpha(), a)) c->setAlpha(a); }
     if (message.isNotEmpty() && Time::getMillisecondCounter() > messageUntil) message.clear();
     const int ms = roundToInt(processor_.lookAhead() * 1000);
-    const auto line = message.isNotEmpty() ? message : ms > 0 ? "Looks " + String(ms) + " ms ahead to play notes early" : String();
+    const auto line = message.isNotEmpty() ? message : ms > 0 ? "Looking " + String(ms) + " ms ahead" : String();
     if (line != status) { status = line; repaint(statusArea); }
 }
 
@@ -99,8 +103,9 @@ void GrooveEditor::resized() {
     previous.setBounds(head.removeFromLeft(28)); head.removeFromLeft(4); next.setBounds(head.removeFromRight(28)); head.removeFromRight(4); name.setBounds(head); title.setBounds(head);
     auto area = mainPanel().reduced(14, 12);
     auto row = area.removeFromTop(28);
-    power.setBounds(row.removeFromLeft(130)); length.setBounds(row.removeFromRight(110)); row.removeFromRight(8); grid.setBounds(row.removeFromRight(120)); row.removeFromRight(12); statusArea = row;
+    power.setBounds(row.removeFromLeft(104)); applies.setBounds(row.removeFromLeft(128)); row.removeFromLeft(12); length.setBounds(row.removeFromRight(110)); row.removeFromRight(8); grid.setBounds(row.removeFromRight(120)); row.removeFromRight(12); statusArea = row;
     area.removeFromTop(10);
+    if (picker.isVisible()) { picker.setBounds(area.removeFromTop(82)); area.removeFromTop(10); }
     row = area.removeFromBottom(26); area.removeFromBottom(10);
     int left = 4; for (auto* c : { &timing, &velocity, &quantize, &random }) { const int w = (row.getWidth() + 8) / left--; c->setBounds(row.removeFromLeft(w - 8)); row.removeFromLeft(8); }
     view.setBounds(area);

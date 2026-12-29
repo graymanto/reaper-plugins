@@ -32,7 +32,10 @@ public:
     void setGroove(const groove::Groove&);              // changes every track that shares it
     void choose(const groove::Groove&, const juce::String& id = {});
     void finishEdit(const juce::String& what, bool changedShared = true);
-    juce::String take();                                // from the selected item; returns what went wrong
+    juce::String take(bool onlyChosen = true);          // from the selected item; returns what went wrong
+    groove::Filter filter() const;                      // the notes it applies to
+    void setFilter(const groove::Filter&);
+    std::bitset<128> heard();                           // notes that came in since the last call
     void setGrid(int);
     void setLength(int);
     bool shared() const { return isShared; }
@@ -79,6 +82,8 @@ private:
     juce::MidiBuffer outgoing, held, later;
     juce::AudioBuffer<float> line;      // audio waits as long as the notes do
     int writeAt = 0;
+    std::array<std::atomic<std::uint64_t>, 2> chosen {}, played {};
+    std::atomic<int> channel { 0 };
     std::atomic<int> ahead { 0 };
     std::atomic<double> tempo { 120 }, shownPlace { -1 };
     std::atomic<bool> playing { false };

@@ -1,5 +1,6 @@
 #pragma once
 #include "GrooveView.h"
+#include "NotePicker.h"
 
 class GrooveEditor final : public juce::AudioProcessorEditor, private juce::Timer {
 public:
@@ -18,7 +19,8 @@ private:
     theme::Look look;
     juce::TooltipWindow tooltips { this, 600 };
     theme::Switch power { "Groove" };
-    juce::TextButton previous, name, next, take { "Take from item" }, share { "Shared" };
+    juce::TextButton previous, name, next, take { "Take from item" }, share { "Shared" }, applies;
+    NotePicker picker;
     juce::ComboBox grid, length;
     juce::Label title;                 // while renaming
     GrooveView view;

@@ -84,12 +84,23 @@ static void regridTests() {
     for (auto& b : builtIn()) check(regrid(b, b.grid) == b, "no change");
     check(regrid(made(std::vector<int>(64, 0)), 4).length == 64, "never too long");
 }
+static void filterTests() {
+    Filter f; check(!f.any() && f.has(1, 0) && f.has(16, 127) && toText(f) == "0|", "everything"); f.notes.set(42); check(f.any() && f.has(10, 42) && !f.has(10, 36), "one note"); f.channel = 10; f.notes.set(127); check(f.has(10, 42) && !f.has(1, 42) && toText(f) == "10|42 127", "one channel");
+    Filter b; check(fromText(toText(f), b) && b == f && fromText("0|", b) && !b.any(), "there and back"); b = f; for (const char* bad : { "", "0", "x|", "17|", "-1|", "0|128", "0|-1", "0|1,2", "0|1 ", "0|1  2", "0| 1" }) check(!fromText(bad, b) && b == f, bad); check(noteName(42) == "F#2" && noteName(60) == "C4" && noteName(0) == "C-1", "names");
+    // A kick and hats together: only the hats swing and change level, and an early groove keeps the kick in step
+    std::vector<In> in; for (int i = 0; i < 4; ++i) { in.push_back({ i * 6000LL, 0x99, 36, 90 }); in.push_back({ i * 6000LL, 0x99, 42, 100 }); in.push_back({ i * 6000LL + 2000, 0x89, 36, 0 }); in.push_back({ i * 6000LL + 2000, 0x89, 42, 0 }); }
+    Settings s; s.shape = Shape(made({ 0, -200 }, { 100, 50 })); s.filter.notes.set(42); s.random = 0;
+    const auto only = [&](int pitch) { std::vector<Out> kept; for (auto& o : fresh(s, in, 40000, 1200)) if (o.a == pitch) kept.push_back(o); return kept; };
+    check(times(only(42)) == T { 1200, 6000, 13200, 18000 } && levels(only(42)) == std::vector<int> { 100, 50, 100, 50 }, "hats"); check(times(only(36)) == T { 1200, 7200, 13200, 19200 } && levels(only(36)) == std::vector<int> { 90, 90, 90, 90 }, "kick"); balanced(fresh(s, in, 40000, 1200));
+    s.random = 1; s.quantize = 1; check(times(only(36)) == T { 1200, 7200, 13200, 19200 }, "nothing touches the rest"); s.random = s.quantize = 0;
+    s.filter.channel = 9; check(times(only(42)) == T { 1200, 7200, 13200, 19200 }, "another channel"); s.filter.channel = 10; check(times(only(42))[1] == 6000, "its channel");
+}
 static void storm() {
     std::mt19937 rng(11); const auto pick = [&](int n) { return int(rng() % unsigned(n)); };
     for (int trial = 0; trial < 300; ++trial) {
         Engine e; e.prepare(48000); Settings s; std::vector<Out> out; double beat = 0; bool playing = true; long long t = 0; int ahead = 0;
         for (int b = 0; b < 200; ++b) {
-            if (pick(10) == 0) { Groove g; g.grid = pick(gridCount); g.length = 1 + pick(64); for (auto& st : g.steps) st = { pick(1001) - 500, pick(201), pick(3) != 0 }; s.shape = Shape(g); s.timing = pick(151) * .01; s.velocity = pick(151) * .01; s.quantize = pick(101) * .01; s.random = pick(101) * .01; s.on = pick(5) != 0; ahead = pick(3) * 2000; }
+            if (pick(10) == 0) { Groove g; g.grid = pick(gridCount); g.length = 1 + pick(64); for (auto& st : g.steps) st = { pick(1001) - 500, pick(201), pick(3) != 0 }; s.shape = Shape(g); s.timing = pick(151) * .01; s.velocity = pick(151) * .01; s.quantize = pick(101) * .01; s.random = pick(101) * .01; s.on = pick(5) != 0; s.filter = {}; s.filter.channel = pick(3); for (int n = pick(8); --n >= 0;) s.filter.notes.set(size_t(pick(12))); ahead = pick(3) * 2000; }
             if (pick(30) == 0) playing = !playing; if (pick(30) == 0) beat = pick(64) * .5 - 4;
             std::vector<Event> in; const int size = 1 + pick(2048); for (int n = pick(6); --n >= 0;) in.push_back({ pick(size), std::uint8_t((pick(2) ? 0x90 : pick(4) ? 0x80 : 0xb0) | pick(2)), std::uint8_t(pick(12)), std::uint8_t(pick(128)) });
             std::sort(in.begin(), in.end(), [](auto& a, auto& d) { return a.at < d.at; }); int last = 0;
@@ -98,4 +109,4 @@ static void storm() {
         const Event stop { 0, 0xb0, 123, 0 }; e.process(s, { playing, beat, 120, 0, 4 }, 0, &stop, 1, 64, [&](int at, int st, int a, int d) { out.push_back({ t + at, st, a, d }); }); balanced(out);
     }
 }
-int main() { textTests(); timingTests(); velocityTests(); extractTests(); regridTests(); storm(); std::cout << checks << " checks passed\n"; }
+int main() { textTests(); timingTests(); velocityTests(); extractTests(); regridTests(); filterTests(); storm(); std::cout << checks << " checks passed\n"; }

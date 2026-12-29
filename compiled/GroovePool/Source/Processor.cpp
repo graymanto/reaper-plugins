@@ -20,8 +20,20 @@ bool GrooveProcessor::isBusesLayoutSupported(const BusesLayout& layout) const { 
 groove::Settings GrooveProcessor::amounts() const {
     groove::Settings s;
     s.on = on->get(); s.timing = timing->get() * .01; s.velocity = velocity->get() * .01; s.quantize = quantize->get() * .01; s.random = random->get() * .01;
+    s.filter = filter();
     return s;
 }
+groove::Filter GrooveProcessor::filter() const {
+    groove::Filter f;
+    f.notes = std::bitset<128>(chosen[1].load(std::memory_order_relaxed)) << 64 | std::bitset<128>(chosen[0].load(std::memory_order_relaxed));
+    f.channel = channel.load(std::memory_order_relaxed);
+    return f;
+}
+void GrooveProcessor::setFilter(const groove::Filter& f) {
+    const std::bitset<128> low(~0ull);
+    chosen[0] = (f.notes & low).to_ullong(); chosen[1] = (f.notes >> 64).to_ullong(); channel = f.channel;
+}
+std::bitset<128> GrooveProcessor::heard() { const auto high = played[1].exchange(0), low = played[0].exchange(0); return std::bitset<128>(high) << 64 | std::bitset<128>(low); }
 // Early notes have to be known in advance. REAPER is told, and makes up for it.
 void GrooveProcessor::updateLookAhead(bool onlyLonger) {
     if (getSampleRate() <= 0) return;
@@ -63,6 +75,7 @@ void GrooveProcessor::processBlock(AudioBuffer<float>& buffer, MidiBuffer& midi)
     incoming.clear(); outgoing.clear();
     for (const auto item : midi) {
         if (item.numBytes > 3) { held.addEvent(item.data, item.numBytes, item.samplePosition + wait); continue; }
+        if ((item.data[0] & 0xf0) == 0x90 && item.numBytes == 3 && item.data[2] > 0 && (settings.filter.channel == 0 || settings.filter.channel == (item.data[0] & 15) + 1)) played[size_t(item.data[1] >> 6 & 1)].fetch_or(std::uint64_t(1) << (item.data[1] & 63), std::memory_order_relaxed);
         if (incoming.size() < incoming.capacity()) incoming.push_back({ item.samplePosition, item.data[0], item.numBytes > 1 ? item.data[1] : std::uint8_t(0), item.numBytes > 2 ? item.data[2] : std::uint8_t(0) });
     }
     engine.process(settings, t, wait, incoming.data(), int(incoming.size()), samples, [&](int at, int status, int a, int b) {
@@ -129,8 +142,8 @@ void GrooveProcessor::removeShared() {
     choose(model);
     finishEdit("Remove groove from project");
 }
-String GrooveProcessor::take() {
-    auto source = project.selected();
+String GrooveProcessor::take(bool onlyChosen) {
+    auto source = project.selected(onlyChosen ? filter() : groove::Filter());
     if (source.problem.isNotEmpty()) return source.problem;
     auto next = groove::extract(source.hits, model.grid, source.bar, source.length);
     // A name of its own
@@ -164,10 +177,11 @@ void GrooveProcessor::setLength(int length) {
 void GrooveProcessor::getStateInformation(MemoryBlock& data) {
     if (MessageManager::existsAndIsCurrentThread()) follow(); // another track may just have changed it
     XmlElement xml("GroovePool");
-    xml.setAttribute("version", 1);
+    xml.setAttribute("version", 2);
     for (auto* p : all()) xml.setAttribute(p->paramID, double(p->convertFrom0to1(p->getValue())));
     // With its own copy, so it still works in another project or a render that starts at once.
     xml.setAttribute("groove", String(CharPointer_UTF8(groove::toText(model).c_str())));
+    xml.setAttribute("notes", String(groove::toText(filter())));
     xml.setAttribute("shared", sharedId);
     xml.setAttribute("sharedEdits", sharedEdits);
     copyXmlToBinary(xml, data);
@@ -176,6 +190,9 @@ void GrooveProcessor::setStateInformation(const void* data, int size) {
     const auto xml = getXmlFromBinary(data, size);
     if (!xml || !xml->hasTagName("GroovePool")) return;
     for (auto* p : all()) p->setValueNotifyingHost(xml->hasAttribute(p->paramID) ? p->convertTo0to1(float(xml->getDoubleAttribute(p->paramID))) : p->getDefaultValue());
+    groove::Filter f; // 0.1 had none
+    groove::fromText(xml->getStringAttribute("notes").toStdString(), f);
+    setFilter(f);
     groove::Groove next;
     if (!groove::fromText(xml->getStringAttribute("groove").toStdString(), next)) next = model;
     sharedId = xml->getStringAttribute("shared").retainCharacters("0123456789abcdef").substring(0, 32);

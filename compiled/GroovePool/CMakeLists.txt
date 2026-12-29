@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(GroovePool VERSION 0.1.0 LANGUAGES C CXX)
+project(GroovePool VERSION 0.2.0 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 option(GROOVE_BUILD_PLUGIN "Build the JUCE VST3" ON)
@@ -28,7 +28,7 @@ if(GROOVE_BUILD_PLUGIN)
         NEEDS_MIDI_INPUT TRUE
         NEEDS_MIDI_OUTPUT TRUE
         COPY_PLUGIN_AFTER_BUILD FALSE)
-    target_sources(GroovePool PRIVATE Source/Processor.cpp Source/Project.cpp Source/Editor.cpp Source/GrooveView.cpp)
+    target_sources(GroovePool PRIVATE Source/Processor.cpp Source/Project.cpp Source/Editor.cpp Source/GrooveView.cpp Source/NotePicker.cpp)
     target_include_directories(GroovePool SYSTEM PRIVATE
         "${JUCE_MODULES_DIR}/juce_audio_processors/format_types/VST3_SDK"
         "${JUCE_MODULES_DIR}/../examples/Plugins/extern")

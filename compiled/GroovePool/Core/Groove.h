@@ -1,6 +1,7 @@
 #pragma once
 #include <algorithm>
 #include <array>
+#include <bitset>
 #include <charconv>
 #include <cmath>
 #include <cstdint>
@@ -109,8 +110,41 @@ inline Groove regrid(const Groove& g, int grid) {
     return r;
 }
 
+// The notes a groove applies to.
+struct Filter {
+    std::bitset<128> notes; // none chosen means all of them
+    int channel = 0;        // 1 to 16, or 0 for all
+    bool operator==(const Filter&) const = default;
+    bool any() const { return notes.any() || channel != 0; }
+    bool has(int ch, int pitch) const { return (channel == 0 || channel == ch) && (notes.none() || notes[size_t(pitch & 127)]); } // ch from 1
+};
+// "channel|42 44 46"
+inline std::string toText(const Filter& f) {
+    std::string t = std::to_string(f.channel) + "|";
+    for (size_t i = 0; i < 128; ++i) if (f.notes[i]) { if (t.back() != '|') t += ' '; t += std::to_string(i); }
+    return t;
+}
+inline bool fromText(std::string_view t, Filter& into) {
+    const auto number = [&t](int& v) { const auto r = std::from_chars(t.data(), t.data() + t.size(), v); if (r.ec != std::errc()) return false; t.remove_prefix(size_t(r.ptr - t.data())); return true; };
+    Filter f;
+    if (!number(f.channel) || f.channel < 0 || f.channel > 16 || t.empty() || t.front() != '|') return false;
+    for (t.remove_prefix(1); !t.empty();) {
+        int n = 0;
+        if (!number(n) || n < 0 || n > 127 || (!t.empty() && t.front() != ' ')) return false;
+        f.notes.set(size_t(n));
+        if (!t.empty()) { t.remove_prefix(1); if (t.empty()) return false; }
+    }
+    into = f;
+    return true;
+}
+inline std::string noteName(int pitch) { // as REAPER shows them: 60 is C4
+    constexpr const char* names[] { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
+    return names[pitch % 12] + std::to_string(pitch / 12 - 1);
+}
+
 struct Settings {
     bool on = true;
+    Filter filter;
     double timing = 1, velocity = 1; // how much of the groove, 0 to 1.5
     double quantize = 0;             // how far notes go to the grid first, 0 to 1
     double random = 0;               // 0 to 1

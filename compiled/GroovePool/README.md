@@ -1,4 +1,4 @@
-# Groove Pool v0.1
+# Groove Pool v0.2
 
 A VST3 for REAPER that gives MIDI a groove as it plays. Your items stay as they are: change the groove, or turn it down, whenever you like. Grooves can be taken from any item, notes or audio, and shared by every track in the project.
 
@@ -18,11 +18,23 @@ Click the name for a list, or use the arrows. *Built in* has swing at several st
 
 All four can be automated.
 
+## Only some notes
+
+By default the groove applies to every note. To change only the hi-hats of a drum part, for example, click **All notes** beside the Groove switch and choose from the keyboard. Drag across it to choose several.
+
+- **Learn** adds the notes you play, or that the track plays, until you click it again. Notes light up as they arrive, which helps you find the right one.
+- **All channels** can be changed to a single MIDI channel.
+- **All notes**, beside Learn, goes back to every note.
+
+The other notes keep their timing and velocity, and stay in step even when the groove plays notes early. The button shows what's chosen, such as *F#2*. Notes are named as REAPER names them, so middle C is C4.
+
+For a different feel on each drum, put several Groove Pools one after another and choose different notes in each. The choice belongs to each plugin, not to a shared groove.
+
 ## Taking a groove from an item
 
 Select an item in the arrangement and click **Take from item**. The groove appears under the item's name, for every Groove Pool in the project.
 
-- From MIDI it uses the notes. From audio it finds the hits, so drums and other sharp sounds work best. It reads up to the first minute.
+- From MIDI it uses the notes. If you've chosen some, it listens only to those: switch off **Take only these** to use them all. From audio it finds the hits, so drums and other sharp sounds work best. It reads up to the first minute.
 - The item has to be in time with the project, as the groove is measured against the project's grid.
 - The groove is 1, 2 or 4 bars long. Longer items are averaged. It counts bars from the start of the project, so it lines up with the item it came from.
 - If the steps look wrong, choose another grid. The groove is worked out again from the same item.

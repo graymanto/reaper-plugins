@@ -17,7 +17,7 @@ public:
     void remove(const juce::String& id);
     void undoPoint(const juce::String& what) const;
     double slowest(double otherwise) const; // tempo anywhere in the project
-    Source selected() const;                // the first selected item, as notes or as drum hits
+    Source selected(const groove::Filter&) const; // the first selected item, as notes or as drum hits
 private:
     struct Api;
     std::unique_ptr<Api> api;
