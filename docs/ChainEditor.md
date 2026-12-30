@@ -1,0 +1,66 @@
+# Chain Editor v0.1
+
+A plugin browser, and the selected track's effects drawn as connected nodes. Find a plugin in a few letters, drag it where the sound should pass through it, and see parallel paths the way they run.
+
+## Install
+
+Copy `Chain_Editor.lua`, `Chain_lib.lua`, `Browser_lib.lua`, `Device_lib.lua` and `Suite_ui.lua` from `Scripts/Grayman` into one folder in REAPER's `Scripts` folder, and `Level_Tap.jsfx` from `Effects/Grayman` into `Effects/Grayman`. Load `Chain_Editor.lua` in the Actions window. It needs ReaImGui 0.9 or newer, which you can install with ReaPack. Give it a key: the same key closes it again.
+
+## Finding plugins
+
+Start typing. It searches names, makers, types, your tags, and what is inside saved chains. Part of a word is enough, words can come in any order (`fab eq`), and small mistakes are fine.
+
+- **Every plugin is listed once**, however many formats you have of it. VST3 is used first, then CLAP, VST, AU and LV2. Right-click and choose **Add as** for another one.
+- **Without a search** you see your favourites, the newest plugins, the ones you used lately and most, your saved chains, and then everything.
+- **Filters:** instruments, effects or chains, favourites only, type, maker and tag.
+- **The star** makes a favourite. The first time, it takes over REAPER's own Favorites folder. Later changes stay in this window.
+- **Tags** are your own words, such as `drum bus` or `dirty`. Right-click a plugin to set them.
+
+Types come from REAPER's own list where it has one, and from the name where it doesn't.
+
+## Building the chain
+
+| To | Do this |
+| --- | --- |
+| Add after the chosen effect, or at the end | Double-click a plugin, or press Enter |
+| Add it anywhere | Drag it onto a connection |
+| Run it beside another, in parallel | Drop it on the edge of that effect |
+| Replace an effect | Drop it on the middle of that effect. The place, on or off, and mix stay |
+| Move an effect | Drag it: onto a connection to run in turn, or onto an effect to run beside it |
+| Put effects in a container | Cmd-click them (Ctrl on Windows), then right-click |
+| Switch an effect on or off | Click its dot |
+| Open its window | Double-click it |
+| Remove | Delete key |
+
+Right-click an effect for the rest: rename, duplicate, take offline, and **Add a clean path beside it**, which mixes the untouched sound back in.
+
+A saved chain works like a plugin: drag it in whole, or on an effect to replace it. **Save chain** saves the track's chain. To save one container, right-click it. Type `folder/name` to sort them into folders.
+
+Click an effect to see its main controls below. They are the same pages as in the [Device Strip](DeviceStrip.md), and you choose them there.
+
+## Trying things out
+
+**Try** on a plugin, or Cmd and Enter, adds it for now. Then:
+
+- **Instead of ...** bypasses the effect that was chosen, to compare the two. **Keep** then removes the old one.
+- **Try next** swaps in the next plugin in the list.
+- **Keep** leaves it in, and **Drop it** puts everything back.
+
+## Levels
+
+**Levels** shows the peak between steps while the song plays, so you can see where it gets too loud. Amber is close to 0 dB, and red is over it.
+
+It works by putting small meters in the chain. They don't change the sound, and they go when you turn Levels off, choose another track or close the window. Until then, other effect lists show them as Level Tap. If REAPER closes while they are in, open the window on that track and turn Levels off.
+
+## Limits
+
+- It shows track effects. Input effects and effects on items are not included.
+- Parallel paths are added together, so two of them are usually louder than one. Levels shows by how much.
+- Levels are shown between the main steps, not inside containers.
+- Automation of an effect goes when you replace it. Chains are saved without automation.
+- "Used most" counts what you add in this window. "Used lately" includes REAPER's own list.
+- If a saved chain needs a file or plugin that is missing, REAPER asks about it as usual.
+
+## For developers
+
+`lua tests/Browser_test.lua` tests the search. Run it as an action in REAPER to test your real plugin list too. `tests/Chain_test.lua` tests changes to the chain, and needs REAPER. It works in a project tab of its own.

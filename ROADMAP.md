@@ -41,12 +41,7 @@ Not in a fixed order yet. "Also" marks suggestions added while writing these dow
 
 - [x] **Envelope editor**. One window for drawing any envelope of the selected track, over its notes or sound: points, curves, freehand, shapes that follow the tempo, changes to a whole section, saved shapes, and automation items. Version 0.1. See the [guide](docs/EnvelopeEditor.md).
   - [ ] To come back to: a few improvements to the editor that Graham has in mind after trying 0.1. Ask for the list before starting.
-- [ ] **Plugin browser and chain editor**.
-  - One search box with fuzzy matching and filters by type, instrument and maker. Opens on favourites and the most recently added plugins.
-  - Finds saved effect chains too, drags them in whole, and saves the current chain in one step.
-  - The chain as connected nodes, to add, reorder and route by dragging, with parallel paths drawn as they run.
-  - A click shows a quick view with the Device Strip's controls. The plugin's own window opens only on a double-click or from the right-click menu.
-  - Also: your own tags; most used and recently used; replacing a plugin in place; auditioning a plugin or chain without keeping it; levels on the connections, to see where the gain goes wrong.
+- [x] **Plugin browser and chain editor**. Fuzzy search over plugins and saved chains, with favourites, tags, newest and most used. The chain as connected nodes with its parallel paths, quick controls, trying a plugin before keeping it, replacing in place, and levels between steps. Version 0.1. See the [guide](docs/ChainEditor.md).
 - [ ] **MIDI library**. The sample library's idea for MIDI files.
   - Fuzzy search by name, filters by tag and genre, and browsing by disk folder.
   - Tagging and sorting inside the editor, several files at a time.
@@ -71,4 +66,4 @@ Chord pads, Rhythm patterns and Scales over time belong together: chords, then s
 - Bitwig Grid-style modular.
 - Polyphonic per-voice modulation.
 
-Next: Plugin browser and chain editor.
+Next: MIDI library.

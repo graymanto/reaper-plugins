@@ -1,0 +1,28 @@
+desc:Level Tap (used by the Chain Editor)
+//author: Grayman
+//version: 0.1
+//about: Changes nothing. Tells the Chain Editor how loud the sound is at this place in the chain. The Chain Editor adds and removes these itself.
+//tags: utility analysis
+options:gmem=GraymanChainLevels
+options:no_meter
+
+slider1:0<0,1023,1>-Slot
+
+in_pin:left input
+in_pin:right input
+out_pin:left output
+out_pin:right output
+
+@init
+fall = 0;
+peak = 0;
+
+@block
+// Each slot: the loudest since it was last read, and a count that shows it is alive
+slot = (slider1 | 0) * 2;
+gmem[slot] = max(gmem[slot], peak);
+gmem[slot + 1] += 1;
+peak = 0;
+
+@sample
+peak = max(peak, max(abs(spl0), abs(spl1)));
