@@ -24,7 +24,7 @@ The plugins share one pattern: a processing piece (JSFX, VST3 or CLAP) paired wi
 
 In this order.
 
-- [x] **ModHub 2**. Rebuilt as one VST3 window in the suite's look, in place of a JSFX with a separate editor. Version 2.0. See the [guide](compiled/ModHub/README.md).
+- [x] **ModHub 2**. Rebuilt as one VST3 window in the suite's look, in place of a JSFX with a separate editor. Routing is a picture you can draw connections on, and modulators can move, scale or fade each other. Version 2.1. See the [guide](compiled/ModHub/README.md).
   - One rack of modulators, each a card with a live preview, added from a picker that shows what every type does (modelled on the rack in `filtered`).
   - LFO, drawn curve and steps become one kind of modulator with one editor, so there are no separate drawing screens.
   - The routing matrix and patch bay become a list of what the selected modulator moves, always in view, with a range and curve for each. Modulators can also move each other.

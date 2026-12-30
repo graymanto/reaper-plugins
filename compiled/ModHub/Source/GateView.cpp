@@ -47,7 +47,7 @@ void GateView::paint(Graphics& g) {
         const auto head = r.withWidth(headerWidth);
         g.setColour(m.slot == bench.plugin.selected ? theme::control : theme::panel); g.fillRect(head);
         g.setColour(colour); g.fillRoundedRectangle(12, float(r.getY() + 8), 5, float(r.getHeight() - 16), 2.5f);
-        g.setColour(theme::text); g.setFont(font(14.5f, true)); g.drawText(pictures::nameOf(m), 26, r.getY(), headerWidth - 98, r.getHeight(), Justification::centredLeft);
+        g.setColour(theme::text); g.setFont(font(14.5f, true)); g.drawText(bench.nameOf(m), 26, r.getY(), headerWidth - 98, r.getHeight(), Justification::centredLeft);
         theme::drawPill(g, pill(n), "Gate", m.gated, theme::accent, theme::accentDark, pill(n).contains(hover));
         g.setColour(theme::border.withAlpha(.6f)); g.drawHorizontalLine(r.getBottom() - 1, 0, right);
     }

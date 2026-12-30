@@ -47,7 +47,7 @@ void RackView::paint(Graphics& g) {
         g.setColour(lit ? theme::control : over ? theme::panel.brighter(.05f) : theme::panel); g.fillRoundedRectangle(f, 6);
         g.setColour(lit ? colour : theme::border); g.drawRoundedRectangle(f.reduced(lit ? .5f : 0), 6, lit ? 2.f : 1.f);
         g.setColour(colour.withAlpha(m.on ? 1.f : .4f)); g.fillRoundedRectangle(float(r.getX() + 10), 11, 4, 14, 2);
-        g.setColour(m.on ? theme::text : theme::dim); g.setFont(font(14.5f, true)); g.drawText(pictures::nameOf(m), r.getX() + 20, 8, cardWidth() - 72, 20, Justification::centredLeft);
+        g.setColour(m.on ? theme::text : theme::dim); g.setFont(font(14.5f, true)); g.drawText(bench.nameOf(m), r.getX() + 20, 8, cardWidth() - 72, 20, Justification::centredLeft);
         const auto p = powerArea(n).toFloat().withSizeKeepingCentre(12, 12);
         g.setColour(m.on ? theme::accent : powerArea(n).contains(hover) ? theme::text : theme::dim);
         Path arc; arc.addCentredArc(p.getCentreX(), p.getCentreY(), 5.5f, 5.5f, 0, .6f, MathConstants<float>::twoPi - .6f, true); g.strokePath(arc, PathStrokeType(1.6f)); g.fillRect(p.getCentreX() - .8f, p.getY() - .5f, 1.6f, 6.5f);

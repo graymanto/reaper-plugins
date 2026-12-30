@@ -86,6 +86,8 @@ inline std::unique_ptr<XmlElement> save(const hub::Hub& h) {
             auto* x = e->createNewChildElement("Route");
             x->setAttribute("slot", r.slot); if (r.second) x->setAttribute("second", true);
             if (r.output >= 0) x->setAttribute("output", r.output); else { x->setAttribute("into", r.into); x->setAttribute("field", hub::fieldNames[int(r.field)]); }
+            if (r.rides()) { x->setAttribute("through", r.through); if (r.throughSecond) x->setAttribute("throughSecond", true); }
+            if (r.scales) x->setAttribute("scales", true);
             x->setAttribute("from", exact(r.from)); x->setAttribute("to", exact(r.to)); x->setAttribute("curve", exact(r.curve));
         }
     }
@@ -112,6 +114,8 @@ inline std::optional<hub::Hub> load(const XmlElement& root) {
             r.slot = x->getIntAttribute("slot", -1); r.second = x->getBoolAttribute("second"); r.output = x->getIntAttribute("output", -1); r.into = r.output >= 0 ? 0 : x->getIntAttribute("into", -1);
             r.field = hub::Field(juce::jmax(0, juce::StringArray(hub::fieldNames, hub::fieldCount).indexOf(x->getStringAttribute("field"))));
             r.from = number(*x, "from", 0, 1, 0); r.to = number(*x, "to", 0, 1, 1); r.curve = number(*x, "curve", -1, 1, 0);
+            r.through = x->getIntAttribute("through", -1); r.throughSecond = x->getBoolAttribute("throughSecond"); r.scales = x->getBoolAttribute("scales");
+            if (r.through < -1 || r.through >= hub::maxModulators || r.through == r.slot) continue;
             if (s.at(r.slot) && (r.output >= 0 ? h.target(r.output) != nullptr : s.at(r.into) != nullptr) && std::none_of(s.routes.begin(), s.routes.end(), [&](const auto& o) { return o.sameEnds(r); })) s.routes.push_back(r);
         }
         scenes.push_back(std::move(s));

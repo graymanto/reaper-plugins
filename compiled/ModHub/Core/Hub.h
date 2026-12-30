@@ -6,6 +6,7 @@
 #include <array>
 #include <optional>
 #include <string>
+#include <tuple>
 #include <vector>
 
 // Everything the user edits. Nothing here depends on JUCE or REAPER.
@@ -124,8 +125,9 @@ struct Modulator {
 enum class Field : int { rate, depth, phase };
 constexpr int fieldCount = 3;
 constexpr const char* fieldNames[fieldCount] { "Rate", "Depth", "Phase" };
+constexpr bool hasField(Type t, Field f) noexcept { return f == Field::depth || t == Type::shape || (t == Type::random && f == Field::rate); }
 
-// One modulator moving one thing: an effect's parameter, or another modulator.
+// One modulator moving one thing: an effect's parameter, another modulator, or how much of another route gets through.
 struct Route {
     int slot = 0;
     bool second = false;    // the pad's up and down
@@ -133,7 +135,17 @@ struct Route {
     int into = 0;
     Field field = Field::rate;
     double from = 0, to = 1, curve = 0; // normalized. from may be the larger
-    bool sameEnds(const Route& o) const noexcept { return slot == o.slot && second == o.second && output == o.output && (output >= 0 || (into == o.into && field == o.field)); }
+    int through = -1;       // if it's a slot, this moves the amount of that slot's route to the same place
+    bool throughSecond = false;
+    bool scales = false;    // multiplies what the others do there, from 0 to 1, rather than adding to it
+
+    bool rides() const noexcept { return through >= 0; }
+    bool samePlace(const Route& o) const noexcept { return output == o.output && (output >= 0 || (into == o.into && field == o.field)); }
+    bool isOn(const Route& carrier) const noexcept { return rides() && !carrier.rides() && through == carrier.slot && throughSecond == carrier.second && samePlace(carrier); }
+    bool sameTarget(const Route& o) const noexcept { return samePlace(o) && through == o.through && (!rides() || throughSecond == o.throughSecond); }
+    bool sameEnds(const Route& o) const noexcept { return slot == o.slot && second == o.second && sameTarget(o); }
+    // Tells apart the routes of one slot.
+    int id() const noexcept { return (output >= 0 ? output * 2 : 1000 + (into * fieldCount + int(field)) * 2) + second + (rides() ? (1 + through * 2 + throughSecond) * 2000 : 0); }
     bool operator==(const Route&) const = default;
 };
 // An effect's parameter that ModHub moves. Shared by every scene, because the REAPER links are.
@@ -171,7 +183,43 @@ struct Scene {
     void remove(int slot) {
         std::erase_if(modulators, [slot](const auto& m) { return m.slot == slot; });
         std::erase_if(routes, [slot](const auto& r) { return r.slot == slot || (r.output < 0 && r.into == slot); });
+        tidy();
     }
+    // Drops what was moving a route that has gone.
+    void tidy() {
+        const auto all = routes;
+        std::erase_if(routes, [&all](const auto& r) { return r.rides() && std::none_of(all.begin(), all.end(), [&r](const auto& o) { return r.isOn(o); }); });
+    }
+    const Route* carrier(const Route& r) const noexcept { for (const auto& o : routes) if (r.isOn(o)) return &o; return nullptr; }
+    // Moves another modulator's field. False if it can't, or does already.
+    bool join(int slot, bool second, int into, Field field) {
+        const auto* m = at(into);
+        if (!at(slot) || !m || slot == into || !hasField(m->type, field)) return false;
+        Route r;
+        r.slot = slot; r.second = second; r.into = into; r.field = field;
+        std::tie(r.from, r.to) = firstRange(into, field);
+        return add(r);
+    }
+    // Moves how much of a route gets through: none of it at 0%, all at 100%.
+    bool ride(int slot, bool second, const Route& on) {
+        if (!at(slot) || slot == on.slot || on.rides()) return false;
+        Route r = on;
+        r.slot = slot; r.second = second; r.through = on.slot; r.throughSecond = on.second; r.scales = false;
+        r.from = 0; r.to = 1; r.curve = 0;
+        return add(r);
+    }
+    bool add(const Route& r) {
+        if (std::any_of(routes.begin(), routes.end(), [&r](const auto& o) { return o.sameEnds(r); })) return false;
+        routes.push_back(r);
+        return true;
+    }
+    std::pair<double, double> firstRange(int into, Field field) const noexcept {
+        const double rest = restOf(into, field);
+        return { rest, field == Field::rate ? .75 : field == Field::depth ? (rest > .5 ? 0.0 : 1.0) : rest <= .5 ? rest + .5 : rest - .5 };
+    }
+    // Whether anything else adds to the same place, for this one to scale.
+    bool hasOthers(const Route& r) const noexcept { return std::any_of(routes.begin(), routes.end(), [&r](const auto& o) { return !o.scales && o.sameTarget(r) && !o.sameEnds(r); }); }
+
     // Where a field sits when nothing moves it. 0.5 is the set rate; an end is 16 times slower or faster.
     double restOf(int slot, Field field) const noexcept {
         const auto* m = at(slot);
@@ -215,6 +263,7 @@ struct Hub {
     }
     // Drops the targets that no scene moves any more.
     void tidy() {
+        for (auto& s : scenes) s.tidy();
         std::erase_if(targets, [this](const auto& t) {
             for (const auto& s : scenes) for (const auto& r : s.routes) if (r.output == t.output) return false;
             return true;

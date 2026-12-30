@@ -32,6 +32,7 @@ public:
     void preview(const hub::Hub&);                              // while the mouse is still down
     void apply(const hub::Hub& next, const juce::String& name); // links and releases, as one step in REAPER's undo
     bool map(hub::Hub&, int scene, int slot, bool second, const std::string& guid, int parameter); // adds a route to the copy
+    std::pair<double, double> firstRange(const hub::Target&) const; // a safe one to start with
     void reconnect(int output);
     ReaperLink::State stateOf(int output) const { return links.stateOf(output); }
     void refreshHost();

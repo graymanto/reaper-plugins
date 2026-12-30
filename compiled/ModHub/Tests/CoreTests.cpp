@@ -113,6 +113,25 @@ static void together() {
     auto loop = one(Type::shape); loop.scenes[0].add(Type::shape); loop.scenes[0].routes.push_back({ 0, false, -1, 1, Field::rate, 0, 1, 0 }); loop.scenes[0].routes.push_back({ 1, false, -1, 0, Field::rate, 0, 1, 0 });
     { Player p(loop); for (int i = 0; i < 5000; ++i) { const auto v = p.next()[0]; CHECK(std::isfinite(v) && v >= .2f - 1e-4f && v <= .8f + 1e-4f); } }
 }
+static void routing() {
+    // Three in a row: a knob sets how far the second goes, and that sets the third's depth.
+    auto h = one(Type::knob); auto& s = h.scenes[0]; s.add(Type::knob); s.add(Type::knob);
+    CHECK(s.join(1, false, 0, Field::depth) && s.join(2, false, 1, Field::depth) && !s.join(1, false, 0, Field::depth) && !s.join(0, false, 0, Field::depth) && !s.join(1, false, 0, Field::rate));
+    { Player p(h); p.in.knobs = { 1, 1, 0 }; p.run(.1); CHECK(near(double(p.next()[0]), .2)); p.in.knobs[2] = 1; p.run(.1); CHECK(near(double(p.next()[0]), .8)); p.in.knobs[2] = .5f; p.run(.1); CHECK(near(double(p.next()[0]), .5)); }
+    // Moving one route's amount leaves the same modulator's other routes alone.
+    auto w = one(Type::knob); auto& t = w.scenes[0]; w.targets.push_back({ 1, "{A}", "Fx", "Pan", 4, .5 }); t.add(Type::knob); { Route r; r.output = 1; r.from = .5; r.to = 1; CHECK(t.add(r)); }
+    CHECK(t.ride(1, false, t.routes[0]) && !t.ride(1, false, t.routes[0]) && !t.ride(0, false, t.routes[0]) && !t.ride(1, false, t.routes.back()));
+    const auto both = [](Player& p, float a, float b, double x, double y) { p.in.knobs[0] = a; p.in.knobs[1] = b; p.next(); const auto v = p.next(); return near(double(v[0]), x) && near(double(v[1]), y); };
+    { Player p(w); CHECK(both(p, 1, 0, .2, 1)); CHECK(both(p, 1, .5, .5, 1)); CHECK(both(p, 1, 1, .8, 1)); CHECK(both(p, 0, 1, .2, .5)); }
+    { auto off = w; off.scenes[0].modulators[1].on = false; Player p(off); CHECK(both(p, 1, 0, .8, 1)); } // switched off, everything gets through
+    { auto gone = w; gone.scenes[0].routes.erase(gone.scenes[0].routes.begin()); gone.tidy(); CHECK(gone.scenes[0].routes.size() == 1 && gone.targets.size() == 1); }
+    { auto gone = w; gone.scenes[0].remove(1); CHECK(gone.scenes[0].routes.size() == 2); gone.scenes[0].remove(0); CHECK(gone.scenes[0].routes.empty()); }
+    for (std::size_t a = 0; a < t.routes.size(); ++a) for (std::size_t b = 0; b < t.routes.size(); ++b) CHECK((t.routes[a].slot == t.routes[b].slot && t.routes[a].id() == t.routes[b].id()) == (a == b));
+    // One that scales multiplies what the others add up to, and does nothing by itself.
+    auto m = one(Type::knob); auto& u = m.scenes[0]; u.add(Type::knob); u.add(Type::knob); { Route r; r.slot = 1; r.output = 0; r.from = .2; r.to = .3; CHECK(!u.hasOthers(u.routes[0])); CHECK(u.add(r)); r.slot = 2; r.from = 0; r.to = 1; r.scales = true; CHECK(u.add(r)); CHECK(u.hasOthers(u.routes[2]) && u.hasOthers(u.routes[0])); }
+    { Player p(m); p.in.knobs = { 1, 1, 1 }; CHECK((p.next(), near(double(p.next()[0]), .9))); p.in.knobs[2] = .5f; CHECK((p.next(), near(double(p.next()[0]), .55))); p.in.knobs[2] = 0; CHECK((p.next(), near(double(p.next()[0]), .2))); }
+    { auto alone = m; alone.scenes[0].routes.erase(alone.scenes[0].routes.begin(), alone.scenes[0].routes.begin() + 2); CHECK(!alone.scenes[0].hasOthers(alone.scenes[0].routes[0])); Player p(alone); p.in.knobs[2] = 1; p.next(); CHECK(near(double(p.next()[0]), .2)); }
+}
 static void gates() {
     auto h = one(Type::knob); auto& s = h.scenes[0]; s.gateFade = 0; auto& m = s.modulators[0]; m.gated = true; m.gate.clear(); m.gate.paint(0, ticksPerQuarter);
     { Player p(h); p.in.knobs[0] = 1; for (int i = 0; i < 400; ++i) { const double at = std::fmod(p.in.beats + 1e-9, 4); CHECK(near(double(p.next()[0]), at < 1 ? .8 : .2)); } }
@@ -143,7 +162,7 @@ static void threads() { // edits while it plays
     editor.join(); CHECK(ok);
 }
 int main() {
-    shapes(); timing(); stepsAndRandom(); fromMidi(); envelopes(); together(); gates(); scenes(); threads();
+    shapes(); timing(); stepsAndRandom(); fromMidi(); envelopes(); together(); routing(); gates(); scenes(); threads();
     std::printf("%d checks, %d failed\n", checks, failed);
     return failed != 0;
 }

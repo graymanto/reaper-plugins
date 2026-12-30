@@ -139,10 +139,11 @@ void HubProcessor::apply(const hub::Hub& changed, const String& name) {
 bool HubProcessor::map(hub::Hub& next, int number, int slot, bool second, const std::string& guid, int parameter) {
     auto* s = next.scene(number);
     const auto* fx = link.find(guid);
-    const double value = link.value(guid, parameter);
-    if (!s || !s->at(slot) || !fx || fx->self || value < 0) return false;
+    if (!s || !s->at(slot)) return false;
     auto t = std::find_if(next.targets.begin(), next.targets.end(), [&](const auto& x) { return x.guid == guid && x.param == parameter; });
     if (t == next.targets.end()) {
+        const double value = link.value(guid, parameter);
+        if (!fx || fx->self || value < 0) return false;
         const int output = next.freeOutput();
         if (output < 0) return false;
         next.targets.push_back({ output, guid, fx->name.toStdString(), link.parameterName(guid, parameter).toStdString(), parameter, value });
@@ -150,11 +151,10 @@ bool HubProcessor::map(hub::Hub& next, int number, int slot, bool second, const 
     }
     hub::Route r;
     r.slot = slot; r.second = second; r.output = t->output;
-    if (std::any_of(s->routes.begin(), s->routes.end(), [&](const auto& o) { return o.sameEnds(r); })) return false;
-    std::tie(r.from, r.to) = range::firstRange(t->rest, range::isLoud(t->name, link.describe(guid, parameter, t->rest).toStdString()));
-    s->routes.push_back(r);
-    return true;
+    std::tie(r.from, r.to) = firstRange(*t);
+    return s->add(r);
 }
+std::pair<double, double> HubProcessor::firstRange(const hub::Target& t) const { return range::firstRange(t.rest, range::isLoud(t.name, link.describe(t.guid, t.param, t.rest).toStdString())); }
 void HubProcessor::reconnect(int output) {
     if (!link.scan()) return;
     link.beginUndo();

@@ -13,7 +13,6 @@ struct Choice { const char* name; seq::Tick ticks; };
 constexpr Choice gridChoices[] { { "1/4", 960 }, { "1/8", 480 }, { "1/8 triplet", 320 }, { "1/16", 240 }, { "1/16 triplet", 160 }, { "1/32", 120 } };
 constexpr int halfBars[] { 1, 2, 4, 8, 16, 32 }; // gate lengths
 // A row's id says which route it is, so it survives edits.
-int idOf(const hub::Route& r) { return r.output >= 0 ? r.output * 2 + r.second : 1000 + (r.into * hub::fieldCount + int(r.field)) * 2 + r.second; }
 // A button with a small picture of the shape it chooses.
 class WaveButton final : public Button {
 public:
@@ -31,7 +30,7 @@ private:
 }
 
 HubEditor::HubEditor(HubProcessor& p) : AudioProcessorEditor(p), Workbench(p), powerLink(*p.on, power),
-    pages({ "Edit", "Gates" }, "Edit the chosen modulator, or draw when each of them gets through", [this](int n) { showGates(n == 1); }),
+    pages({ "Edit", "Routing", "Gates" }, "Edit the chosen modulator, see what moves what, or draw when each of them gets through", [this](int n) { showPage(n); }),
     list(*this, {}) {
     setLookAndFeel(&look);
     tooltips.setInterceptsMouseClicks(false, false); // one must never swallow a click
@@ -56,7 +55,7 @@ HubEditor::HubEditor(HubProcessor& p) : AudioProcessorEditor(p), Workbench(p), p
     gateGrid.onChange = [this] { editScene("Gate grid", true, [&](auto& s) { s.grid = gridChoices[size_t(jmax(0, gateGrid.getSelectedId() - 1))].ticks; }); };
     gateFade = std::make_unique<NumberBar>("Fade", "Softens the edges of the gates", NumberBar::Value { [this] { return std::sqrt(scene().gateFade / 500); }, [this](double v, bool done) { editScene("Gate fade", done, [&](auto& s) { s.gateFade = v * v * 500; }); }, [this] { return milliseconds(scene().gateFade); }, std::sqrt(10. / 500) });
     for (auto* c : std::initializer_list<Component*> { &power, &scenes, &menu, &rack, &pages, &list }) addAndMakeVisible(c);
-    for (auto* c : std::initializer_list<Component*> { &shape, &signal, &gates, &gateLength, &gateGrid, gateFade.get(), &picker, &tiles }) addChildComponent(c);
+    for (auto* c : std::initializer_list<Component*> { &shape, &signal, &routes, &gates, &gateLength, &gateGrid, gateFade.get(), &picker, &tiles }) addChildComponent(c);
     setResizable(true, true);
     setResizeLimits(960, 620, 2200, 1500);
     setSize(1120, 720);
@@ -69,7 +68,9 @@ HubEditor::~HubEditor() { stopTimer(); tools.clear(); bars.clear(); setLookAndFe
 void HubEditor::update() {
     if (plugin.revision() != seen || number() != shownNumber) changed();
     if (stale && !isMouseButtonDownAnywhere()) { stale = false; built = signature(); build(); for (auto& c : bars) c->repaint(); }
-    list.tick(); repaint(0, 0, getWidth(), 60);
+    if (page == routing) routes.tick();
+    if (page == shaping) list.tick();
+    repaint(0, 0, getWidth(), 60);
     for (auto* c : std::initializer_list<Component*> { &scenes, &rack, &shape, &signal, &gates }) if (c->isVisible()) c->repaint();
     if (learnController) if (const int heard = plugin.lastController(); heard >= 0 && heard != controllerBefore) { learnController = false; edit("Controller", true, [&](auto& m) { m.number = heard; }); changed(); }
     if (message.isNotEmpty() && Time::getMillisecondCounter() > messageUntil) message.clear();
@@ -85,7 +86,7 @@ void HubEditor::changed() {
     const auto& s = scene();
     if (!s.at(plugin.selected) && !s.modulators.empty()) plugin.selected = s.modulators.front().slot;
     const auto* now = chosen();
-    shape.setVisible(!gating && now && now->type == Type::shape); signal.setVisible(!gating && now && now->type != Type::shape);
+    shape.setVisible(page == shaping && now && now->type == Type::shape); signal.setVisible(page == shaping && now && now->type != Type::shape);
     if (signature() != built) stale = true; // rebuilt from the timer, because this may be one of the controls calling
     for (auto& c : bars) c->repaint();
     const auto [top, under] = std::pair { s.numerator, s.denominator };
@@ -95,7 +96,7 @@ void HubEditor::changed() {
     gateGrid.setSelectedId(grid, dontSendNotification); gateFade->repaint();
     const auto* m = chosen();
     list.setUsable(m != nullptr);
-    list.setWords({ m ? pictures::nameOf(*m) + " moves" : String("Moves"), "Where it is when the modulator is at 0%", "Where it is at 100%. Put it on the left to go down.",
+    list.setWords({ m ? nameOf(*m) + " moves" : String("Moves"), "Where it is when the modulator is at 0%", "Where it is at 100%. Put it on the left to go down.",
         m ? "Nothing yet." : "Add a modulator first.", m ? "Choose Map parameters, or turn on Learn and move a control." : "Then choose what it moves here.",
         "That's in another chain. ModHub only moves the effects beside it.", "This parameter already has automation or modulation, so ModHub is leaving it alone." });
     rack.repaint(); scenes.repaint();
@@ -106,13 +107,18 @@ void HubEditor::select(int slot) {
 }
 String HubEditor::signature() const {
     const auto* m = chosen();
-    if (!m) return "none" + String(int(gating));
-    String s; s << number() << "/" << m->slot << "/" << int(m->type) << "/" << m->channel << "/" << shape.grid << "/";
-    for (bool b : { gating, m->steps, m->sync, m->fromNotes, m->once, m->fromSound, m->sidechain, m->follow.rms, learnController, second, shape.pencil }) s << (b ? "1" : "0");
+    if (!m) return "none" + String(page);
+    String s; s << number() << "/" << m->slot << "/" << int(m->type) << "/" << m->channel << "/" << shape.grid << "/" << page << "/";
+    for (bool b : { m->steps, m->sync, m->fromNotes, m->once, m->fromSound, m->sidechain, m->follow.rms, learnController, second, shape.pencil }) s << (b ? "1" : "0");
     if (m->type == Type::shape && !m->steps) for (const auto& p : m->points) s << "," << String(p.x, 4) << ":" << String(p.y, 3) << ":" << int(p.shape) << String(p.tension, 2);
     return s;
 }
-void HubEditor::showGates(bool on) { gating = on; pages.choose(on ? 1 : 0); gates.setVisible(on); list.setVisible(!on); changed(); }
+void HubEditor::showPage(int next) {
+    page = next; pages.choose(next); list.stopLearning();
+    gates.setVisible(page == gating); routes.setVisible(page == routing); list.setVisible(page == shaping);
+    if (page == routing) { plugin.refreshHost(); routes.settle(); }
+    changed();
+}
 
 // ---- Controls ----
 
@@ -132,9 +138,9 @@ void HubEditor::whole(const String& name, const String& tip, int hub::Modulator:
 }
 void HubEditor::build() {
     const auto* m = chosen();
-    const bool editing = m && !gating;
-    gates.setVisible(gating); list.setVisible(!gating); pages.setVisible(m || gating);
-    gateLength.setVisible(gating); gateGrid.setVisible(gating); gateFade->setVisible(gating);
+    const bool editing = m && page == shaping;
+    pages.setVisible(m || page != shaping);
+    gateLength.setVisible(page == gating); gateGrid.setVisible(page == gating); gateFade->setVisible(page == gating);
     tools.clear(); bars.clear(); source.reset();
     if (!editing) { resized(); return; }
 
@@ -270,7 +276,7 @@ void HubEditor::rename(const String& title, const String& now, std::function<voi
 void HubEditor::addModulator(Type type, std::function<void(hub::Modulator&)> f) {
     int slot = -1;
     editScene("Add " + String(hub::typeNames[int(type)]).toLowerCase(), true, [&](auto& s) { if (auto* m = s.add(type)) { if (f) f(*m); slot = m->slot; } });
-    if (slot >= 0) { showGates(false); select(slot); }
+    if (slot >= 0) { if (page == gating) showPage(shaping); select(slot); }
 }
 void HubEditor::showTypes() {
     using G = Graphics; using R = Rectangle<float>;
@@ -314,32 +320,38 @@ std::vector<RangeList::Row> HubEditor::ranges() {
     const auto now = plugin.now(m->slot);
     for (const auto& r : s.routes) if (r.slot == m->slot) {
         RangeList::Row row;
-        row.id = idOf(r); row.from = r.from; row.to = r.to; row.curve = r.curve; row.source = double(r.second ? now.second : now.value); row.colour = pictures::colourOf(m->slot);
+        row.id = r.id(); row.from = r.from; row.to = r.to; row.curve = r.curve; row.source = double(r.second ? now.second : now.value); row.colour = pictures::colourOf(m->slot);
         if (m->type == Type::pad) row.note = r.second ? "  -  up and down" : "  -  left to right";
         StringArray others;
-        for (const auto& o : s.routes) if (o.slot != r.slot && o.output == r.output && (o.output >= 0 || (o.into == r.into && o.field == r.field))) if (const auto* x = s.at(o.slot)) others.add(pictures::nameOf(*x));
-        if (!others.isEmpty()) row.note << "  -  with " << others.joinIntoString(", ");
-        if (r.output >= 0) {
+        for (const auto& o : s.routes) if (o.slot != r.slot && o.sameTarget(r)) if (const auto* x = s.at(o.slot)) others.add(nameOf(*x));
+        if (r.scales) row.note << (s.hasOthers(r) ? "  -  scales " + others.joinIntoString(", ") : String("  -  nothing here to scale yet"));
+        else if (!others.isEmpty()) row.note << "  -  with " << others.joinIntoString(", ");
+        if (r.rides()) {
+            row.name = "Amount"; row.fx = placeOf(r).toStdString();
+        } else if (r.output >= 0) {
             const auto* t = plugin.model().target(r.output);
             if (!t) continue;
-            row.guid = t->guid; row.fx = t->fx; row.name = t->name; row.param = t->param; row.state = plugin.stateOf(t->output); row.value = double(plugin.outputValue(t->output));
+            row.guid = t->guid; row.fx = t->fx; row.name = t->name; row.param = t->param; row.state = plugin.stateOf(t->output); if (!r.scales) row.value = double(plugin.outputValue(t->output));
         } else {
             const auto* x = s.at(r.into);
             if (!x) continue;
-            row.name = hub::fieldNames[int(r.field)]; row.fx = pictures::nameOf(*x).toStdString() + ", in ModHub"; row.param = -1; row.state = ReaperLink::State::ok;
+            row.name = hub::fieldNames[int(r.field)]; row.fx = nameOf(*x).toStdString() + ", in ModHub"; row.param = -1; row.state = ReaperLink::State::ok;
         }
         rows.push_back(std::move(row));
     }
     return rows;
 }
 String HubEditor::say(const RangeList::Row& row, double v) {
-    if (row.param >= 0) return plugin.link.describe(row.guid, row.param, v);
-    const auto field = hub::Field((row.id - 1000) / 2 % hub::fieldCount);
+    const auto* r = routeOf(row.id);
+    if (!r || r->rides() || r->scales) return percent(v);
+    if (r->output >= 0) return plugin.link.describe(row.guid, row.param, v);
+    const auto field = r->field;
     if (field == hub::Field::rate) { const double f = hub::rateFactor(v); return f >= .995 ? String(f, f < 9.95 ? 1 : 0) + "x" : String(f, 2) + "x"; }
     return field == hub::Field::phase ? String(roundToInt(v * 360)) + String::fromUTF8("\xc2\xb0") : percent(v);
 }
-void HubEditor::setRow(const RangeList::Row& row, const String& name, bool done) { editScene(name, done, [&](auto& s) { for (auto& r : s.routes) if (r.slot == plugin.selected && idOf(r) == row.id) { r.from = row.from; r.to = row.to; r.curve = row.curve; } }); }
-void HubEditor::removeRange(int id) { editScene("Remove parameter", true, [&](auto& s) { std::erase_if(s.routes, [&](const auto& r) { return r.slot == plugin.selected && idOf(r) == id; }); }); }
+void HubEditor::setRow(const RangeList::Row& row, const String& name, bool done) { editScene(name, done, [&](auto& s) { for (auto& r : s.routes) if (r.slot == plugin.selected && r.id() == row.id) { r.from = row.from; r.to = row.to; r.curve = row.curve; } }); }
+void HubEditor::removeRange(int id) { editScene("Remove parameter", true, [&](auto& s) { std::erase_if(s.routes, [&](const auto& r) { return r.slot == plugin.selected && r.id() == id; }); }); }
+const hub::Route* HubEditor::routeOf(int id) const { for (const auto& r : scene().routes) if (r.slot == plugin.selected && r.id() == id) return &r; return nullptr; }
 bool HubEditor::mapRange(const std::string& guid, int parameter) {
     const auto* m = chosen();
     auto next = plugin.model();
@@ -349,51 +361,69 @@ bool HubEditor::mapRange(const std::string& guid, int parameter) {
 }
 void HubEditor::addToMenu(const RangeList::Row& row, PopupMenu& menu_) {
     const auto* m = chosen();
-    if (!m || m->type != Type::pad) return;
-    const bool up = row.id % 2 != 0;
+    const auto* route = routeOf(row.id);
+    if (!m || !route) return;
+    if (route->scales || scene().hasOthers(*route)) menu_.addItem(route->scales ? "Add to the others" : "Scale the others", [safe = SafePointer<HubEditor>(this), id = row.id, slot = m->slot, on = !route->scales] { if (safe) safe->setScales(slot, id, on); });
+    if (m->type != Type::pad) return;
+    const bool up = route->second;
     menu_.addItem(up ? "Follow left to right" : "Follow up and down", [safe = SafePointer<HubEditor>(this), id = row.id] { if (safe) safe->editScene("Pad direction", true, [&](auto& s) {
-        for (auto& r : s.routes) if (r.slot == safe->plugin.selected && idOf(r) == id) { auto t = r; t.second = !t.second; if (std::none_of(s.routes.begin(), s.routes.end(), [&](const auto& o) { return o.sameEnds(t); })) r = t; }
+        for (auto& r : s.routes) if (r.slot == safe->plugin.selected && r.id() == id) {
+            auto t = r; t.second = !t.second;
+            if (std::any_of(s.routes.begin(), s.routes.end(), [&](const auto& o) { return o.sameEnds(t); })) break;
+            for (auto& o : s.routes) if (o.isOn(r)) o.throughSecond = t.second; // what moves its amount goes with it
+            r = t; break;
+        }
     }); });
 }
-void HubEditor::openPicker() {
+void HubEditor::pickFor(int slot, bool secondWay, const std::string& inside) {
     plugin.refreshHost();
-    const auto* m = chosen();
-    if (!m) return;
     const auto& s = scene();
-    const bool up = second && m->type == Type::pad;
-    Picker::Request request { "What should " + pictures::nameOf(*m) + " move?", "The effects beside this one, and ModHub's other modulators.", "Search effects and parameters", "Map", "", {}, hub::maxTargets, {} };
-    struct Place { std::string guid; int param; int into; hub::Field field; };
+    const auto* m = s.at(slot);
+    if (!m) return;
+    const bool up = secondWay && m->type == Type::pad;
+    Picker::Request request { "What should " + nameOf(*m) + " move?", "The effects beside this one, and ModHub's other modulators.", "Search", "Map", "", {}, hub::maxTargets, {}, {} };
+    struct Place { std::string guid; int param = -1; hub::Route route; }; // an effect's parameter, or something in ModHub
     std::vector<Place> places;
-    for (const auto& fx : plugin.link.chain()) {
-        if (fx.self) continue;
-        const auto guid = fx.guid.toStdString();
-        for (const auto& p : plugin.link.parameters(fx)) {
-            Picker::Row row { String(fx.index + 1).paddedLeft('0', 2), p.name, fx.name, {}, false };
-            const auto& targets = plugin.model().targets;
-            const auto t = std::find_if(targets.begin(), targets.end(), [&](const auto& x) { return x.guid == guid && x.param == p.index; });
-            if (t != targets.end()) { if (std::any_of(s.routes.begin(), s.routes.end(), [&](const auto& r) { return r.slot == m->slot && r.second == up && r.output == t->output; })) row.reason = "Already mapped"; }
-            else if (p.taken) row.reason = "Already automated";
-            request.rows.push_back(std::move(row)); places.push_back({ guid, p.index, -1, {} });
+    const auto has = [&](hub::Route r) { r.slot = slot; r.second = up; return std::any_of(s.routes.begin(), s.routes.end(), [&](const auto& o) { return o.sameEnds(r); }) ? String("Already mapped") : String(); };
+    for (const auto& x : s.modulators) {
+        if (x.slot == slot) continue;
+        request.groups.push_back({ "Modulators", {}, nameOf(x), pictures::colourOf(x.slot) });
+        const int group = int(request.groups.size()) - 1;
+        const char* const about[] { "How fast it runs", "How far it moves everything in its list", "Where in its cycle it is" };
+        for (int f = 0; f < hub::fieldCount; ++f) if (hub::hasField(x.type, hub::Field(f))) {
+            hub::Route r; r.into = x.slot; r.field = hub::Field(f);
+            request.rows.push_back({ {}, hub::fieldNames[f], about[f], has(r), false, group }); places.push_back({ {}, -1, r });
+        }
+        for (const auto& o : s.routes) if (o.slot == x.slot && !o.rides()) {
+            auto r = o; r.through = o.slot; r.throughSecond = o.second;
+            request.rows.push_back({ {}, "Amount to " + placeOf(o), x.type == Type::pad ? String("How much of this one gets through, ") + (o.second ? "up and down" : "left to right") : String("How much of this one gets through"), has(r), false, group }); places.push_back({ {}, -1, r });
         }
     }
-    for (const auto& x : s.modulators) for (int f = 0; f < hub::fieldCount; ++f) {
-        const auto field = hub::Field(f);
-        if (x.slot == m->slot || (field != hub::Field::depth && !hub::isTimed(x.type)) || (field == hub::Field::phase && x.type == Type::random)) continue;
-        Picker::Row row { "M" + String(x.slot + 1), hub::fieldNames[f], pictures::nameOf(x) + ", in ModHub", {}, false };
-        if (std::any_of(s.routes.begin(), s.routes.end(), [&](const auto& r) { return r.slot == m->slot && r.second == up && r.output < 0 && r.into == x.slot && r.field == field; })) row.reason = "Already mapped";
-        request.rows.push_back(std::move(row)); places.push_back({ {}, -1, x.slot, field });
+    for (const auto& fx : plugin.link.chain()) {
+        if (fx.self) continue;
+        const auto guid = fx.guid.toStdString(); const auto number_ = String(fx.index + 1).paddedLeft('0', 2);
+        request.groups.push_back({ "Effects", number_, fx.name, {} });
+        if (guid == inside) request.group = int(request.groups.size()) - 1;
+        for (const auto& p : plugin.link.parameters(fx)) {
+            Picker::Row row { number_, p.name, fx.name, {}, false, int(request.groups.size()) - 1 };
+            const auto& targets = plugin.model().targets;
+            const auto t = std::find_if(targets.begin(), targets.end(), [&](const auto& x) { return x.guid == guid && x.param == p.index; });
+            if (t != targets.end()) { hub::Route r; r.output = t->output; row.reason = has(r); }
+            else if (p.taken) row.reason = "Already automated";
+            request.rows.push_back(std::move(row)); places.push_back({ guid, p.index, {} });
+        }
     }
-    request.done = [this, places, up, slot = m->slot, scene_ = number()](const std::vector<int>& picked) {
+    request.done = [this, places, up, slot, scene_ = number()](const std::vector<int>& picked) {
         plugin.refreshHost();
         auto next = plugin.model();
         for (int i : picked) {
             const auto& p = places[size_t(i)];
             if (p.param >= 0) { plugin.map(next, scene_, slot, up, p.guid, p.param); continue; }
             auto* to = next.scene(scene_);
-            if (!to || !to->at(slot) || !to->at(p.into)) continue;
-            hub::Route r; r.slot = slot; r.second = up; r.into = p.into; r.field = p.field;
-            r.from = to->restOf(p.into, p.field); r.to = p.field == hub::Field::rate ? .75 : p.field == hub::Field::depth ? (r.from > .5 ? 0 : 1) : r.from <= .5 ? r.from + .5 : r.from - .5;
-            to->routes.push_back(r);
+            if (!to) continue;
+            if (!p.route.rides()) { to->join(slot, up, p.route.into, p.route.field); continue; }
+            auto on = p.route; on.slot = p.route.through; on.second = p.route.throughSecond; on.through = -1; on.throughSecond = false;
+            to->ride(slot, up, on);
         }
         plugin.apply(next, picked.size() == 1 ? "Map parameter" : "Map parameters"); changed(); list.scrollToEnd();
     };
@@ -402,7 +432,7 @@ void HubEditor::openPicker() {
 
 // ---- Layout ----
 
-void HubEditor::mouseUp(const MouseEvent& e) { if (!gating && !chosen() && panel.contains(e.getPosition())) showTypes(); }
+void HubEditor::mouseUp(const MouseEvent& e) { if (page == shaping && !chosen() && panel.contains(e.getPosition())) showTypes(); }
 void HubEditor::paint(Graphics& g) {
     g.fillAll(workspace);
     g.setColour(theme::panel); g.fillRect(0, 0, getWidth(), 56); g.setColour(border); g.fillRect(0, 55, getWidth(), 1);
@@ -414,7 +444,7 @@ void HubEditor::paint(Graphics& g) {
     g.setColour(theme::text); g.setFont(font(19, true)); g.drawText("MOD / HUB", 62, 9, 130, 22, Justification::centredLeft);
     g.setColour(muted); g.setFont(font(12.5f)); g.drawText("Moves anything with anything", 62, 30, 180, 16, Justification::centredLeft);
     g.setColour(dim); g.drawText("Scene", scenes.getX() - 48, 14, 42, 20, Justification::centredRight);
-    if (!gating && !chosen()) {
+    if (page == shaping && !chosen()) {
         g.setColour(theme::canvas); g.fillRoundedRectangle(panel.toFloat(), 6); g.setColour(border); g.drawRoundedRectangle(panel.toFloat().reduced(.5f), 6, 1);
         g.setColour(muted); g.setFont(font(15)); g.drawText("Nothing is moving yet.", panel.withSizeKeepingCentre(panel.getWidth(), 24).translated(0, -13), Justification::centred);
         g.setColour(dim); g.setFont(font(13)); g.drawText("Click to add a modulator, then choose what it moves.", panel.withSizeKeepingCentre(panel.getWidth(), 20).translated(0, 11), Justification::centred);
@@ -431,11 +461,12 @@ void HubEditor::resized() {
     if (renaming) renaming->setBounds(Rectangle<int>(300, 36).withCentre({ getWidth() / 2, 150 }));
     auto right = area; right.removeFromLeft(area.getWidth() * 56 / 100 + 12);
     list.setBounds(right);
-    if (!gating) area.setWidth(area.getWidth() * 56 / 100);
+    if (page == shaping) area.setWidth(area.getWidth() * 56 / 100);
     panel = area;
     auto top = area.removeFromTop(28); area.removeFromTop(8);
     pages.setBounds(top.removeFromLeft(pages.width())); top.removeFromLeft(12);
-    if (gating) {
+    if (page == routing) { routes.setBounds(area); return; }
+    if (page == gating) {
         gateLength.setBounds(top.removeFromLeft(100)); top.removeFromLeft(6); gateGrid.setBounds(top.removeFromLeft(112)); top.removeFromLeft(6); gateFade->setBounds(top.removeFromLeft(150));
         gates.setBounds(area); return;
     }

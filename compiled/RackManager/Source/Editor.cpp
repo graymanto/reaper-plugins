@@ -808,10 +808,11 @@ void RackEditor::mapParameters(int macro) {
         "Search, such as: eq gain", "Map", {}, {}, rack::maxTargets - used, {} };
     for (const auto& fx : plugin.host.chain()) {
         if (fx.self || fx.rack) continue;
+        request.groups.push_back({ "Effects", String(fx.index + 1).paddedLeft('0', 2), fx.name, {} });
         for (const auto& parameter : plugin.host.parameters(fx)) {
             const auto found = mapped.find({ fx.guid.toStdString(), parameter.index });
             request.rows.push_back({ String(fx.index + 1).paddedLeft('0', 2), parameter.name, fx.name,
-                found != mapped.end() ? "Macro " + String(found->second + 1) : parameter.taken ? "Already automated" : String(), false });
+                found != mapped.end() ? "Macro " + String(found->second + 1) : parameter.taken ? "Already automated" : String(), false, int(request.groups.size()) - 1 });
             choices.push_back({ fx.guid.toStdString(), parameter.index });
         }
     }

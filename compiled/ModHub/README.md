@@ -1,4 +1,4 @@
-# ModHub v2.0
+# ModHub v2.1
 
 A VST3 for REAPER that moves the controls of other effects. A rack of up to eight modulators, such as LFOs, drawn curves, steps, envelopes and notes, can move up to 32 parameters of the effects beside it. Scenes keep different setups for different parts of a song, and you can blend between them.
 
@@ -15,11 +15,13 @@ Copy `ModHub.vst3` to `~/Library/Audio/Plug-Ins/VST3` on macOS, or to a VST path
 3. Turn on **Learn** and move a control in an effect, or choose from **+ Map parameters**.
 4. Set how far it goes in the list on the right.
 
+*Map parameters* lists everything ModHub can move. Its other modulators come first, then the effects in order. Click one on the left to look inside just that, or search across everything. You can tick parameters in several of them before you press *Map*.
+
 Sound and MIDI pass through unchanged.
 
 ## The rack
 
-Each card shows its modulator working. Click one to edit it below. The power button switches it off, which puts what it moves back to rest. Double-click the name to rename it. The dots have *Duplicate*, *Copy to scene* and *Remove*.
+Each card shows its modulator working. Click one to edit it below. The power button switches it off, which puts what it moves back to rest. Double-click the name to rename it. Several of a kind are numbered until you do. The dots have *Duplicate*, *Copy to scene* and *Remove*.
 
 | | |
 |---|---|
@@ -48,9 +50,23 @@ The list on the right belongs to the chosen modulator. Each row has its own rang
 - The hollow circle is the value at 0%, and the solid one the value at 100%. Put the solid one on the left to go down.
 - Drag the small graph to bend the curve. Double-click for a straight line.
 - Several modulators can move the same parameter. Their movements add up.
-- A modulator can also move another one's **Rate**, **Depth** or **Phase**. They're at the end of the *Map parameters* list.
+- A row's menu has **Scale the others**, once something else moves the same parameter. Instead of adding its own movement, it then sets how much of theirs gets through.
+- A modulator can also move another one: its **Rate**, **Depth** or **Phase**, or the **Amount** that reaches just one of the things it moves.
 
 Anything that could make the track louder starts by going down instead. A parameter that already has an envelope or other modulation is left alone, and marked *Already automated*.
+
+## Routing
+
+The **Routing** tab shows what moves what, from left to right. It lays itself out, and shows the same connections as the lists.
+
+- **Connect:** drag from a modulator to a parameter, or to another modulator and choose *Rate*, *Depth* or *Phase*. Drop it on an effect's name, or on an empty spot, to choose from the list.
+- **Move how much gets through:** drop a modulator on a wire. A slow envelope can fade in what an LFO does to a filter, without changing what else the LFO moves.
+- **Set a range:** click a wire, and its range and curve appear below. *Add* and *Scale* are there too, when several modulators move the same thing. Wires that scale are dashed.
+- **Remove:** click a wire and press Delete, or use *Remove*.
+
+Modulators can run in a chain: one moves a second, which moves a third. Each step arrives one audio block later. They can also run in a circle, which is drawn underneath.
+
+Double-click a modulator to edit it, or an effect to open it.
 
 ## Gates
 

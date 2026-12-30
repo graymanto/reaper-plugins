@@ -4,7 +4,7 @@
 #include "../../Shared/Picker.h"
 #include "../../Shared/RangeList.h"
 
-class HubEditor final : public juce::AudioProcessorEditor, private juce::Timer, private Workbench, private RangeList::Owner {
+class HubEditor final : public juce::AudioProcessorEditor, private juce::Timer, public Workbench, private RangeList::Owner {
 public:
     explicit HubEditor(HubProcessor&);
     ~HubEditor() override;
@@ -12,7 +12,9 @@ public:
     void resized() override;
     void mouseUp(const juce::MouseEvent&) override;
     void choose(int slot) { select(slot); }
-    void showGates(bool);
+    enum Page { shaping, routing, gating };
+    void showPage(int);
+    void showGates(bool on) { showPage(on ? gating : shaping); }
     void showTypes();
     void showWaves();
     void update();
@@ -20,6 +22,8 @@ private:
     void timerCallback() override { update(); }
     void changed() override;
     void select(int slot) override;
+    void pickFor(int slot, bool second, const std::string& fx) override;
+    void openShape() override { showPage(shaping); }
     void build();                       // the controls for the chosen modulator
     juce::String signature() const;     // changes when different controls are needed
     void bar(const juce::String& name, const juce::String& tip, theme::NumberBar::Value);
@@ -40,9 +44,10 @@ private:
     void previewRange(const RangeList::Row& r) override { setRow(r, {}, false); }
     void setRange(const RangeList::Row& r, const juce::String& name) override { setRow(r, name, true); }
     void removeRange(int) override;
-    void reconnectRange(int id) override { plugin.reconnect(id / 2); }
+    void reconnectRange(int id) override { if (const auto* r = routeOf(id)) plugin.reconnect(r->output); }
+    const hub::Route* routeOf(int id) const;
     bool mapRange(const std::string& guid, int parameter) override;
-    void openPicker() override;
+    void openPicker() override { pickFor(plugin.selected, second, {}); }
     void addToMenu(const RangeList::Row&, juce::PopupMenu&) override;
     void refresh() override { plugin.refreshHost(); }
     void setRow(const RangeList::Row&, const juce::String& name, bool done);
@@ -58,6 +63,7 @@ private:
     ShapeView shape { *this };
     SignalView signal { *this };
     GateView gates { *this };
+    RouteView routes { *this, *this };
     RangeList list;
     Picker picker;
     Tiles tiles;
@@ -70,8 +76,8 @@ private:
     juce::String built, message;
     juce::uint32 messageUntil = 0;
     unsigned seen = ~0u;
-    int shownNumber = -1;
-    bool stale = true, gating = false, learnController = false, second = false;
+    int shownNumber = -1, page = shaping;
+    bool stale = true, learnController = false, second = false;
     int controllerBefore = -1;
     juce::Rectangle<int> panel, renameCard;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(HubEditor)

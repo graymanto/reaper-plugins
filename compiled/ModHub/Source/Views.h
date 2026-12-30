@@ -1,5 +1,8 @@
 #pragma once
 #include "Pictures.h"
+#include "../../Shared/Controls.h"
+#include "../../Shared/RangeList.h"
+#include <map>
 
 // What the views need from the editor. Changes go to the open scene.
 class Workbench {
@@ -22,6 +25,12 @@ public:
     void edit(const juce::String& name, bool done, const std::function<void(hub::Modulator&)>& f) { editScene(name, done, [&](auto& s) { if (auto* m = s.at(plugin.selected)) f(*m); }); }
     virtual void changed() = 0;
     virtual void select(int slot) = 0;
+    virtual void pickFor(int slot, bool second, const std::string& fx) = 0; // what else it should move. fx is the effect to look in, if any
+    virtual void openShape() = 0;           // the chosen modulator's own page
+    juce::String nameOf(const hub::Modulator& m) const { return pictures::nameOf(scene(), m); }
+    // Where a route goes, such as "Cutoff" or "LFO 2's rate".
+    juce::String placeOf(const hub::Route&) const;
+    void setScales(int slot, int id, bool);
 private:
     int pinned = -1;
 };
@@ -112,6 +121,88 @@ private:
     int slot = -1, block = -1;
     seq::Tick pressed = 0, lastCell = 0;
     bool moved = false;
+    juce::Point<int> hover { -1, -1 };
+};
+
+// What moves what, as a picture to draw connections on. Signals run from left to right, and it lays itself out.
+class RouteView final : public juce::Component, public juce::TooltipClient, private RangeList::Owner {
+public:
+    RouteView(Workbench&, RangeList::Owner& all);
+    void paint(juce::Graphics&) override;
+    void resized() override;
+    void mouseDown(const juce::MouseEvent&) override;
+    void mouseDrag(const juce::MouseEvent&) override;
+    void mouseUp(const juce::MouseEvent&) override;
+    void mouseMove(const juce::MouseEvent&) override;
+    void mouseExit(const juce::MouseEvent&) override { hover = { -1, -1 }; }
+    void mouseDoubleClick(const juce::MouseEvent&) override;
+    void mouseWheelMove(const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
+    bool keyPressed(const juce::KeyPress&) override;
+    juce::String getTooltip() override;
+    void tick();
+    void settle() { arrange(true); }        // without gliding there
+
+    // For tests: where things are
+    juce::Point<float> portOf(int slot, bool second = false) const;
+    juce::Point<float> fieldOf(int slot, hub::Field) const;
+    juce::Point<float> socketOf(int output) const;
+    juce::Point<float> middleOf(int slot, int id) const;
+    int chosenWire() const { return wire; }
+private:
+    using Box = juce::Rectangle<float>;
+    struct Node { int slot = 0; Box box; };
+    struct Effect { std::string guid; juce::String number, name; bool missing = false; Box box; std::vector<int> outputs; };
+    struct Wire { hub::Route route; int id = 0; bool loops = false; juce::Point<float> start, knot, end; juce::Path path; }; // knot is where others join it
+    struct Drop { enum class Kind { none, own, field, socket, effect, wire, empty } kind = Kind::none; int slot = -1, id = -1, output = -1; hub::Field field = hub::Field::depth; std::string guid; Box box; };
+    static constexpr int stripHeight = RangeList::rowHeight + 2;
+    juce::Rectangle<int> canvas() const { return getLocalBounds().withTrimmedBottom(stripHeight + 10); }
+    void arrange(bool now);
+    void string();                          // the wires, between where everything is
+    Box socket(const Effect&, size_t n) const;
+    const Node* nodeAt(juce::Point<float>) const;
+    const Wire* wireAt(juce::Point<float>, float reach, int notFrom = -1) const;
+    const Wire* find(int slot, int id) const;
+    float columnX(int n) const { return left + float(n) * pitch; }
+    static std::vector<hub::Field> fieldsOf(const hub::Modulator&);
+    Drop dropAt(juce::Point<float>) const;
+    void finish(const Drop&);
+    void choose(int slot, int id);
+    void removeWire();
+    void drawNode(juce::Graphics&, const Node&);
+    void drawEffect(juce::Graphics&, const Effect&);
+
+    // The chosen wire, as a list of one
+    ReaperLink& rangeLink() override { return all.rangeLink(); }
+    std::vector<RangeList::Row> ranges() override;
+    unsigned rangesRevision() override { return all.rangesRevision(); }
+    juce::String say(const RangeList::Row& r, double v) override { return all.say(r, v); }
+    void previewRange(const RangeList::Row& r) override { all.previewRange(r); }
+    void setRange(const RangeList::Row& r, const juce::String& name) override { all.setRange(r, name); }
+    void removeRange(int id) override { all.removeRange(id); }
+    void reconnectRange(int id) override { all.reconnectRange(id); }
+    bool mapRange(const std::string&, int) override { return false; }
+    void openPicker() override {}
+    void addToMenu(const RangeList::Row& r, juce::PopupMenu& m) override { all.addToMenu(r, m); }
+    void refresh() override { all.refresh(); }
+
+    Workbench& bench;
+    RangeList::Owner& all;
+    RangeList strip;
+    theme::Segments mode;
+    juce::TextButton remove { "Remove" };
+    std::vector<Node> nodes;
+    std::vector<Effect> effects;
+    std::vector<Wire> wires;
+    std::map<std::pair<int, int>, std::vector<std::pair<int, float>>> lanes; // by slot and id: the columns a wire passes, and how high
+    std::array<int, hub::maxModulators> column {};
+    std::vector<std::pair<int, int>> looping; // the wires that go back to an earlier one
+    float left = 0, pitch = 1, nodeWidth = 100, floorY = 0;
+    std::map<std::string, Box> shown;       // where each thing is while it glides to its place
+    int wire = -1;                          // the chosen one's id. It belongs to the chosen modulator
+    int scrollY = 0, contentHeight = 0;
+    int from = -1;                          // the slot being dragged from
+    bool fromSecond = false, dragging = false;
+    juce::Point<float> pointer;
     juce::Point<int> hover { -1, -1 };
 };
 

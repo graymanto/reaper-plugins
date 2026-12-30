@@ -6,7 +6,8 @@
 // Works out every target once per audio block. Nothing here allocates, locks or waits.
 //
 // A target's value is where it rests, plus how far each modulator moves it from there. So one modulator alone sweeps
-// exactly the range it's given, several add up, and one that is off or gated leaves the parameter at rest.
+// exactly the range it's given, several add up, and one that is off or gated leaves the parameter at rest. Those that
+// scale multiply the total movement instead, and a route's own amount can be moved in the same way.
 namespace hub {
 struct Event { int offset = 0; int status = 0, a = 0, b = 0; };
 
@@ -47,7 +48,8 @@ public:
 
     // position is the scene to play, 1 to 16, or somewhere between two.
     const std::array<float, maxTargets>& process(const Input& in, double position) noexcept {
-        if (!retired.load(std::memory_order_acquire)) if (auto* next = waiting.exchange(nullptr, std::memory_order_acq_rel)) { retired.store(current, std::memory_order_release); current = next; }
+        if (!retired.load(std::memory_order_acquire)) if (auto* next = waiting.exchange(nullptr, std::memory_order_acq_rel)) { retired.store(current, std::memory_order_release); current = next;
+            riding = false; for (const auto& s : current->scenes) for (const auto& r : s.routes) riding = riding || r.rides(); }
         if (!current || in.samples <= 0) return values;
         const auto& hub = *current;
         const double seconds = in.samples / rate, quarters = seconds * in.bpm / 60;
@@ -127,21 +129,19 @@ private:
         if (kind == 0xb0 && e.a < 120) lastCc = e.a;
     }
 
-    double inner(const Scene& scene, int slot, Field field) const noexcept { // a modulator's own setting, once the others have moved it
-        const double rest = scene.restOf(slot, field);
-        double v = rest;
-        for (const auto& r : scene.routes) if (r.output < 0 && r.into == slot && r.field == field) v += pull(scene, r, rest);
-        return std::clamp(v, 0.0, 1.0);
+    // Where something ends up, once every route that matches has moved it from where it rests.
+    template <class Match> double moved(const Scene& scene, double rest, Match&& match) const noexcept {
+        double sum = 0, factor = 1;
+        for (const auto& r : scene.routes) if (match(r)) {
+            const auto& s = states[std::size_t(scene.number)][std::size_t(r.slot)].shown;
+            const double value = range::valueAt(r.from, r.to, r.curve, r.second ? s.second : s.value), weight = s.weight * amount(scene, r);
+            if (r.scales) factor *= 1 + weight * (value - 1); else sum += weight * (value - rest);
+        }
+        return std::clamp(rest + sum * factor, 0.0, 1.0);
     }
-    double pull(const Scene& scene, const Route& r, double rest) const noexcept {
-        const auto& s = states[std::size_t(scene.number)][std::size_t(r.slot)].shown;
-        return s.weight * (range::valueAt(r.from, r.to, r.curve, r.second ? s.second : s.value) - rest);
-    }
-    double targetIn(const Scene& scene, const Target& t) const noexcept {
-        double v = t.rest;
-        for (const auto& r : scene.routes) if (r.output == t.output) v += pull(scene, r, t.rest);
-        return std::clamp(v, 0.0, 1.0);
-    }
+    double amount(const Scene& scene, const Route& r) const noexcept { return !riding || r.rides() ? 1 : moved(scene, 1, [&r](const auto& o) { return o.isOn(r); }); }
+    double inner(const Scene& scene, int slot, Field field) const noexcept { return moved(scene, scene.restOf(slot, field), [=](const auto& r) { return !r.rides() && r.output < 0 && r.into == slot && r.field == field; }); }
+    double targetIn(const Scene& scene, const Target& t) const noexcept { return moved(scene, t.rest, [&t](const auto& r) { return !r.rides() && r.output == t.output; }); }
 
     void run(const Scene& scene, const Step& step) noexcept {
         auto& all = states[std::size_t(scene.number)];
@@ -277,6 +277,7 @@ private:
     const Hub* current = nullptr;
     double rate = 44100, lastBeats = 0, lastQuarters = 0, travelled = 1;
     bool wasPlaying = false, settled = false;
+    bool riding = false;                // some route moves another's amount
     int lastCc = -1;
     Hub::Mix mix {}, target {}, from {};
     std::array<Channel, 17> channels {}; // 0 hears every channel

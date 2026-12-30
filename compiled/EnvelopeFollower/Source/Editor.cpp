@@ -81,13 +81,14 @@ void EnvelopeEditor::chooseSource() {
 void EnvelopeEditor::openPicker() {
     processor_.refreshHost();
     const auto& have = processor_.targets();
-    Picker::Request request { "Map parameters", "The effects beside this one, on the same track.", "Search effects and parameters", "Map", "", {}, env::maxTargets - int(have.size()), {} };
+    Picker::Request request { "Map parameters", "The effects beside this one, on the same track.", "Search effects and parameters", "Map", "", {}, env::maxTargets - int(have.size()), {}, {} };
     std::vector<std::pair<std::string, int>> places;
     for (const auto& fx : processor_.link.chain()) {
         if (fx.self) continue;
-        const auto guid = fx.guid.toStdString();
+        const auto guid = fx.guid.toStdString(); const auto place = String(fx.index + 1).paddedLeft('0', 2);
+        request.groups.push_back({ "Effects", place, fx.name, {} });
         for (const auto& p : processor_.link.parameters(fx)) {
-            Picker::Row row { String(fx.index + 1).paddedLeft('0', 2), p.name, fx.name, {}, false };
+            Picker::Row row { place, p.name, fx.name, {}, false, int(request.groups.size()) - 1 };
             if (std::any_of(have.begin(), have.end(), [&](const auto& t) { return t.guid == guid && t.param == p.index; })) row.reason = "Already mapped";
             else if (p.taken) row.reason = "Already automated";
             request.rows.push_back(std::move(row)); places.push_back({ guid, p.index });

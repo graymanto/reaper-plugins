@@ -34,7 +34,7 @@ public:
         virtual void addToMenu(const Row&, juce::PopupMenu&) {}
         virtual void refresh() = 0;                                    // look at REAPER again
     };
-    RangeList(Owner&, Words);
+    RangeList(Owner&, Words, bool bare = false); // bare has no title or buttons, only the rows
     void paint(juce::Graphics&) override;
     void resized() override;
     void mouseDown(const juce::MouseEvent&) override;
@@ -48,12 +48,16 @@ public:
     void tick();
     void setWords(Words next) { words = std::move(next); repaint(); }
     void setUsable(bool); // false while there is nothing to map for
+    void stopLearning() { learn.setToggleState(false, juce::dontSendNotification); }
     void scrollToEnd() { scrollY = 1 << 20; rows = owner.ranges(); clampScroll(); repaint(); }
     static float rangeLeft(int width) { return float(std::max(std::min(190, width * 9 / 25), width * 3 / 10)); } // where the bars start
 private:
     enum class Gesture { none, from, to, curve };
-    static constexpr int headerHeight = 48, rowHeight = 58;
+public:
+    static constexpr int rowHeight = 58;
+private:
     Owner& owner;
+    const int headerHeight;
     Words words;
     std::vector<Row> rows;
     int scrollY = 0;

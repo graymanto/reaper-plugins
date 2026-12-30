@@ -85,12 +85,38 @@ int main(int argc, char** argv) {
         { auto& tiles = part<Tiles>(e); const auto before = now().modulators.size(); const auto one = now().modulators.front().slot; p.apply([&] { auto fewer = p.model(); fewer.scenes[0].remove(one); return fewer; }(), "Test");
           e.showTypes(); check(tiles.isVisible(), "types open"); click(tiles, { 212, 198 }); check(!tiles.isVisible() && now().modulators.size() == before && now().at(one)->type == hub::Type::shape && p.selected == one, "add one from its tile");
           e.showTypes(); click(tiles, { 5, 5 }); check(!tiles.isVisible(), "clicking outside closes them"); }
-        { auto& picker = part<Picker>(e); e.choose(3); e.update(); const auto had = now().routes.size(); // map one modulator to another through the picker
-          for (auto* c : list.getChildren()) if (auto* b = dynamic_cast<TextButton*>(c); b && b->getButtonText().contains("Map")) b->onClick();
-          check(picker.isVisible(), "the picker opens");
+        { auto& picker = part<Picker>(e); e.showPage(HubEditor::shaping); e.choose(3); e.update(); const auto had = now().routes.size(); // map one modulator to others through the picker
           const auto press = [&](Point<int> spot) { auto* under = picker.getComponentAt(spot); check(under != nullptr, "something to click"); if (auto* b = dynamic_cast<TextButton*>(under)) b->onClick(); else click(*under, under->getLocalPoint(&picker, spot).toFloat()); };
-          const auto middle = picker.getLocalBounds().getCentre(); press({ middle.x, middle.y - 125 }); press({ middle.x, middle.y - 81 }); press({ middle.x + 150, middle.y + 218 });
-          check(!picker.isVisible() && now().routes.size() == had + 2 && now().routes.back().slot == 3 && now().routes.back().output < 0, "two mapped"); }
+          const auto map = [&] { for (auto* c : picker.getChildren()) if (auto* b = dynamic_cast<TextButton*>(c); b && b->getButtonText().startsWith("Map")) b->onClick(); };
+          for (auto* c : list.getChildren()) if (auto* b = dynamic_cast<TextButton*>(c); b && b->getButtonText().contains("Map")) b->onClick();
+          check(picker.isVisible() && picker.spotOf(0).x > 0, "the picker opens");
+          press(picker.spotOf(0)); press(picker.spotOf(1));
+          const auto first = picker.spotOf(0); press(picker.spotOfGroup(1)); check(picker.spotOf(0).x < 0 && picker.spotOf(3).x > 0, "look inside just one modulator");
+          press(picker.spotOfGroup(-1)); check(picker.spotOf(0) == first, "and back to everything");
+          map(); check(!picker.isVisible() && now().routes.size() == had + 2 && now().routes.back().slot == 3 && now().routes.back().output < 0, "two mapped"); }
+        {   // Draw connections
+            hub::Hub d; auto& a = d.scenes[0]; d.targets = { { 0, "{A}", "ReaEQ", "Freq", 3, .2 }, { 1, "{B}", "ReaVerb", "Wet", 0, .3 } };
+            a.add(hub::Type::shape); a.add(hub::Type::random); a.add(hub::Type::pad); a.add(hub::Type::knob); a.routes = { route(0, 0, .2, .7), route(1, 1, .3, .1) };
+            p.apply(d, "Test"); e.showPage(HubEditor::routing); e.update();
+            auto& graph = part<RouteView>(e); check(graph.isVisible() && !list.isVisible() && !gates.isVisible(), "routing takes the whole width");
+            check(e.nameOf(now().modulators[3]) == "Knob" && [&] { auto two = now(); two.add(hub::Type::knob); return pictures::nameOf(two, two.modulators[4]); }() == "Knob 2", "two of a kind are numbered");
+            const auto settle = [&] { graph.settle(); };
+            const auto wired = [&](const hub::Route& r) { return std::any_of(now().routes.begin(), now().routes.end(), [&](const auto& o) { return o.sameEnds(r); }); };
+            hub::Route r;
+            drag(graph, graph.portOf(1).translated(-6, 0), graph.fieldOf(0, hub::Field::depth)); r.slot = 1; r.into = 0; r.field = hub::Field::depth; check(wired(r) && graph.chosenWire() == r.id(), "drop on another modulator's depth"); settle();
+            check(graph.portOf(1).x < graph.portOf(0).x, "what it moves goes to its right");
+            drag(graph, graph.portOf(2, true), graph.fieldOf(1, hub::Field::rate)); r = {}; r.slot = 2; r.second = true; r.into = 1; r.field = hub::Field::rate; check(wired(r), "from the pad's up and down"); settle();
+            drag(graph, graph.portOf(3).translated(-6, 0), graph.socketOf(0).translated(20, 0)); r = route(3, 0, 0, 0); check(wired(r), "onto a parameter that's moved already"); settle();
+            { p.selected = 3; const auto id = r.id(); graph.mouseDown(mouse(graph, graph.middleOf(3, id), graph.middleOf(3, id), false)); check(graph.chosenWire() == id && p.selected == 3, "choose a wire"); auto& mode = part<theme::Segments>(graph); check(mode.isVisible(), "add or scale is offered"); mode.mouseDown(mouse(mode, { float(mode.getWidth()) - 5, 5 }, {}, false)); }
+            { const auto& x = now().routes.back(); check(x.slot == 3 && x.scales && x.from == 0 && x.to == 1, "scale the others"); }
+            { const auto carrier = now().routes[0]; drag(graph, graph.portOf(3).translated(-6, 0), graph.middleOf(0, carrier.id())); hub::Route on = carrier; on.slot = 3; on.through = 0; check(wired(on) && graph.chosenWire() == on.id(), "drop on a wire"); }
+            { auto& strip = part<RangeList>(graph); e.update(); check(strip.isVisible(), "the chosen wire has its range below"); const float w = float(strip.getWidth()), left = RangeList::rangeLeft(strip.getWidth()), length = w - (w < 500 ? 120 : 136) - left; drag(strip, { left, 20 }, { left + length * .25f, 20 }); check(near(now().routes.back().from, .25, .01), "and it can be dragged"); }
+            { MemoryBlock data; p.getStateInformation(data); HubProcessor q; q.setStateInformation(data.getData(), int(data.getSize())); check(q.model() == p.model(), "connections are saved"); }
+            { const auto had = now().routes.size(); drag(graph, graph.portOf(1).translated(-6, 0), graph.portOf(1).translated(-30, 4)); check(now().routes.size() == had, "dropping on itself does nothing"); }
+            { const auto had = now().routes.size(); graph.mouseDown(mouse(graph, graph.middleOf(0, now().routes[0].id()).translated(-3, 0), {}, false)); graph.keyPressed(KeyPress(KeyPress::deleteKey)); check(now().routes.size() < had, "remove with a key"); }
+            { auto& picker = part<Picker>(e); drag(graph, graph.portOf(0).translated(-6, 0), { float(graph.getWidth()) / 2, 6 }); check(picker.isVisible(), "dropping on nothing opens the list"); picker.keyPressed(KeyPress(KeyPress::escapeKey)); }
+            e.showPage(HubEditor::shaping); e.update();
+        }
         Component::unfocusAllComponents();
     }
     if (argc > 1) {
@@ -106,6 +132,12 @@ int main(int argc, char** argv) {
         const auto shot = [&](const char* file, int slot, const std::function<void(HubEditor&)>& f = {}, int w = 1120, int hh = 720) { p.selected = slot; std::unique_ptr<AudioProcessorEditor> made(p.createEditor()); auto& e = dynamic_cast<HubEditor&>(*made); e.setSize(w, hh); if (f) f(e); e.update(); picture(e, folder.getChildFile(file)); };
         shot("shape.png", 0); shot("steps.png", 1); shot("random.png", 2); shot("envelope.png", 3); shot("follower.png", 4); shot("note.png", 5);
         shot("gates.png", 0, [](auto& e) { e.showGates(true); }); shot("types.png", 0, [](auto& e) { e.showTypes(); }); shot("waves.png", 0, [](auto& e) { e.showWaves(); }); shot("small.png", 0, {}, 960, 620); shot("large.png", 1, {}, 1600, 1000);
+        { auto x = d; auto& y = x.scenes[0]; y.join(2, false, 0, hub::Field::depth); y.join(0, false, 1, hub::Field::phase); y.ride(5, false, y.routes[3]); y.routes.push_back(route(4, 1, 0, 1)); y.routes.back().scales = true; p.apply(x, "Test"); play(p, .5);
+          shot("routing.png", 0, [](auto& e) { e.showPage(HubEditor::routing); }); shot("routing_small.png", 0, [](auto& e) { e.showPage(HubEditor::routing); }, 960, 620);
+          shot("routing_wire.png", 5, [&p](auto& e) { e.showPage(HubEditor::routing); e.update(); auto& v = part<RouteView>(e); const auto q = v.middleOf(5, p.model().scenes[0].routes[p.model().scenes[0].routes.size() - 2].id()); click(v, q); });
+          shot("routing_drag.png", 4, [](auto& e) { e.showPage(HubEditor::routing); e.update(); auto& v = part<RouteView>(e); const auto start = v.portOf(4).translated(-5, 0), b = v.fieldOf(0, hub::Field::depth); v.mouseDown(mouse(v, start, start, false)); v.mouseDrag(mouse(v, b, start, true)); });
+          shot("list.png", 4); shot("picker.png", 3, [](auto& e) { static_cast<Workbench&>(static_cast<HubEditor&>(e)).pickFor(3, false, {}); });
+          { hub::Hub many; auto& z = many.scenes[0]; for (int i = 0; i < 8; ++i) z.add(hub::Type::shape); for (int i = 0; i < 7; ++i) z.join(i, false, i + 1, hub::Field::rate); z.join(7, false, 0, hub::Field::rate); many.targets = { { 0, "{A}", "Pro-Q 3", "Band 2 Frequency", 3, .3 } }; z.routes.push_back(route(7, 0, .3, .7)); z.routes.push_back(route(2, 0, .3, .7)); p.apply(many, "Test"); shot("routing_chain.png", 0, [](auto& e) { e.showPage(HubEditor::routing); }); } }
         { hub::Hub q; q.scenes[0].add(hub::Type::pad); q.scenes[0].add(hub::Type::knob); q.scenes[0].add(hub::Type::controller); p.apply(q, "Test"); play(p, .1); shot("pad.png", 0); shot("knob.png", 1); shot("controller.png", 2); }
         HubProcessor fresh; std::unique_ptr<AudioProcessorEditor> e(fresh.createEditor()); dynamic_cast<HubEditor&>(*e).update(); picture(*e, folder.getChildFile("new.png"));
     }

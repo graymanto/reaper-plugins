@@ -2,7 +2,8 @@
 using namespace juce;
 using theme::utf8;
 
-RangeList::RangeList(Owner& o, Words w) : owner(o), words(std::move(w)), rows(o.ranges()) {
+RangeList::RangeList(Owner& o, Words w, bool bare) : owner(o), headerHeight(bare ? 0 : 48), words(std::move(w)), rows(o.ranges()) {
+    if (bare) return;
     addAndMakeVisible(learn); addAndMakeVisible(add);
     learn.setClickingTogglesState(true);
     learn.setTooltip("While this is on, moving any control in the effects beside this one maps it.");
@@ -119,6 +120,7 @@ void RangeList::paint(Graphics& g) {
             g.setColour(theme::border.withAlpha(.6f)); g.fillRect(0, r.getBottom() - 1, getWidth(), 1);
         }
     }
+    if (headerHeight == 0) { g.setColour(theme::border); g.drawRoundedRectangle(whole.reduced(.5f), 6, 1); return; }
     { Path top; top.addRoundedRectangle(0, 0, whole.getWidth(), float(headerHeight), 6, 6, true, true, false, false); g.setColour(theme::panel); g.fillPath(top); }
     g.setColour(theme::text); g.setFont(theme::font(15, true)); g.drawText(words.title, 14, 6, 200, 20, Justification::left);
     const bool learning = learn.getToggleState();

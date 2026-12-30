@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(ModHub VERSION 2.0.0 LANGUAGES C CXX)
+project(ModHub VERSION 2.1.0 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 option(HUB_BUILD_PLUGIN "Build the JUCE VST3" ON)
@@ -30,7 +30,7 @@ if(HUB_BUILD_PLUGIN)
         NEEDS_MIDI_INPUT TRUE
         NEEDS_MIDI_OUTPUT TRUE
         COPY_PLUGIN_AFTER_BUILD FALSE)
-    target_sources(ModHub PRIVATE Source/Processor.cpp Source/Editor.cpp Source/ShapeView.cpp Source/SignalView.cpp Source/GateView.cpp Source/RackView.cpp ../Shared/RangeList.cpp ../Shared/ReaperLink.cpp ../Shared/Picker.cpp)
+    target_sources(ModHub PRIVATE Source/Processor.cpp Source/Editor.cpp Source/ShapeView.cpp Source/SignalView.cpp Source/GateView.cpp Source/RouteView.cpp Source/RackView.cpp ../Shared/RangeList.cpp ../Shared/ReaperLink.cpp ../Shared/Picker.cpp)
     target_include_directories(ModHub SYSTEM PRIVATE
         "${JUCE_MODULES_DIR}/juce_audio_processors/format_types/VST3_SDK"
         "${JUCE_MODULES_DIR}/../examples/Plugins/extern")

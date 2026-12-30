@@ -12,6 +12,12 @@ inline String kindOf(const hub::Modulator& m) {
     return hub::typeNames[int(m.type)];
 }
 inline String nameOf(const hub::Modulator& m) { return m.name.empty() ? kindOf(m) : theme::utf8(m.name); }
+inline String nameOf(const hub::Scene& s, const hub::Modulator& m) { // numbered if several would look the same
+    const auto name = nameOf(m);
+    int same = 0, place = 0;
+    for (const auto& o : s.modulators) if (nameOf(o) == name) { ++same; if (o.slot <= m.slot) ++place; }
+    return same > 1 ? name + " " + String(place) : name;
+}
 
 struct Division { double beats; const char* name; };
 inline constexpr Division divisions[] { { .125, "1/32" }, { 1. / 6, "1/16 triplet" }, { .25, "1/16" }, { 1. / 3, "1/8 triplet" }, { .375, "1/16 dotted" }, { .5, "1/8" }, { 2. / 3, "1/4 triplet" }, { .75, "1/8 dotted" }, { 1, "1/4" },
@@ -32,7 +38,7 @@ inline Path curve(const hub::Points& p, Rectangle<float> r) {
     return path;
 }
 inline void stroke(Graphics& g, const Path& line, Rectangle<float> r, Colour colour, float width = 1.8f) {
-    Path fill = line; fill.lineTo(r.getRight(), r.getBottom()); fill.lineTo(r.getX(), r.getBottom()); fill.closeSubPath();
+    Path fill = line; fill.lineTo(r.getRight(), r.getBottom()); fill.lineTo(line.isEmpty() ? r.getX() : line.getBounds().getX(), r.getBottom()); fill.closeSubPath();
     g.setColour(colour.withMultipliedAlpha(.13f)); g.fillPath(fill);
     g.setColour(colour); g.strokePath(line, PathStrokeType(width, PathStrokeType::curved, PathStrokeType::rounded));
 }
