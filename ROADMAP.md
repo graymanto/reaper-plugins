@@ -39,14 +39,7 @@ In this order.
 
 Not in a fixed order yet. "Also" marks suggestions added while writing these down.
 
-- [ ] **Envelope editor**. One window for drawing any envelope of the selected track.
-  - Opens on the track's first envelope, or empty, with a list of all of them to choose from.
-  - Scrolls and zooms like the arrange view. Shows the track's MIDI or audio behind the curve, and the song's regions above it.
-  - Add, drag and delete points, type exact values, choose linear, bezier and the other shapes, and draw freehand.
-  - Copy and paste between envelopes and between sections.
-  - Select a section and scale, offset or invert it, or fill it with a sine, triangle or other shape.
-  - Set a section to zero, or any level, with short ramps added at the edges so it doesn't click.
-  - Also: shapes that follow the tempo grid, with rate, depth, phase, and depth that grows or fades across the section; thinning and smoothing of recorded automation; stretching a section in time; saved shapes; other envelopes shown faintly behind for reference; writing a shape as an automation item so it can be looped and reused.
+- [x] **Envelope editor**. One window for drawing any envelope of the selected track, over its notes or sound: points, curves, freehand, shapes that follow the tempo, changes to a whole section, saved shapes, and automation items. Version 0.1. See the [guide](docs/EnvelopeEditor.md).
 - [ ] **Plugin browser and chain editor**.
   - One search box with fuzzy matching and filters by type, instrument and maker. Opens on favourites and the most recently added plugins.
   - Finds saved effect chains too, drags them in whole, and saves the current chain in one step.
@@ -77,4 +70,4 @@ Chord pads, Rhythm patterns and Scales over time belong together: chords, then s
 - Bitwig Grid-style modular.
 - Polyphonic per-voice modulation.
 
-Next: Shared library.
+Next: Plugin browser and chain editor.
