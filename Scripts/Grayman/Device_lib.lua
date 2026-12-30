@@ -113,9 +113,15 @@ for n = 1, 8 do
   for i, name in ipairs({ "Frequency", "Gain", "Q", "Range", "Threshold", "Attack", "Release", "State" }) do page[i] = n .. " " .. name end
   DYNEQ[#DYNEQ + 1] = { "Band " .. n, page }
 end
+local CURVES = { "CurveShaper", only = true }
+for n = 1, 4 do
+  local page = {}
+  for i, name in ipairs({ "Depth", "Offset", "Phase", "Smooth", "Sync length", "Rate", "Playback", "Trigger" }) do page[i] = (n > 1 and "Curve " .. n .. " " or "") .. name end
+  CURVES[#CURVES + 1] = { "Curve " .. n, page }
+end
 DYNEQ[#DYNEQ + 1] = { "Main", { "On", "Output", "Look-ahead" } }
 local FAVOURITES = {
-  DYNEQ,
+  DYNEQ, CURVES,
   { "Rack Manager", { "Macros", numbered("Macro %d", 1, 8) }, only = true },
   { "Envelope Follower", { "Main", { "Attack", "Hold", "Release", "Low cut", "High cut", "Floor", "Ceiling", "On" } }, only = true },
   { "ReaComp", { "Main", { "Threshold", "Ratio", "Attack", "Release", "Knee", "Wet", "Dry", "Pre-comp" } } },

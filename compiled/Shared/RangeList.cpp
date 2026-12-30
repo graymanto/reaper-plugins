@@ -34,11 +34,12 @@ void RangeList::tick() {
     // Undo and loading move controls too. Mapping those again would make undo impossible.
     if (revision != owner.rangesRevision()) { revision = owner.rangesRevision(); pending = false; quiet = 15; }
     if (quiet > 0) { --quiet; return; }
-    if (fresh) { elsewhere = now.elsewhere; pending = !elsewhere; }
+    if (fresh) { elsewhere = now.elsewhere && !owner.reachesElsewhere(); pending = !elsewhere; }
     // Wait for the mouse, so the range starts where the control ends up.
     if (!pending || ModifierKeys::getCurrentModifiersRealtime().isAnyMouseButtonDown()) return;
     pending = false;
-    if (owner.mapRange(now.guid, now.parameter)) scrollToEnd();
+    if (now.elsewhere ? owner.mapElsewhere() : owner.mapRange(now.guid, now.parameter)) scrollToEnd();
+    else if (now.elsewhere) elsewhere = true;
 }
 
 Rectangle<float> RangeList::rangeArea(int n) const {
@@ -125,7 +126,7 @@ void RangeList::paint(Graphics& g) {
     g.setColour(theme::text); g.setFont(theme::font(15, true)); g.drawText(words.title, 14, 6, 200, 20, Justification::left);
     const bool learning = learn.getToggleState();
     g.setColour(elsewhere && learning ? theme::warning : learning ? theme::accent : theme::dim); g.setFont(theme::font(12));
-    g.drawText(learning ? elsewhere ? words.elsewhere : String("Move a control in any effect beside this one to map it")
+    g.drawText(learning ? elsewhere ? words.elsewhere : String(owner.reachesElsewhere() ? "Move a control in any effect, on any track, to map it" : "Move a control in any effect beside this one to map it")
         : all.empty() ? String("Nothing yet") : String(all.size()) + (all.size() == 1 ? " parameter" : " parameters"), 14, 26, getWidth() - 264, 16, Justification::left);
     g.setColour(theme::border); g.fillRect(0, headerHeight - 1, getWidth(), 1);
     if (all.empty()) {
@@ -181,7 +182,7 @@ void RangeList::mouseDoubleClick(const MouseEvent& e) {
     if (n < 0) return;
     const auto t = rows[size_t(n)];
     if (curveArea(n).contains(e.getPosition())) change(t, "Straight curve", [](auto& x) { x.curve = 0; });
-    else if (float(e.x) < rangeArea(n).getX() - 12) owner.rangeLink().open(t.guid);
+    else if (float(e.x) < rangeArea(n).getX() - 12) owner.openEffect(t);
 }
 void RangeList::mouseWheelMove(const MouseEvent&, const MouseWheelDetails& wheel) { if (gesture == Gesture::none) { scrollY -= roundToInt(wheel.deltaY * 200); clampScroll(); repaint(); } }
 String RangeList::getTooltip() {
@@ -206,9 +207,9 @@ void RangeList::showMenu(int n) {
     const auto t = rows[size_t(n)];
     const SafePointer<RangeList> safe(this);
     const auto edit = [safe, t](const String& name, std::function<void(Row&)> f) { return [safe, t, name, f] { if (safe) safe->change(t, name, f); }; };
-    const bool present = owner.rangeLink().find(t.guid) != nullptr;
+    const bool present = owner.present(t);
     PopupMenu menu;
-    if (t.param >= 0) { menu.addItem("Open effect", present, false, [safe, guid = t.guid] { if (safe) safe->owner.rangeLink().open(guid); }); menu.addSeparator(); }
+    if (t.param >= 0) { menu.addItem("Open effect", present, false, [safe, t] { if (safe) safe->owner.openEffect(t); }); menu.addSeparator(); }
     menu.addItem("Swap ends", edit("Swap range", [](auto& x) { std::swap(x.from, x.to); }));
     menu.addItem("Full range", edit("Full range", [](auto& x) { const bool up = x.from <= x.to; x.from = up ? 0 : 1; x.to = up ? 1 : 0; }));
     menu.addItem("Straight curve", edit("Straight curve", [](auto& x) { x.curve = 0; }));

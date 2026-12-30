@@ -21,6 +21,7 @@ DynEqEditor::DynEqEditor(DynEqProcessor& p) : AudioProcessorEditor(p), processor
 DynEqEditor::~DynEqEditor() { stopTimer(); if (roomInput >= 0) stopRoom(); processor_.otherInput = -1; setLookAndFeel(nullptr); }
 
 void DynEqEditor::update() {
+    powerLink.sendInitialUpdate(); // an undo doesn't tell it
     if (++ticks % 15 == 0) processor_.refreshHost();
     graph.tick(); panel.tick();
     if (const auto words = "Look-ahead: " + processor_.lookAhead->getCurrentChoiceName().toLowerCase(); ahead.getButtonText() != words) ahead.setButtonText(words);

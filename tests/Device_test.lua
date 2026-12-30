@@ -60,6 +60,8 @@ local ok, err = xpcall(function()
   if env >= 0 then local pages = L.default_pages(t, env, "VST3: Envelope Follower (Grayman)") check(#pages == 1 and #pages[1].list == 8 and L.param_name(t, env, pages[1].list[1]) == "Attack", "Envelope Follower shows its controls, not its outputs") end
   local eq = add("VST3:DynEQ")
   if eq >= 0 then local pages = L.default_pages(t, eq, "VST3: DynEQ (Grayman)") check(#pages == 9 and #pages[1].list == 8 and L.param_name(t, eq, pages[2].list[4]) == "2 Range" and #pages[9].list == 3, "DynEQ has a page for each band") end
+    local curve = add("VST3:CurveShaper")
+    if curve >= 0 then local pages = L.default_pages(t, curve, "VST3: CurveShaper (CurveShaper)") check(#pages == 4 and #pages[1].list == 8 and #pages[4].list == 8 and L.param_name(t, curve, pages[1].list[1]) == "Depth" and L.param_name(t, curve, pages[4].list[1]) == "Curve 4 Depth", "CurveShaper has a page for each curve") end
   local hub = add("VST3:ModHub")
   if hub >= 0 then local pages = L.default_pages(t, hub, "VST3: ModHub (Grayman)") check(#pages == 2 and #pages[1].list == 8 and #pages[2].list == 8 and L.param_name(t, hub, pages[1].list[1]) == "Scene", "ModHub shows its scene and knobs, not its outputs") end
   local rack = add("Rack Manager")

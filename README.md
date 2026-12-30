@@ -5,7 +5,7 @@ This repository is a growing collection of plugins designed for [REAPER](https:/
 | Plugin | Format | What it does |
 | --- | --- | --- |
 | [ModHub](compiled/ModHub/README.md) | VST3 | Moves the controls of other effects with up to eight LFOs, curves, steps, envelopes, followers, notes, knobs and pads. Modulators can also move each other, on a routing view you draw wires on. Has rhythmic gates, and 16 scenes to switch or blend. |
-| [CurveShaper](compiled/CurveShaper/README.md) | VST3 | Draw a modulation curve and map it to an FX parameter, including on another track, or use it for audio-rate volume shaping. |
+| [CurveShaper](compiled/CurveShaper/README.md) | VST3 | Up to four curves you draw, moving the controls of effects on this track or others, or shaping the volume. They run with the song, or start on a note, a controller or a sound. |
 | [Rack Manager](compiled/RackManager/README.md) | VST3 | Switch the effects in a chain on and off with blocks on a looping grid, switch between patterns, place one-off changes on a song timeline, switch or blend parallel effect chains, control many parameters from eight macros, and pack it all into a container you can save and reuse. Early version. |
 | [Note FX](compiled/NoteFX/README.md) | VST3 | Chance, chord, arpeggio, scale, strum and echo in one plugin, with a key shared by the whole project and an action that keeps the MIDI editor in it. |
 | [Groove Pool](compiled/GroovePool/README.md) | VST3 | Swing and feel for MIDI as it plays, without changing the items. Applies to a whole part or chosen notes, takes grooves from notes or audio, and shares them across the project. |

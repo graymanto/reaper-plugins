@@ -56,6 +56,8 @@ public:
     enum { fxChange = 2, anyChange = -1 };
     void beginUndo() const;
     void endUndo(const juce::String& name, int what = fxChange) const;
+    juce::String nextUndo(bool redo) const; // the name of the step REAPER would undo or redo, or nothing
+    void undo(bool redo) const;
 
 private:
     struct Api;

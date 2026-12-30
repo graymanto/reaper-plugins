@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(CurveShaper VERSION 0.1.0 LANGUAGES C CXX)
+project(CurveShaper VERSION 0.2.0 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 option(CS_BUILD_PLUGIN "Build the JUCE VST3" ON)
@@ -29,7 +29,8 @@ if(CS_BUILD_PLUGIN)
         NEEDS_MIDI_INPUT TRUE
         NEEDS_MIDI_OUTPUT FALSE
         COPY_PLUGIN_AFTER_BUILD FALSE)
-    target_sources(CurveShaper PRIVATE Source/Processor.cpp Source/Editor.cpp Source/ReaperMapping.cpp)
+    target_sources(CurveShaper PRIVATE Source/Processor.cpp Source/Editor.cpp Source/Graph.cpp Source/Distant.cpp
+        ../Shared/RangeList.cpp ../Shared/ReaperLink.cpp ../Shared/Picker.cpp)
     target_include_directories(CurveShaper SYSTEM PRIVATE
         "${JUCE_MODULES_DIR}/juce_audio_processors/format_types/VST3_SDK"
         "${JUCE_MODULES_DIR}/../examples/Plugins/extern")

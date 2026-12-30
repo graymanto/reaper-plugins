@@ -8,9 +8,10 @@ local function check(ok, what) if ok then passed = passed + 1 else failed[#faile
 local function near(a, b) return a and b and math.abs(a - b) < 1e-3 end
 
 check(L.base64("aGVsbG8=") == "hello" and L.base64("aGVs\nbG8h") == "hello!" and L.base64("") == "", "base64")
-local t = L.curve_target('<CurveShaperState><ReaperMapping track="{A}" fx="{B}" parameter="index:3" name="Q &amp; &quot;gain&quot; &#176;" rangeStart="0.25" rangeEnd="0.5"/></CurveShaperState>')
+local t = L.curve_targets('<CurveShaperState><ReaperMapping track="{A}" fx="{B}" parameter="index:3" name="Q &amp; &quot;gain&quot; &#176;" rangeStart="0.25" rangeEnd="0.5"/><ReaperMapping track="{C}" fx="{D}" parameter="1:gain" name="Gain" curve="2"/></CurveShaperState>')
+check(#t == 2 and t[2].fx == "{D}" and t[2].number == 2 and t[2].to == 1, "its second target") t = t[1]
 check(t and t.track == "{A}" and t.fx == "{B}" and t.parameter == "index:3" and t.name == 'Q & "gain" °' and t.from == .25 and t.to == .5, "CurveShaper's target")
-check(not L.curve_target("<CurveShaperState/>") and not L.curve_target('<ReaperMapping track="" fx="" parameter=""/>'), "no target")
+check(#L.curve_targets("<CurveShaperState/>") == 0 and #L.curve_targets('<ReaperMapping track="" fx="" parameter=""/>') == 0, "no target")
 check(L.trim(1.50, 2) == "1.5" and L.trim(100, 0) == "100" and L.trim(-24, 1) == "-24" and L.trim(0.25, 3) == "0.25", "numbers")
 check(L.midi_name({ midi_msg = 176, midi_msg2 = 20, midi_chan = 0 }) == "CC 20" and L.midi_name({ midi_msg = 224, midi_msg2 = 0, midi_chan = 2 }) == "Pitch bend, channel 2", "MIDI names")
 
@@ -59,7 +60,11 @@ local ok, err = xpcall(function()
   local d = track("D") local rack = add(d, "Rack Manager") if rack then local e = add(d, "ReaEQ") set(d, e, "1.plink.active", 1) set(d, e, "1.plink.effect", rack) set(d, e, "1.plink.param", 0) rows = on("D") check(rows[1].owner == "Rack Manager" and not L.remove(rows[1]) and #on("D") == 1, "Rack Manager's link stays") end
   local d = track("Env") local rack = add(d, "Envelope Follower") if rack then local e = add(d, "ReaEQ") set(d, e, "1.plink.active", 1) set(d, e, "1.plink.effect", rack) set(d, e, "1.plink.param", 0) rows = on("Env") check(rows[1].owner == "Envelope Follower" and not L.remove(rows[1]) and #on("Env") == 1, "Envelope Follower link stays") end
   local d = track("Hub") local rack = add(d, "VST3:ModHub") if rack then local e = add(d, "ReaEQ") set(d, e, "1.plink.active", 1) set(d, e, "1.plink.effect", rack) set(d, e, "1.plink.param", 0) rows = on("Hub") check(rows[1].owner == "ModHub" and not L.remove(rows[1]) and #on("Hub") == 1, "ModHub link stays") end
-  -- CurveShaper keeps its target in its state.
+  local d = track("Curve") local rack = add(d, "VST3:CurveShaper") if rack then
+    local e, out = add(d, "ReaEQ"), nil for p = 0, 100 do if select(2, r.TrackFX_GetParamName(d, rack, p)) == "Output 1" then out = p end end
+    set(d, e, "1.plink.active", 1) set(d, e, "1.plink.effect", rack) set(d, e, "1.plink.param", out or 0) rows = on("Curve") check(out and rows[1].owner == "CurveShaper" and not L.remove(rows[1]) and #on("Curve") == 1, "CurveShaper link stays")
+    set(d, e, "1.plink.param", 12) rows = on("Curve") check(not rows[1].owner and L.remove(rows[1]) and #on("Curve") == 0, "but not one made by hand") end
+  -- CurveShaper keeps its targets on other tracks in its state.
   local curve = add(d, "CurveShaper") if curve then check(#on("D") == (rack and 1 or 0), "no target, no row") end
   -- A big project
   for i = 1, 100 do local tr = track("Big " .. i) for _ = 1, 3 do local fx = add(tr, "ReaEQ") set(tr, fx, "1.lfo.active", 1) end end

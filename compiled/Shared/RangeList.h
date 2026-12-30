@@ -30,6 +30,10 @@ public:
         virtual void removeRange(int id) = 0;
         virtual void reconnectRange(int) {}
         virtual bool mapRange(const std::string& guid, int parameter) = 0;
+        virtual bool reachesElsewhere() { return false; }              // can it move a parameter in another chain?
+        virtual bool mapElsewhere() { return false; }                  // the one the user moved last
+        virtual bool present(const Row& r) { return rangeLink().find(r.guid) != nullptr; }
+        virtual void openEffect(const Row& r) { rangeLink().open(r.guid); }
         virtual void openPicker() = 0;
         virtual void addToMenu(const Row&, juce::PopupMenu&) {}
         virtual void refresh() = 0;                                    // look at REAPER again

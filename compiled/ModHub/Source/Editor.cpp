@@ -66,6 +66,7 @@ HubEditor::HubEditor(HubProcessor& p) : AudioProcessorEditor(p), Workbench(p), p
 HubEditor::~HubEditor() { stopTimer(); tools.clear(); bars.clear(); setLookAndFeel(nullptr); }
 
 void HubEditor::update() {
+    powerLink.sendInitialUpdate(); // an undo doesn't tell it
     if (plugin.revision() != seen || number() != shownNumber) changed();
     if (stale && !isMouseButtonDownAnywhere()) { stale = false; built = signature(); build(); for (auto& c : bars) c->repaint(); }
     if (page == routing) routes.tick();

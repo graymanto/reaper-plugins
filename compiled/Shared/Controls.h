@@ -3,10 +3,10 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 
 namespace theme {
-inline void drawBar(juce::Graphics& g, juce::Rectangle<int> bounds, const juce::String& name, const juce::String& words, float now, bool over) {
+inline void drawBar(juce::Graphics& g, juce::Rectangle<int> bounds, const juce::String& name, const juce::String& words, float now, bool over, float rest = 0) { // filled from rest to now
     const auto r = bounds.toFloat().reduced(.5f);
     g.setColour(canvas); g.fillRoundedRectangle(r, 5);
-    if (now > 0) { g.saveState(); juce::Path clip; clip.addRoundedRectangle(r, 5); g.reduceClipRegion(clip); g.setColour(accentDark); g.fillRect(r.withWidth(r.getWidth() * now)); g.restoreState(); }
+    if (std::abs(now - rest) > 1e-4f || rest > 0) { g.saveState(); juce::Path clip; clip.addRoundedRectangle(r, 5); g.reduceClipRegion(clip); g.setColour(accentDark); g.fillRect(juce::Rectangle<float>::leftTopRightBottom(r.getX() + r.getWidth() * juce::jmin(now, rest), r.getY(), juce::jmax(r.getX() + r.getWidth() * juce::jmax(now, rest), r.getX() + r.getWidth() * rest + (rest > 0 ? 1.5f : 0.f)), r.getBottom())); g.restoreState(); }
     g.setColour(over ? dim : border); g.drawRoundedRectangle(r, 5, 1);
     const auto inner = bounds.reduced(9, 0);
     g.setColour(muted); g.setFont(font(13)); g.drawText(name, inner, juce::Justification::centredLeft);
@@ -14,7 +14,7 @@ inline void drawBar(juce::Graphics& g, juce::Rectangle<int> bounds, const juce::
 }
 
 // A named value to drag, joined to a parameter.
-class ValueBar final : public juce::Component, public juce::SettableTooltipClient {
+class ValueBar final : public juce::Component, public juce::SettableTooltipClient, private juce::Timer {
 public:
     ValueBar(juce::RangedAudioParameter&, juce::String name, const juce::String& tip);
     void paint(juce::Graphics&) override;
@@ -25,9 +25,11 @@ public:
     void mouseEnter(const juce::MouseEvent&) override { repaint(); }
     void mouseExit(const juce::MouseEvent&) override { repaint(); }
 private:
+    // An undo, or anything else that loads a state, changes the value without telling anyone.
+    void timerCallback() override { if (const float v = parameter.getValue(); std::abs(v - now) > 1e-6f) { now = v; repaint(); } }
     juce::RangedAudioParameter& parameter;
     const juce::String name;
-    float now = 0, from = 0;
+    float now = 0, from = 0, rest = 0; // a value that goes both ways fills from zero
     juce::ParameterAttachment attachment;
 };
 
@@ -92,9 +94,11 @@ public:
 inline ValueBar::ValueBar(juce::RangedAudioParameter& p, juce::String n, const juce::String& tip) : parameter(p), name(std::move(n)), attachment(p, [this](float v) { now = parameter.convertTo0to1(v); repaint(); }) {
     setTooltip(tip + "\nDrag, hold Shift for fine control, double-click to reset.");
     setMouseCursor(juce::MouseCursor::LeftRightResizeCursor);
+    if (const auto& r = p.getNormalisableRange(); r.start < 0 && r.end > 0) rest = p.convertTo0to1(0);
     attachment.sendInitialUpdate();
+    startTimerHz(15);
 }
-inline void ValueBar::paint(juce::Graphics& g) { drawBar(g, getLocalBounds(), name, parameter.getCurrentValueAsText() + parameter.getLabel(), now, isMouseOverOrDragging()); }
+inline void ValueBar::paint(juce::Graphics& g) { drawBar(g, getLocalBounds(), name, parameter.getCurrentValueAsText() + parameter.getLabel(), now, isMouseOverOrDragging(), rest); }
 inline void ValueBar::mouseDown(const juce::MouseEvent&) { from = now; attachment.beginGesture(); }
 inline void ValueBar::mouseDrag(const juce::MouseEvent& e) {
     if (!e.mouseWasDraggedSinceMouseDown()) return;

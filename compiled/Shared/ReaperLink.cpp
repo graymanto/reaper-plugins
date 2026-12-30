@@ -61,6 +61,10 @@ struct ReaperLink::Api {
     LINK_API(bool, valid, "ValidatePtr2", ReaProject*, void*, const char*);
     LINK_API(void, undoBegin, "Undo_BeginBlock2", ReaProject*);
     LINK_API(void, undoEnd, "Undo_EndBlock2", ReaProject*, const char*, int);
+    LINK_API(const char*, canUndo, "Undo_CanUndo2", ReaProject*); // these four aren't needed for anything else
+    LINK_API(const char*, canRedo, "Undo_CanRedo2", ReaProject*);
+    LINK_API(int, doUndo, "Undo_DoUndo2", ReaProject*);
+    LINK_API(int, doRedo, "Undo_DoRedo2", ReaProject*);
 #undef LINK_API
 
     bool ready() const {
@@ -417,3 +421,9 @@ void ReaperLink::stopListening(const String& guid, int input) {
 const void* ReaperLink::project() const { return connected() ? api->project() : nullptr; }
 void ReaperLink::beginUndo() const { if (api) api->undoBegin(api->project()); }
 void ReaperLink::endUndo(const String& name, int what) const { if (api) api->undoEnd(api->project(), name.toRawUTF8(), what); }
+String ReaperLink::nextUndo(bool redo) const {
+    const auto ask = !api ? nullptr : redo ? api->canRedo : api->canUndo;
+    const char* name = ask ? ask(api->project()) : nullptr;
+    return name ? String::fromUTF8(name) : String();
+}
+void ReaperLink::undo(bool redo) const { if (const auto go = !api ? nullptr : redo ? api->doRedo : api->doUndo) go(api->project()); }

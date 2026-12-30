@@ -26,6 +26,7 @@ EnvelopeEditor::EnvelopeEditor(EnvelopeProcessor& p) : AudioProcessorEditor(p), 
 EnvelopeEditor::~EnvelopeEditor() { stopTimer(); setLookAndFeel(nullptr); }
 
 void EnvelopeEditor::update() {
+    powerLink.sendInitialUpdate(); // an undo doesn't tell it
     levels.repaint(); targets.tick();
     mode.setButtonText(processor_.mode->getCurrentChoiceName());
     if (message.isNotEmpty() && Time::getMillisecondCounter() > messageUntil) message.clear();

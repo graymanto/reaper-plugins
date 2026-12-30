@@ -154,7 +154,7 @@ local function record_of(row)
   return { baseline = row.baseline, lfo = row.lfo, acs = row.acs, plink = link, source = link and (link.source and link.source.guid or link.lost) or nil }
 end
 
-local OWNERS = { "Rack Manager", "ModHub", "Envelope Follower" } -- these make their own links, and keep a record of them
+local OWNERS = { "Rack Manager", "ModHub", "Envelope Follower", "CurveShaper" } -- these make their own links, and keep a record of them
 
 local function describe_link(row, siblings)
   local link = row.plink
@@ -175,6 +175,7 @@ local function describe_link(row, siblings)
   link.itself = fx == row.fx and param == row.param
   local full = select(2, call(row.o, "GetFXName", fx)) .. " " .. (config(row.o, fx, "original_name") or "") .. " " .. (config(row.o, fx, "fx_ident") or "")
   for _, owner in ipairs(OWNERS) do if full:find(owner, 1, true) then row.owner = owner end end
+  if row.owner == "CurveShaper" and link.source.param_name == "Modulation Output" then row.owner = nil end -- that one is for links made by hand
 end
 
 local function read_row(o, fx, param, siblings, place, kept)
@@ -220,24 +221,25 @@ function M.base64(text)
   return table.concat(out)
 end
 
--- The target in CurveShaper's saved state, or nil if it has none.
-function M.curve_target(state)
-  local tag = state:match("<ReaperMapping%s([^>]*)>")
-  if not tag then return nil end
+-- The targets on other tracks in CurveShaper's saved state. Those beside it are ordinary links.
+function M.curve_targets(state)
+  local all = {}
+  for tag in state:gmatch("<ReaperMapping%s([^>]*)>") do all[#all + 1] = M.curve_target(tag) end
+  return all
+end
+function M.curve_target(tag)
   local function value(key)
     local text = (" " .. tag):match("%s" .. key .. '="([^"]*)"')
     return text and text:gsub("&#(%d+);", function(n) return utf8.char(tonumber(n)) end):gsub("&quot;", '"'):gsub("&apos;", "'"):gsub("&lt;", "<"):gsub("&gt;", ">"):gsub("&amp;", "&") or nil
   end
   local t = { track = value("track"), fx = value("fx"), parameter = value("parameter"), name = value("name"), from = tonumber(value("rangeStart") or "") or 0, to = tonumber(value("rangeEnd") or "") or 1 }
+  t.number = tonumber(value("curve") or "")
   return t.track and t.track ~= "" and t.fx and t.parameter and t or nil
 end
 
-local function curve_row(o, fx, place)
-  local chunk = config(o, fx, "vst_chunk")
-  local target = chunk and M.curve_target(M.base64(chunk))
-  if not target then return nil end
-  local row = { curve = { fx = fx, o = o, place = place, from = target.from, to = target.to }, place = "?", fx_name = "Missing plugin", param_name = target.name or "?", problems = {}, enabled = true }
-  row.id = "curve" .. (call(o, "GetFXGUID", fx) or fx)
+local function curve_row(o, fx, place, target, n)
+  local row = { curve = { fx = fx, o = o, place = place, from = target.from, to = target.to, number = target.number and target.number + 1 }, place = "?", fx_name = "Missing plugin", param_name = target.name or "?", problems = {}, enabled = true }
+  row.id = "curve" .. n .. (call(o, "GetFXGUID", fx) or fx)
   row.curve.bypassed = not call(o, "GetEnabled", fx)
   for i = -1, r.CountTracks(0) - 1 do
     local track = i < 0 and r.GetMasterTrack(0) or r.GetTrack(0, i)
@@ -283,8 +285,8 @@ function M.scan()
         end
       end
       if (select(2, call(o, "GetFXName", fx)) .. (config(o, fx, "original_name") or "")):find("CurveShaper", 1, true) then
-        local row = curve_row(o, fx, chain.place)
-        if row then rows[#rows + 1] = row end
+        local chunk = config(o, fx, "vst_chunk")
+        for n, target in ipairs(chunk and M.curve_targets(M.base64(chunk)) or {}) do rows[#rows + 1] = curve_row(o, fx, chain.place, target, n) end
       end
     end)
   end
@@ -306,7 +308,7 @@ end
 -- What drives a row, as a title and a line of detail.
 function M.describe(row)
   if row.curve then
-    return "CurveShaper", ("on %s, %d to %d%%"):format(row.curve.place, math.floor(row.curve.from * 100 + .5), math.floor(row.curve.to * 100 + .5))
+    return "CurveShaper", ("%son %s, %d to %d%%"):format(row.curve.number and "Curve " .. row.curve.number .. " " or "", row.curve.place, math.floor(row.curve.from * 100 + .5), math.floor(row.curve.to * 100 + .5))
   end
   local titles, details = {}, {}
   if row.lfo then
