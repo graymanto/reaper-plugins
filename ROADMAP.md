@@ -40,6 +40,7 @@ In this order.
 Not in a fixed order yet. "Also" marks suggestions added while writing these down.
 
 - [x] **Envelope editor**. One window for drawing any envelope of the selected track, over its notes or sound: points, curves, freehand, shapes that follow the tempo, changes to a whole section, saved shapes, and automation items. Version 0.1. See the [guide](docs/EnvelopeEditor.md).
+  - [ ] To come back to: a few improvements to the editor that Graham has in mind after trying 0.1. Ask for the list before starting.
 - [ ] **Plugin browser and chain editor**.
   - One search box with fuzzy matching and filters by type, instrument and maker. Opens on favourites and the most recently added plugins.
   - Finds saved effect chains too, drags them in whole, and saves the current chain in one step.
