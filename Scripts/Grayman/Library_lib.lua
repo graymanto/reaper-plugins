@@ -420,14 +420,24 @@ function L.download(paths)
   run(("/usr/bin/xargs -0 -n 40 -P 6 /bin/cat < %s > /dev/null 2>&1; touch %s\n"):format(quoted(list), quoted(stamp)))
   return function() local f = io.open(stamp, "rb") if f then f:close() os.remove(stamp) os.remove(list) return true end return false end
 end
+-- Asks for a folder. Call the function it returns until its first result is true: then come the path, or nil, and what went wrong, if anything did.
 function L.choose_folder()
-  if MAC then
-    local out = r.ExecProcess([[/usr/bin/osascript -e "POSIX path of (choose folder with prompt \"Choose a folder of MIDI files\")"]], 0)
-    local path = out and out:match("\n(/[^\n]+)")
-    return path and path:gsub("/$", "")
+  if MAC then -- beside REAPER, which goes on working meanwhile
+    local out = ("%s/folder-%d.txt"):format(L.DATA, floor(r.time_precise() * 1000))
+    local ask = L.ASK or [[choose folder with prompt "Choose a folder of MIDI files"]]
+    run(("/usr/bin/osascript -e 'activate' -e %s > %s 2>&1\nmv %s %s\n"):format(quoted("POSIX path of (" .. ask .. ")"), quoted(out .. ".tmp"), quoted(out .. ".tmp"), quoted(out)))
+    return function()
+      local text = read_file(out)
+      if not text then return false end
+      os.remove(out)
+      local path = text:match("^(/[^\n]*)")
+      if path then return true, #path > 1 and path:gsub("/$", "") or path end
+      if text:find("-128", 1, true) then return true end -- the user changed their mind
+      return true, nil, "The folder window couldn't be opened" .. (text:find("%S") and ": " .. text:gsub("%s+", " ") or "")
+    end
   end
   local ok, file = r.GetUserFileNameForRead("", "Choose any file in the folder", "")
-  return ok and file:match("^(.*)[/\\]") or nil
+  return function() return true, ok and file:match("^(.*)[/\\]") or nil end
 end
 
 -- Reads one file: the song, and its facts for the index

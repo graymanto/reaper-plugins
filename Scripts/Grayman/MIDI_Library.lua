@@ -101,19 +101,18 @@ local function read_all()
   end
 end
 local function scan()
-  S.message = nil
   local lister = L.lister(folders)
   S.job = work(function()
     S.busy = "Looking through your folders"
     local results
     repeat coroutine.yield() results = lister() until results
-    local entries, n = {}, 0
+    local entries, n, seen = {}, 0, {}
     for i, f in ipairs(folders) do
       f.missing = not f.off and not results[i]
       for _, file in ipairs(results[i] or {}) do
         local known = S.facts[file.path]
         if known and not (known.size == file.size and known.date == file.date) then known = nil end
-        entries[#entries + 1] = L.entry(file, f, known)
+        if not seen[file.path] then seen[file.path] = true entries[#entries + 1] = L.entry(file, f, known) end -- one folder may be inside another
         n = n + 1 pause(n)
       end
     end
@@ -481,6 +480,20 @@ end
 
 -- ----------------------------------------------------------------- folders ---
 
+local function add_folder(path)
+  for _, f in ipairs(folders) do
+    if f.path == path or not f.off and path:sub(1, #f.path + 1) == f.path .. "/" then
+      if f.off then f.off = nil L.save_folders(folders, set) S.rescan = true else say("That is already here, in " .. f.name) end
+      return
+    end
+  end
+  folders[#folders + 1] = { path = path, name = path:match("[^/\\]*$"), from = "mine" }
+  if not L.save_folders(folders, set) then say("Your list of folders couldn't be saved", true) end
+  folders, set = L.load_folders()
+  S.rescan = true
+  say("Added " .. path:match("[^/\\]*$"))
+end
+
 local function sidebar(x, y, h)
   box(x, y, SIDE, h, C.panel, C.border)
   local rows = { { "Everything", nil, #S.items, 0 } }
@@ -520,13 +533,7 @@ local function sidebar(x, y, h)
     return #rows * NODE
   end)
   menu_button("foldermenu", x + 10, y + h - 34, SIDE - 20, "Folders", nil, function()
-    entry("Add a folder...", function()
-      local path = L.choose_folder()
-      if not path then return end
-      for _, f in ipairs(folders) do if f.path == path then f.off = nil L.save_folders(folders, set) S.rescan = true return end end
-      folders[#folders + 1] = { path = path, name = path:match("[^/\\]*$"), from = "mine" }
-      L.save_folders(folders, set) folders, set = L.load_folders() S.rescan = true
-    end)
+    entry("Add a folder...", function() S.choosing = L.choose_folder() end, false, S.choosing == nil)
     for n, f in ipairs(folders) do
       if ImGui.BeginMenu(ctx, f.name .. (f.off and "  (off)" or "") .. "##f" .. n) then
         ImGui.TextDisabled(ctx, f.path)
@@ -690,9 +697,9 @@ local function browser(x, y, w, h)
     return math.max(#S.list * ROW, 10)
   end)
   local many = 0 for _ in pairs(S.picked) do many = many + 1 end
-  local status = S.busy or S.reading and ("Reading the notes: %d of %d"):format(S.reading[1], S.reading[2]) or S.download and ("Bringing %d files down from iCloud"):format(S.download.count)
+  local status = S.busy or S.choosing and "Choose a folder in the window that opened" or S.reading and ("Reading the notes: %d of %d"):format(S.reading[1], S.reading[2]) or S.download and ("Bringing %d files down from iCloud"):format(S.download.count)
     or (#S.list == 1 and "1 part" or #S.list .. " parts") .. (S.chords_searched and " with these chords, in any key" or "") .. (many > 1 and ", " .. many .. " chosen. Space plays them together." or "")
-  label(x + 14, y + h - 20, status, F.small, (S.busy or S.reading or S.download) and C.accent or C.dim, w - 28)
+  label(x + 14, y + h - 20, status, F.small, (S.busy or S.choosing or S.reading or S.download) and C.accent or C.dim, w - 28)
   if S.open_menu then S.open_menu = nil ImGui.OpenPopup(ctx, "rowmenu") end
   popup("rowmenu", row_menu)
 end
@@ -951,6 +958,10 @@ local function other_project() -- the preview tracks stay with the project they 
 end
 local function tick()
   S.frame = r.time_precise()
+  if S.choosing then
+    local done, path, why = S.choosing()
+    if done then S.choosing = nil if path then add_folder(path) elseif why then say(why, true) end end
+  end
   other_project()
   if S.job then if S.job() then S.job = nil end elseif S.rescan then S.rescan = nil scan() end
   local saved = r.GetExtState("GraymanMIDILibrary", "saved")
@@ -993,7 +1004,7 @@ local function loop()
   end
   U.pop_style()
   if S.later then local job = S.later S.later = nil job() end -- once nothing is being drawn from it any more
-  if LIBRARY_PROBE then LIBRARY_PROBE(S, { M = M, L = L, P = P, K = K, ctx = ctx, screen = U.screen, folders = folders, set = set, pick = pick, fetch = fetch }) end
+  if LIBRARY_PROBE then LIBRARY_PROBE(S, { M = M, L = L, P = P, K = K, ctx = ctx, screen = U.screen, folders = function() return folders end, set = set, pick = pick, fetch = fetch }) end
   if open then r.defer(loop) end
 end
 if set.starter ~= "1" then make_starter() else scan() end

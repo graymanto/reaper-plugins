@@ -116,8 +116,18 @@ local phase, since, peaks, changes = 1, r.time_precise(), { 0, 0 }, r.GetProject
 local play = song_of { n(0, 3.9, 60), n(4, 3.9, 64) } play.parts[2] = { name = "Kit", kind = "drums", notes = { n(0, .1, 36, 9), n(1, .1, 38, 9), n(2, .1, 42, 9), n(3, .1, 46, 9), n(4, .1, 49, 9) }, others = {} }
 P.play(play, { parts = pt, drums = dt }, { loop = true })
 local listed, where = nil, {}
+-- The folder window, with answers in place of the window itself (Mac only)
+local asked, answers = {}, {}
+if r.GetOS():match("OSX") or r.GetOS():match("macOS") then
+  for k, ask in ipairs { 'POSIX file "/Library/Audio/"', 'run script "error number -128"', "nonsense here" } do
+    L.ASK = ask asked[k] = L.choose_folder()
+    local till = r.time_precise() + .003 while r.time_precise() < till do end -- each has a file named by the time
+  end
+  L.ASK = nil
+end
 local function step()
   listed = listed or lister()
+  for k, f in ipairs(asked) do if not answers[k] then local done, path, why = f() if done then answers[k] = { path = path, why = why } end end end
   peaks[1], peaks[2] = math.max(peaks[1], r.Track_GetPeakInfo(pt, 0)), math.max(peaks[2], r.Track_GetPeakInfo(dt, 0))
   local t = r.time_precise() - since
   if phase == 1 and t > 1.5 then
@@ -134,7 +144,13 @@ local function step()
     local beat = r.TimeMap2_timeToQN(0, r.GetPlayPositionEx(0)) 
     local apart = (P.position() - beat + 2) % 4 - 2 check(math.abs(apart) < .2, "in time with the song: %.3f beats apart", apart)
     P.stop() r.OnStopButtonEx(0) phase, since = 7, r.time_precise()
-  elseif phase == 7 and (listed or t > 6) then
+  elseif phase == 7 and (listed and #answers == #asked or t > 6) then
+    if #asked > 0 then
+      is(#answers, 3, "the folder window answers")
+      is((answers[1] or {}).path, "/Library/Audio", "the folder that was chosen")
+      check(answers[2] and not answers[2].path and not answers[2].why, "choosing none is no mistake")
+      check(answers[3] and not answers[3].path and answers[3].why, "a window that can't open says so")
+    end
     local got = {} for _, f in ipairs(listed and listed[1] or {}) do got[f.path] = f end
     check(listed and listed[2] == false, "a folder that isn't there") for _, p in ipairs { odd, two, three } do check(got[p] and got[p].size > 50 and not got[p].away and math.abs(got[p].made - os.time()) < 100, "%s is listed", p) end
     P.remove_previews()
