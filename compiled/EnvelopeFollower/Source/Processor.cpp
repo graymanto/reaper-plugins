@@ -6,7 +6,7 @@ namespace {
 constexpr int timerHz = 20, scansPerSecond = 4;
 String hertz(float v, int) { return v >= 1000 ? String(v / 1000, v >= 10000 ? 1 : 2) + " kHz" : String(roundToInt(v)) + " Hz"; }
 float fromHertz(const String& s) { return s.getFloatValue() * (s.containsIgnoreCase("k") ? 1000.f : 1.f); }
-String milliseconds(float v, int) { return v >= 1000 ? String(v / 1000, 2) + " s" : String(v, v < 10 ? 1 : 0) + " ms"; }
+String milliseconds(float v, int) { return v >= 1000 ? String(v / 1000, 2) + " s" : (v < 10 ? String(v, 1) : String(roundToInt(v))) + " ms"; }
 String decibels(float v, int) { return String(v, 1) + " dB"; }
 NormalisableRange<float> skewed(float low, float high, float centre) { NormalisableRange<float> r(low, high); r.setSkewForCentre(centre); return r; }
 }
@@ -164,10 +164,10 @@ String EnvelopeProcessor::listenTo(const String& guid) {
     const auto keep = [this](const String& send) { const ScopedLock lock(modelLock); ownSend = send; };
     if (guid.isEmpty()) { if (ownSend.isNotEmpty()) link.stopListening(ownSend); keep({}); }
     else {
-        const auto had = link.listening();
-        problem = link.listenTo(guid, ownSend);
+        bool made = false;
+        problem = link.listenTo(guid, ownSend, 0, &made);
         // A send that was there already isn't ours to remove later.
-        if (problem.isEmpty() && ownSend != guid) keep(std::any_of(had.begin(), had.end(), [&](const auto& t) { return t.guid == guid; }) ? String() : guid);
+        if (problem.isEmpty() && ownSend != guid) keep(made ? guid : String());
     }
     if (problem.isEmpty()) choose(guid.isEmpty() ? 0 : 1);
     tellHost();

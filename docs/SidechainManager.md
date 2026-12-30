@@ -64,7 +64,7 @@ Sends to channels 3 and up on tracks with no sidechain plugin are left out, beca
 - **Unnamed inputs.** Plugins that call their inputs "Input 3" and "Input 4" aren't listed, because those are more often surround channels. ReaTune is one.
 - **Plugins that always listen.** Some have no switch and use channels 3/4 as soon as anything arrives there. They appear in the list beside the plugin you connected, because they do hear the trigger.
 - **Offline plugins** aren't listed.
-- For DynEQ, use [DynEQ Manager](DynEQ.md), which also sets up its bands.
+- For DynEQ 2, choose the track inside [the plugin](../compiled/DynEQ/README.md). For the older DynEQ, use [DynEQ Manager](DynEQ.md), which also sets up its bands.
 
 ## How it was checked
 

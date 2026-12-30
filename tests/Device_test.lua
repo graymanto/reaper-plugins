@@ -58,6 +58,8 @@ local ok, err = xpcall(function()
   r.TrackFX_SetNamedConfigParm(t, c.fx, "param.0.lfo.active", "0") r.TrackFX_SetNamedConfigParm(t, c.fx, "param.0.mod.active", "0")
   local env = add("Envelope Follower")
   if env >= 0 then local pages = L.default_pages(t, env, "VST3: Envelope Follower (Grayman)") check(#pages == 1 and #pages[1].list == 8 and L.param_name(t, env, pages[1].list[1]) == "Attack", "Envelope Follower shows its controls, not its outputs") end
+  local eq = add("VST3:DynEQ")
+  if eq >= 0 then local pages = L.default_pages(t, eq, "VST3: DynEQ (Grayman)") check(#pages == 9 and #pages[1].list == 8 and L.param_name(t, eq, pages[2].list[4]) == "2 Range" and #pages[9].list == 3, "DynEQ has a page for each band") end
   local hub = add("VST3:ModHub")
   if hub >= 0 then local pages = L.default_pages(t, hub, "VST3: ModHub (Grayman)") check(#pages == 2 and #pages[1].list == 8 and #pages[2].list == 8 and L.param_name(t, hub, pages[1].list[1]) == "Scene", "ModHub shows its scene and knobs, not its outputs") end
   local rack = add("Rack Manager")

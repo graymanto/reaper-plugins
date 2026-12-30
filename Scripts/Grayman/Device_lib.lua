@@ -107,7 +107,15 @@ end
 
 -- Pages of controls for plugins whose own order isn't the useful one. The rest follow, unless only is set.
 local function numbered(name, from, to) local out = {} for i = from, to do out[#out + 1] = name:format(i) end return out end
+local DYNEQ = { "VST3: DynEQ", only = true }
+for n = 1, 8 do
+  local page = {}
+  for i, name in ipairs({ "Frequency", "Gain", "Q", "Range", "Threshold", "Attack", "Release", "State" }) do page[i] = n .. " " .. name end
+  DYNEQ[#DYNEQ + 1] = { "Band " .. n, page }
+end
+DYNEQ[#DYNEQ + 1] = { "Main", { "On", "Output", "Look-ahead" } }
 local FAVOURITES = {
+  DYNEQ,
   { "Rack Manager", { "Macros", numbered("Macro %d", 1, 8) }, only = true },
   { "Envelope Follower", { "Main", { "Attack", "Hold", "Release", "Low cut", "High cut", "Floor", "Ceiling", "On" } }, only = true },
   { "ReaComp", { "Main", { "Threshold", "Ratio", "Attack", "Release", "Knee", "Wet", "Dry", "Pre-comp" } } },

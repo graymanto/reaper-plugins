@@ -1,5 +1,7 @@
 # DynEQ v0.3
 
+> This is the older version, made of a JSFX and scripts. [DynEQ 2](../compiled/DynEQ/README.md) replaces it with a single VST3. Projects that use this one keep working, and the two can be used side by side, but settings don't carry over.
+
 DynEQ is a 4-band dynamic EQ for REAPER. Each band is a peaking filter whose gain moves with a detector, so a band can cut or boost only when a frequency range gets loud (or quiet). The detector can listen to the track itself or to another track through a sidechain. A kick can duck the bass at 60 Hz, a vocal can carve space in a guitar bus at 3 kHz, and so on.
 
 The **DynEQ** JSFX does the processing. Three Lua actions handle the routing that sidechaining needs in REAPER:

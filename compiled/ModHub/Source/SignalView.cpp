@@ -44,7 +44,7 @@ void SignalView::paint(Graphics& g) {
             g.setColour(theme::solo.withAlpha(lit ? 1.f : .75f)); g.fillRect(r.getX(), y - (lit ? 1.f : .5f), r.getWidth(), lit ? 2.f : 1.f);
             const auto tag = Rectangle<float>(r.getRight() - 112, y - 9, 108, 18); g.setColour(theme::soloDark); g.fillRoundedRectangle(tag, 4); g.setColour(theme::solo); g.setFont(font(12)); g.drawText(words, tag, Justification::centred);
         };
-        line(low, "0% at " + String(m->follow.floor, 0) + " dB", hover == 1 || active == 1); line(top, "100% at " + String(m->follow.ceiling, 0) + " dB", hover == 2 || active == 2);
+        line(low, "0% at " + String(roundToInt(m->follow.floor)) + " dB", hover == 1 || active == 1); line(top, "100% at " + String(roundToInt(m->follow.ceiling)) + " dB", hover == 2 || active == 2);
     } else if (m->type == Type::envelope) {
         const auto area = r.withTrimmedBottom(16);
         const auto o = pictures::outline(*m, area);

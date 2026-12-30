@@ -31,7 +31,7 @@ In this order.
   - The gate grid uses blocks, like Rack Manager.
   - New: MIDI sources (keytrack, velocity, aftertouch, controllers), envelopes started by notes, a follower that hears another track, and morphing between scenes.
   - The effect on/off grid is left to Rack Manager.
-- [ ] **DynEQ 2**. The whole plugin rethought to the same standard: a VST3 with a large graph, live spectrum, bands to drag, and the choice of trigger track inside the plugin instead of in a separate manager. Also from its own list: look-ahead, listening to one band's detector, and paired "unmask" bands.
+- [x] **DynEQ 2**. Rebuilt as a VST3 with a large graph, live spectrum and eight bands to drag, with bells, shelves and cuts. Each band chooses what it hears inside the plugin, so there is no separate manager. Has look-ahead, listening to what a band hears, groups that share a frequency, and **Make room**, which finds where two tracks clash. Version 2.0. See the [guide](compiled/DynEQ/README.md).
 - [ ] **CurveShaper**. Several curves or targets per instance; tempo-synced retrigger from MIDI notes.
 - [ ] **Shared library** for the routing and parameter-link code. Started: `compiled/Shared/`, used by Envelope Follower and now ModHub 2.
 
@@ -77,4 +77,4 @@ Chord pads, Rhythm patterns and Scales over time belong together: chords, then s
 - Bitwig Grid-style modular.
 - Polyphonic per-voice modulation.
 
-Next: DynEQ 2, then CurveShaper.
+Next: CurveShaper.

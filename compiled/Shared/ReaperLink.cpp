@@ -296,10 +296,10 @@ ReaperLink::Touched ReaperLink::lastTouched() const {
 
 // ---- Listening to other tracks ----
 
-uint64 ReaperLink::heardChannels() const {
+uint64 ReaperLink::heardChannels(int input) const {
     if (!connected()) return 0;
     const int self = effects[size_t(selfIndex)].address;
-    uint64 channels = api->pins(self, false, secondInput) | api->pins(self, false, secondInput + 1);
+    uint64 channels = api->pins(self, false, firstPin(input)) | api->pins(self, false, firstPin(input) + 1);
     for (auto box = around.rbegin(); box != around.rend(); ++box) { // from the inside out
         uint64 outer = 0; int ins = 0;
         api->inOut(api->track(), *box, &ins, nullptr);
@@ -324,13 +324,13 @@ std::vector<ReaperLink::Track> ReaperLink::tracks() const {
     }
     return result;
 }
-std::vector<ReaperLink::Track> ReaperLink::listening() const {
+std::vector<ReaperLink::Track> ReaperLink::listening(int input) const {
     std::vector<Track> result;
-    const auto channels = heardChannels() & ~uint64(3); // the track's own sound is on 1 and 2
+    const auto channels = heardChannels(input) & ~uint64(3); // the track's own sound is on 1 and 2
     if (channels) for (const auto& r : api->receives(api->track())) if (r.channels & channels) result.push_back({ api->text(api->trackGuid(r.from)), api->nameOf(r.from), {}, false });
     return result;
 }
-String ReaperLink::listenTo(const String& guid, const String& instead) {
+String ReaperLink::listenTo(const String& guid, const String& instead, int input, bool* made) {
     auto* own = connected() ? api->track() : nullptr;
     if (!own) return "This needs REAPER";
     if (own == api->master(api->project())) return "Tracks can't send to the master";
@@ -339,7 +339,7 @@ String ReaperLink::listenTo(const String& guid, const String& instead) {
     std::vector<MediaTrack*> seen;
     if (!from || from == own) return "That track is gone";
     if (api->reaches(own, from, seen)) return "That track already hears this one, so it would feed back";
-    if (instead.isNotEmpty() && instead != guid) stopListening(instead); // only now that the new one is known to work
+    if (instead.isNotEmpty() && instead != guid) stopListening(instead, input); // only now that the new one is known to work
 
     constexpr int most = 32;
     const auto maskOf = [](int pair) { return uint64(3) << (pair * 2); }; // pairs count from 0
@@ -376,9 +376,10 @@ String ReaperLink::listenTo(const String& guid, const String& instead) {
         inner = next;
     }
     const int self = effects[size_t(selfIndex)].address;
-    api->wire(self, secondInput, uint64(1) << (inner * 2));
-    api->wire(self, secondInput + 1, uint64(1) << (inner * 2 + 1));
+    api->wire(self, firstPin(input), uint64(1) << (inner * 2));
+    api->wire(self, firstPin(input) + 1, uint64(1) << (inner * 2 + 1));
     bool ok = already;
+    if (made) *made = !already;
     if (!already) if (const int send = api->addSend(from, own); send >= 0) {
         api->setSendInfo(from, 0, send, "I_SRCCHAN", 0);
         api->setSendInfo(from, 0, send, "I_DSTCHAN", pair * 2);
@@ -388,10 +389,10 @@ String ReaperLink::listenTo(const String& guid, const String& instead) {
     api->adjustWindows(false);
     return ok ? String() : String("REAPER couldn't make the send");
 }
-void ReaperLink::stopListening(const String& guid) {
+void ReaperLink::stopListening(const String& guid, int input) {
     auto* own = connected() ? api->track() : nullptr;
     if (!own) return;
-    const auto channels = heardChannels() & ~uint64(3);
+    const auto channels = heardChannels(input) & ~uint64(3);
     // Anything else on the track that hears those channels, other than the containers around us
     const int self = around.empty() ? effects[size_t(selfIndex)].address : around.front();
     for (int fx = 0; fx < api->count(own); ++fx) {
@@ -403,7 +404,7 @@ void ReaperLink::stopListening(const String& guid) {
     if (around.size() > 1 && effects.size() > 1) return; // hard to tell in nested containers, so leave it
     if (!around.empty()) {
         const int me = effects[size_t(selfIndex)].address;
-        const auto inside = (api->pins(me, false, secondInput) | api->pins(me, false, secondInput + 1)) & ~uint64(3);
+        const auto inside = (api->pins(me, false, firstPin(input)) | api->pins(me, false, firstPin(input) + 1)) & ~uint64(3);
         for (const auto& fx : effects) if (!fx.self) {
             int ins = 0;
             api->inOut(own, fx.address, &ins, nullptr);
@@ -413,5 +414,6 @@ void ReaperLink::stopListening(const String& guid) {
     for (const auto& r : api->receives(own)) if ((r.channels & channels) == r.channels && api->text(api->trackGuid(r.from)) == guid) { api->removeSend(own, -1, r.index); break; }
 }
 
+const void* ReaperLink::project() const { return connected() ? api->project() : nullptr; }
 void ReaperLink::beginUndo() const { if (api) api->undoBegin(api->project()); }
 void ReaperLink::endUndo(const String& name, int what) const { if (api) api->undoEnd(api->project(), name.toRawUTF8(), what); }

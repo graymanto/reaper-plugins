@@ -4,10 +4,10 @@ using namespace theme;
 using hub::Type;
 
 namespace {
-String milliseconds(double v) { return v >= 1000 ? String(v / 1000, 2) + " s" : v < .05 ? String("0 ms") : String(v, v < 10 ? 1 : 0) + " ms"; }
+String milliseconds(double v) { return v >= 1000 ? String(v / 1000, 2) + " s" : v < .05 ? String("0 ms") : (v < 10 ? String(v, 1) : String(roundToInt(v))) + " ms"; }
 String percent(double v) { return String(roundToInt(v * 100)) + "%"; }
 String hertz(double v) { return v <= 20.5 || v >= 19900 ? String("Off") : v >= 1000 ? String(v / 1000, 1) + " kHz" : String(roundToInt(v)) + " Hz"; }
-String decibels(double v) { return String(v, 0) + " dB"; }
+String decibels(double v) { return String(roundToInt(v)) + " dB"; }
 String note(int n) { return MidiMessage::getMidiNoteName(n, true, true, 4); }
 struct Choice { const char* name; seq::Tick ticks; };
 constexpr Choice gridChoices[] { { "1/4", 960 }, { "1/8", 480 }, { "1/8 triplet", 320 }, { "1/16", 240 }, { "1/16 triplet", 160 }, { "1/32", 120 } };
