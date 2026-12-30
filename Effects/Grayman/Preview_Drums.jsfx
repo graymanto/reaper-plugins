@@ -1,0 +1,82 @@
+desc:Preview Drums (Grayman)
+author: Graham
+version: 0.1
+about:
+  A small drum machine on the General MIDI notes, so that the MIDI Library can play drum parts without setting anything up.
+
+slider1:0<-24,12,0.1>Volume (dB)
+
+in_pin:none
+out_pin:Left
+out_pin:Right
+
+@init
+// A voice: on, pitch, frequency, falls to, how fast, tone, noise, brightness, decay, age, phase, level, pan, filter memory
+VOICES = 24; SIZE = 16; v = 0;
+gfx_ext_retina = 1;
+ext_noinit = 1;
+hit_n = 1000; hit_v = 1300; hit_t = 1600; pending = 0; // what comes in during a block
+
+// Finds a voice: a free one, or the oldest
+function take() local(i, best, age) (
+  best = 0; age = -1; i = 0;
+  loop(VOICES, !v[i * SIZE] ? ( best = i; age = 1000000000000; ) : v[i * SIZE + 9] > age ? ( best = i; age = v[i * SIZE + 9]; ); i += 1; );
+  best * SIZE;
+);
+function start(pitch, vel, from, to, fall, tone, noise, bright, decay, pan) local(p) (
+  p = take();
+  p[0] = 1; p[1] = pitch; p[2] = from; p[3] = to; p[4] = exp(-1 / (fall * srate)); p[5] = tone; p[6] = noise; p[7] = bright;
+  p[8] = exp(-1 / (decay * srate)); p[9] = 0; p[10] = 0; p[11] = vel * vel; p[12] = pan; p[13] = p[14] = 0;
+);
+function choke() local(i) ( // a closed hat stops an open one
+  i = 0; loop(VOICES, i[0] && (i[1] == 46 || i[1] == 44) ? i[8] = min(i[8], exp(-1 / (.008 * srate))); i += SIZE; );
+);
+function hit(n, vel) (
+  n == 35 || n == 36 ? start(n, vel, 170, 48, .028, 1.1, .05, .2, .16, 0) :
+  n == 37 ? start(n, vel, 1700, 1650, .01, .5, .35, .6, .022, -.1) :
+  n == 38 || n == 40 ? ( start(n, vel, 260, 185, .02, .55, 0, 0, .07, 0); start(n, vel, 0, 0, 1, 0, .62, .55, .11, 0); ) :
+  n == 39 ? start(n, vel, 0, 0, 1, 0, .75, .42, .085, .1) :
+  n == 42 || n == 44 ? ( choke(); start(n, vel, 0, 0, 1, 0, .4, .97, n == 42 ? .028 : .04, .22); ) :
+  n == 46 ? ( choke(); start(n, vel, 0, 0, 1, 0, .4, .97, .16, .22); ) :
+  n == 49 || n == 57 || n == 55 || n == 52 ? start(n, vel, 0, 0, 1, 0, .42, .9, .6, -.3) :
+  n == 51 || n == 59 || n == 53 ? start(n, vel, 3100, 3080, .1, .08, .16, .97, .24, .3) :
+  n == 41 || n == 43 || n == 45 || n == 47 || n == 48 || n == 50 ? start(n, vel, 90 * 2 ^ ((n - 41) / 11) * 1.5, 90 * 2 ^ ((n - 41) / 11), .05, .85, .05, .3, .15, (n - 46) * .07) :
+  n == 54 || n == 69 || n == 70 || n == 82 ? start(n, vel, 0, 0, 1, 0, .26, .93, .034, -.25) :
+  n == 56 ? start(n, vel, 560, 555, .1, .4, 0, 0, .07, .2) :
+  n >= 60 && n <= 66 ? start(n, vel, n == 60 || n == 62 || n == 63 ? 330 + (n == 63) * 40 : 215, n == 60 || n == 62 || n == 63 ? 300 + (n == 63) * 40 : 195, .015, .6, .06, .4, n == 62 ? .035 : .11, .25) :
+  n == 75 || n == 76 || n == 77 ? start(n, vel, 2450 - (n - 75) * 500, 2440 - (n - 75) * 500, .01, .5, 0, 0, .022, -.2) :
+  start(n, vel, 440, 420, .02, .3, .2, .6, .06, 0);
+);
+
+@slider
+gain = 10 ^ (slider1 / 20) * .8;
+
+@block
+while (midirecv(offset, m1, m2, m3)) (
+  (m1 & 0xF0) == 0x90 && m3 > 0 ? ( hit_n[pending] = m2; hit_v[pending] = m3 / 127; hit_t[pending] = offset; pending = min(pending + 1, 255); );
+  midisend(offset, m1, m2, m3);
+);
+now = 0; next = 0;
+
+@sample
+while (next < pending && hit_t[next] <= now) ( hit(hit_n[next], hit_v[next]); next += 1; );
+now += 1;
+next >= pending && pending > 0 ? ( pending = 0; next = 0; );
+left = right = 0; p = 0;
+loop(VOICES,
+  p[0] ? (
+    p[2] = p[3] + (p[2] - p[3]) * p[4];
+    p[10] += p[2] / srate; p[10] -= floor(p[10]);
+    white = rand(2) - 1;
+    p[13] += (white - p[13]) * (1 - p[7] * .85); // the slow part, taken away for bright sounds
+    grain = p[7] > .5 ? white - p[13] * p[7] : p[13] * 1.6;
+    s = (sin(p[10] * 2 * $pi) * p[5] + grain * p[6]) * p[11];
+    p[9] < 24 ? s *= p[9] / 24;
+    p[1] == 39 && p[9] < .03 * srate ? s *= .35 + .65 * (1 - ((p[9] / srate * 100) % 1)); // a clap is several hands
+    left += s * min(1, 1 - p[12]); right += s * min(1, 1 + p[12]);
+    p[11] *= p[8]; p[9] += 1;
+    p[11] < .00005 ? p[0] = 0;
+  );
+  p += SIZE;
+);
+spl0 = max(-1, min(1, left * gain)); spl1 = max(-1, min(1, right * gain));

@@ -42,12 +42,7 @@ Not in a fixed order yet. "Also" marks suggestions added while writing these dow
 - [x] **Envelope editor**. One window for drawing any envelope of the selected track, over its notes or sound: points, curves, freehand, shapes that follow the tempo, changes to a whole section, saved shapes, and automation items. Version 0.1. See the [guide](docs/EnvelopeEditor.md).
   - [ ] To come back to: a few improvements to the editor that Graham has in mind after trying 0.1. Ask for the list before starting.
 - [x] **Plugin browser and chain editor**. Fuzzy search over plugins and saved chains, with favourites, tags, newest and most used. The chain as connected nodes with its parallel paths, quick controls, trying a plugin before keeping it, replacing in place, and levels between steps. Version 0.1. See the [guide](docs/ChainEditor.md).
-- [ ] **MIDI library**. The sample library's idea for MIDI files.
-  - Fuzzy search by name, filters by tag and genre, and browsing by disk folder.
-  - Tagging and sorting inside the editor, several files at a time.
-  - Plays files through an instrument of your choice, and drags them into the project.
-  - An action that saves the selected MIDI to the library, with a small prompt for its name and tags.
-  - Also: a small piano-roll picture of each file; key, tempo, length and drums or chords or melody worked out from the notes and offered as tags; playing in the project's tempo and key while the project runs; splitting a multi-track file into parts; finding duplicates.
+- [x] **MIDI library**. Search by name, tag, key or chords. Plays in the project's tempo and key, drags into the song, tags several files at a time, saves the selected MIDI, splits files into parts, and lists the same part in other keys once. Comes with a starter library of 304 files. Version 0.1. See the [guide](docs/MIDILibrary.md).
 - [ ] **Chord pads**. Any chord on any key, so one finger plays a whole progression.
   - A chord for each key, with type, inversion, voicing and octave.
   - Also: learning a chord by playing it, suggestions that fit the key or lead on from the last chord, voice leading that keeps the hands still, chord sets saved per song, and writing the result to the track.
@@ -66,4 +61,4 @@ Chord pads, Rhythm patterns and Scales over time belong together: chords, then s
 - Bitwig Grid-style modular.
 - Polyphonic per-voice modulation.
 
-Next: MIDI library.
+Next: Chord pads.
