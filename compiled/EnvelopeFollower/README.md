@@ -69,4 +69,4 @@ ctest --test-dir compiled/EnvelopeFollower/build
 
 JUCE 8.0.8 is downloaded unless `-DJUCE_DIR=/path/to/JUCE` is given. `-DENVELOPE_BUILD_SMOKE=ON` adds a test that runs the plugin and its window. The tests in `Tests/CoreTests.cpp` need neither JUCE nor REAPER.
 
-The REAPER side is in `compiled/Shared/ReaperLink.cpp`, for other plugins to use.
+The REAPER side is in [`compiled/Shared/`](../Shared/README.md), with the other plugins' shared code.

@@ -30,7 +30,7 @@ if(CS_BUILD_PLUGIN)
         NEEDS_MIDI_OUTPUT FALSE
         COPY_PLUGIN_AFTER_BUILD FALSE)
     target_sources(CurveShaper PRIVATE Source/Processor.cpp Source/Editor.cpp Source/Graph.cpp Source/Distant.cpp
-        ../Shared/RangeList.cpp ../Shared/ReaperLink.cpp ../Shared/Picker.cpp)
+        ../Shared/RangeList.cpp ../Shared/ReaperChain.cpp ../Shared/ReaperLink.cpp ../Shared/Picker.cpp)
     target_include_directories(CurveShaper SYSTEM PRIVATE
         "${JUCE_MODULES_DIR}/juce_audio_processors/format_types/VST3_SDK"
         "${JUCE_MODULES_DIR}/../examples/Plugins/extern")

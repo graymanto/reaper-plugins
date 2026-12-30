@@ -81,7 +81,7 @@ public:
     void refreshHost();
     ReaperHost::Link linkOf(int lane) const { return juce::isPositiveAndBelow(lane, int(links.size())) ? links[size_t(lane)] : ReaperHost::Link::released; }
     ReaperHost::Link targetLink(int output) const { return targetLinks[size_t(output)]; }
-    ReaperHost host;
+    ReaperHost host { juce::Uuid().toString(), tagParameter };
     juce::AudioParameterBool* enabled = nullptr;
     std::array<MacroParameter*, rack::maxMacros> macros {};
     juce::AudioParameterInt* pattern = nullptr;
@@ -110,7 +110,6 @@ private:
     std::array<juce::AudioParameterFloat*, rack::maxTargets> targetOutputs {};
     std::array<juce::AudioParameterFloat*, rack::maxChains> chainOutputs {};
     static constexpr int tagParameter = rack::maxLanes + 1;
-    const juce::String tag = juce::Uuid().toString();
 
     juce::CriticalSection namesLock; // the host may ask for a pattern's name from any thread
     std::array<juce::String, rack::maxPatterns> patternNames;

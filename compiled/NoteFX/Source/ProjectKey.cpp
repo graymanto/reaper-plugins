@@ -1,42 +1,13 @@
 #include "ProjectKey.h"
-#include <pluginterfaces/base/funknown.h>
+#include "../../Shared/Reaper.h"
 
-namespace reaper {
-using namespace Steinberg;
-#include "reaper_vst3_interfaces.h"
-}
-namespace {
-struct ReaProject;
-constexpr const char* section = "GraymanProjectKey";
-}
+namespace { constexpr const char* section = "GraymanProjectKey"; }
 
-struct ProjectKey::Api {
-    explicit Api(reaper::IReaperHostApplication* h) : host(h) {}
-    ~Api() { host->release(); }
-    reaper::IReaperHostApplication* const host;
-    template <class T> T load(const char* name) { return reinterpret_cast<T>(host->getReaperApi(name)); }
-    int (*get)(ReaProject*, const char*, const char*, char*, int) = load<decltype(get)>("GetProjExtState");
-    int (*set)(ReaProject*, const char*, const char*, const char*) = load<decltype(set)>("SetProjExtState");
-    void (*dirty)(ReaProject*) = load<decltype(dirty)>("MarkProjectDirty");
-    ReaProject* (*projectAt)(int, char*, int) = load<decltype(projectAt)>("EnumProjects");
-    void (*undo)(ReaProject*, const char*, int, int) = load<decltype(undo)>("Undo_OnStateChangeEx2");
-    bool ready() const { return get && set && dirty && projectAt && undo; }
-    ReaProject* project() const {
-        if (auto* own = static_cast<ReaProject*>(host->getReaperParent(3))) return own;
-        return projectAt(-1, nullptr, 0); // REAPER doesn't say which project a plugin in a container belongs to
-    }
-};
+struct ProjectKey::Api : reaper::ProjectText { using ProjectText::ProjectText; };
 
 ProjectKey::ProjectKey() = default;
 ProjectKey::~ProjectKey() = default;
-void ProjectKey::setIHostApplication(Steinberg::FUnknown* context) {
-    api.reset();
-    void* found = nullptr;
-    if (context && context->queryInterface(reaper::IReaperHostApplication_iid, &found) == Steinberg::kResultOk) {
-        api = std::make_unique<Api>(static_cast<reaper::IReaperHostApplication*>(found));
-        if (!api->ready()) api.reset();
-    }
-}
+void ProjectKey::setIHostApplication(Steinberg::FUnknown* context) { api = reaper::connect<Api>(context); }
 bool ProjectKey::connected() const { return api != nullptr; }
 std::optional<notes::Scale> ProjectKey::read() const {
     char text[64] {};

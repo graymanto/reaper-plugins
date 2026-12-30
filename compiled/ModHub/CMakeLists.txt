@@ -30,7 +30,7 @@ if(HUB_BUILD_PLUGIN)
         NEEDS_MIDI_INPUT TRUE
         NEEDS_MIDI_OUTPUT TRUE
         COPY_PLUGIN_AFTER_BUILD FALSE)
-    target_sources(ModHub PRIVATE Source/Processor.cpp Source/Editor.cpp Source/ShapeView.cpp Source/SignalView.cpp Source/GateView.cpp Source/RouteView.cpp Source/RackView.cpp ../Shared/RangeList.cpp ../Shared/ReaperLink.cpp ../Shared/Picker.cpp)
+    target_sources(ModHub PRIVATE Source/Processor.cpp Source/Editor.cpp Source/ShapeView.cpp Source/SignalView.cpp Source/GateView.cpp Source/RouteView.cpp Source/RackView.cpp ../Shared/RangeList.cpp ../Shared/ReaperChain.cpp ../Shared/ReaperLink.cpp ../Shared/Picker.cpp)
     target_include_directories(ModHub SYSTEM PRIVATE
         "${JUCE_MODULES_DIR}/juce_audio_processors/format_types/VST3_SDK"
         "${JUCE_MODULES_DIR}/../examples/Plugins/extern")

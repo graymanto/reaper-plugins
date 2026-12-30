@@ -37,7 +37,7 @@ RackProcessor::RackProcessor()
     addParameter(enabled = new AudioParameterBool(ParameterID { "enabled", 1 }, "Enabled", true));
     // Its text is how this instance recognises itself in REAPER's list of effects.
     addParameter(new AudioParameterFloat(ParameterID { "instance", 1 }, "Instance", NormalisableRange<float> { 0, 1 }, 0,
-        AudioParameterFloatAttributes(hidden).withStringFromValueFunction([text = tag](float, int) { return text; })));
+        AudioParameterFloatAttributes(hidden).withStringFromValueFunction([text = host.ownTag()](float, int) { return text; })));
     for (int n = 0; n < rack::maxMacros; ++n) addParameter(macros[size_t(n)] = new MacroParameter(n));
     for (int n = 0; n < rack::maxTargets; ++n)
         addParameter(targetOutputs[size_t(n)] = new AudioParameterFloat(ParameterID { "target" + String(n + 1), 1 },
@@ -120,12 +120,12 @@ void RackProcessor::timerCallback() {
     if (!isNonRealtime() && audioIdle()) restOutputs();
     if (!rackToBuild.empty()) {
         const auto guids = std::exchange(rackToBuild, {});
-        if (host.scan(tag, tagParameter)) host.buildRack(guids);
+        if (host.scan()) host.buildRack(guids);
         ticksUntilScan = 0;
     }
     if (rackToAdd != File()) {
         const auto file = std::exchange(rackToAdd, File());
-        if (host.scan(tag, tagParameter)) host.addRack(file);
+        if (host.scan()) host.addRack(file);
         ticksUntilScan = 0;
     }
     if (chainWork.kind != ChainWork::nothing) changeChains(std::exchange(chainWork, {}));
@@ -160,14 +160,14 @@ float RackProcessor::chainLevel(int number) const {
 
 // Puts effects into parallel containers, or takes a chain out. The whole change is one step in REAPER's undo.
 void RackProcessor::changeChains(const ChainWork& work) {
-    if (!host.scan(tag, tagParameter)) return;
+    if (!host.scan()) return;
     auto next = model;
     std::vector<std::string> made;
     double select = 0;
     host.beginUndo();
     const auto add = [&](const std::vector<std::string>& effects, const String& name) {
         const auto guid = host.makeChain(effects, next.chains, name);
-        if (!host.scan(tag, tagParameter) || guid.empty()) return;
+        if (!host.scan() || guid.empty()) return;
         auto* added = next.addChain(guid, name.toStdString());
         if (!added) return;
         added->attached = true;
@@ -190,11 +190,11 @@ void RackProcessor::changeChains(const ChainWork& work) {
             host.release(*std::find_if(model.chains.begin(), model.chains.end(), [&](const auto& c) { return c.number == work.number; }));
             host.retireChain(guid, next.chains);
             select = next.withoutChain(work.number, chain->get());
-            host.scan(tag, tagParameter);
+            host.scan();
         }
     }
     host.tidyChains(next.chains);
-    host.scan(tag, tagParameter);
+    host.scan();
     if (next.chainSource == rack::ChainSource::selector && select > 0 && float(select) != chain->get()) {
         chain->beginChangeGesture(); *chain = float(select); chain->endChangeGesture();
     }
@@ -250,7 +250,7 @@ void RackProcessor::followNewIds() {
 void RackProcessor::refreshHost() {
     ticksUntilScan = timerHz / scansPerSecond;
     links.assign(model.lanes.size(), ReaperHost::Link::released);
-    if (!host.scan(tag, tagParameter)) return;
+    if (!host.scan()) return;
     if (!loadedNeighbours.isEmpty()) followNewIds();
     StringArray around;
     for (const auto& fx : host.chain()) around.add(fx.guid + " " + fx.name);
@@ -339,7 +339,7 @@ void RackProcessor::moveLinks(const rack::Sequence& from, rack::Sequence& to) {
 }
 
 void RackProcessor::changeLinks(const rack::Sequence& from, rack::Sequence& to, const String& name) {
-    if (!host.scan(tag, tagParameter)) { // no REAPER to change: just say the project needs saving
+    if (!host.scan()) { // no REAPER to change: just say the project needs saving
         preview(to);
         updateHostDisplay(ChangeDetails().withNonParameterStateChanged(true));
         return;

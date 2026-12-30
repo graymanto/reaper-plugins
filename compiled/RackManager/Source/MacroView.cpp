@@ -94,7 +94,6 @@ MacroPanel::MacroPanel(RackProcessor& p) : processor(p) {
     learn.onClick = [this] {
         processor.refreshHost();
         touched = processor.host.lastTouched(); // only what moves from now on counts
-        touchedValue = processor.host.value(touched.guid, touched.parameter);
         learnRevision = processor.revision();
         repaint();
     };
@@ -136,10 +135,8 @@ void MacroPanel::tick() {
     repaint();
     if (learn.getToggleState()) {
         const auto now = processor.host.lastTouched();
-        const double value = processor.host.value(now.guid, now.parameter);
-        const bool fresh = now.parameter >= 0 && (!(now == touched) || std::abs(value - touchedValue) > 1e-6);
+        const bool fresh = now.parameter >= 0 && !(now == touched);
         touched = now;
-        touchedValue = value;
         // Undo and loading move controls too. Mapping those again would make undo impossible.
         if (learnRevision != processor.revision()) { learnRevision = processor.revision(); learnPending = false; learnQuiet = 15; }
         if (learnQuiet > 0) { --learnQuiet; return; }
@@ -230,8 +227,8 @@ void MacroPanel::paint(Graphics& g) {
             g.setFont(theme::font(12));
             const auto words = range.withY(range.getBottom() + 5).withHeight(16).toNearestInt();
             g.setColour(theme::muted);
-            g.drawText(processor.host.describe(t, t.from) + "  to  " + processor.host.describe(t, t.to), words, Justification::left);
-            g.setColour(theme::text); g.drawText("Now " + processor.host.describe(t, value), words, Justification::right);
+            g.drawText(processor.host.describe(t.fxGuid, t.param, t.from) + "  to  " + processor.host.describe(t.fxGuid, t.param, t.to), words, Justification::left);
+            g.setColour(theme::text); g.drawText("Now " + processor.host.describe(t.fxGuid, t.param, value), words, Justification::right);
 
             const auto box = curveArea(n).toFloat();
             g.setColour(theme::canvas); g.fillRoundedRectangle(box, 4);

@@ -1,60 +1,38 @@
 #include "Project.h"
-#include <pluginterfaces/base/funknown.h>
+#include "../../Shared/Reaper.h"
 using namespace juce;
+using reaper::ReaProject;
 
-namespace reaper {
-using namespace Steinberg;
-#include "reaper_vst3_interfaces.h"
-}
 namespace {
-struct ReaProject; struct MediaItem; struct MediaItem_Take; struct AudioAccessor;
+struct MediaItem; struct MediaItem_Take; struct AudioAccessor;
 constexpr const char* section = "GraymanGroovePool";
 }
 
-struct Project::Api {
-    explicit Api(reaper::IReaperHostApplication* h) : host(h) {}
-    ~Api() { host->release(); }
-    reaper::IReaperHostApplication* const host;
-    template <class T> T load(const char* name) { return reinterpret_cast<T>(host->getReaperApi(name)); }
-    int (*get)(ReaProject*, const char*, const char*, char*, int) = load<decltype(get)>("GetProjExtState");
-    int (*set)(ReaProject*, const char*, const char*, const char*) = load<decltype(set)>("SetProjExtState");
-    bool (*list)(ReaProject*, const char*, int, char*, int, char*, int) = load<decltype(list)>("EnumProjExtState");
-    void (*dirty)(ReaProject*) = load<decltype(dirty)>("MarkProjectDirty");
-    ReaProject* (*projectAt)(int, char*, int) = load<decltype(projectAt)>("EnumProjects");
-    void (*undo)(ReaProject*, const char*, int, int) = load<decltype(undo)>("Undo_OnStateChangeEx2");
-    void (*tempoNow)(ReaProject*, double*, double*) = load<decltype(tempoNow)>("GetProjectTimeSignature2");
-    int (*tempoCount)(ReaProject*) = load<decltype(tempoCount)>("CountTempoTimeSigMarkers");
-    bool (*tempoAt)(ReaProject*, int, double*, int*, double*, double*, int*, int*, bool*) = load<decltype(tempoAt)>("GetTempoTimeSigMarker");
-    MediaItem* (*item)(ReaProject*, int) = load<decltype(item)>("GetSelectedMediaItem");
-    MediaItem_Take* (*take)(MediaItem*) = load<decltype(take)>("GetActiveTake");
-    bool (*isMidi)(MediaItem_Take*) = load<decltype(isMidi)>("TakeIsMIDI");
-    const char* (*takeName)(MediaItem_Take*) = load<decltype(takeName)>("GetTakeName");
-    double (*itemValue)(MediaItem*, const char*) = load<decltype(itemValue)>("GetMediaItemInfo_Value");
-    double (*toBeats)(ReaProject*, double) = load<decltype(toBeats)>("TimeMap2_timeToQN");
-    int (*toBar)(ReaProject*, double, double*, double*) = load<decltype(toBar)>("TimeMap_QNToMeasures");
-    int (*count)(MediaItem_Take*, int*, int*, int*) = load<decltype(count)>("MIDI_CountEvts");
-    bool (*note)(MediaItem_Take*, int, bool*, bool*, double*, double*, int*, int*, int*) = load<decltype(note)>("MIDI_GetNote");
-    double (*noteTime)(MediaItem_Take*, double) = load<decltype(noteTime)>("MIDI_GetProjTimeFromPPQPos");
-    AudioAccessor* (*open)(MediaItem_Take*) = load<decltype(open)>("CreateTakeAudioAccessor");
-    void (*close)(AudioAccessor*) = load<decltype(close)>("DestroyAudioAccessor");
-    int (*samples)(AudioAccessor*, int, int, double, int, double*) = load<decltype(samples)>("GetAudioAccessorSamples");
-    bool ready() const { return get && set && list && dirty && projectAt && undo && tempoNow && tempoCount && tempoAt && item && take && isMidi && takeName && itemValue && toBeats && toBar && count && note && noteTime && open && close && samples; }
-    ReaProject* project() const {
-        if (auto* own = static_cast<ReaProject*>(host->getReaperParent(3))) return own;
-        return projectAt(-1, nullptr, 0); // REAPER doesn't say which project a plugin in a container belongs to
-    }
+struct Project::Api : reaper::ProjectText {
+    using ProjectText::ProjectText;
+    REAPER_API(bool, list, "EnumProjExtState", ReaProject*, const char*, int, char*, int, char*, int);
+    REAPER_API(void, tempoNow, "GetProjectTimeSignature2", ReaProject*, double*, double*);
+    REAPER_API(int, tempoCount, "CountTempoTimeSigMarkers", ReaProject*);
+    REAPER_API(bool, tempoAt, "GetTempoTimeSigMarker", ReaProject*, int, double*, int*, double*, double*, int*, int*, bool*);
+    REAPER_API(MediaItem*, item, "GetSelectedMediaItem", ReaProject*, int);
+    REAPER_API(MediaItem_Take*, take, "GetActiveTake", MediaItem*);
+    REAPER_API(bool, isMidi, "TakeIsMIDI", MediaItem_Take*);
+    REAPER_API(const char*, takeName, "GetTakeName", MediaItem_Take*);
+    REAPER_API(double, itemValue, "GetMediaItemInfo_Value", MediaItem*, const char*);
+    REAPER_API(double, toBeats, "TimeMap2_timeToQN", ReaProject*, double);
+    REAPER_API(int, toBar, "TimeMap_QNToMeasures", ReaProject*, double, double*, double*);
+    REAPER_API(int, count, "MIDI_CountEvts", MediaItem_Take*, int*, int*, int*);
+    REAPER_API(bool, note, "MIDI_GetNote", MediaItem_Take*, int, bool*, bool*, double*, double*, int*, int*, int*);
+    REAPER_API(double, noteTime, "MIDI_GetProjTimeFromPPQPos", MediaItem_Take*, double);
+    REAPER_API(AudioAccessor*, open, "CreateTakeAudioAccessor", MediaItem_Take*);
+    REAPER_API(void, close, "DestroyAudioAccessor", AudioAccessor*);
+    REAPER_API(int, samples, "GetAudioAccessorSamples", AudioAccessor*, int, int, double, int, double*);
+    bool ready() const { return ProjectText::ready() && list && tempoNow && tempoCount && tempoAt && item && take && isMidi && takeName && itemValue && toBeats && toBar && count && note && noteTime && open && close && samples; }
 };
 
 Project::Project() = default;
 Project::~Project() = default;
-void Project::setIHostApplication(Steinberg::FUnknown* context) {
-    api.reset();
-    void* found = nullptr;
-    if (context && context->queryInterface(reaper::IReaperHostApplication_iid, &found) == Steinberg::kResultOk) {
-        api = std::make_unique<Api>(static_cast<reaper::IReaperHostApplication*>(found));
-        if (!api->ready()) api.reset();
-    }
-}
+void Project::setIHostApplication(Steinberg::FUnknown* context) { api = reaper::connect<Api>(context); }
 // REAPER lists the ids in capitals, and finds them either way.
 std::vector<Project::Shared> Project::all() const {
     std::vector<Shared> found;

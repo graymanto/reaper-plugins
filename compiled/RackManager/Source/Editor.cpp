@@ -573,7 +573,7 @@ void LaneView::showMenu(int index) {
     PopupMenu targets;
     for (const auto& fx : processor.host.chain()) {
         const bool used = std::any_of(sequence.lanes.begin(), sequence.lanes.end(), [&](const auto& l) { return l.fxGuid == fx.guid.toStdString(); });
-        if (fx.rack || fx.instrument || used) continue;
+        if (fx.sameKind || fx.instrument || used) continue;
         targets.addItem(String(fx.index + 1) + "  " + fx.name, edit("Use another effect", [guid = fx.guid.toStdString(), name = fx.name.toStdString()](auto& l, auto&) {
             if (l.alias == l.fxName) l.alias = name;
             l.fxGuid = guid; l.fxName = name; l.attached = true;
@@ -707,7 +707,7 @@ void RackEditor::openPicker() {
     for (const auto& fx : chain) {
         Picker::Row row { String(fx.index + 1).paddedLeft('0', 2), fx.name, fx.kind + (fx.enabled ? "" : " - bypassed"), {}, false };
         if (fx.self) row.reason = "This plugin";
-        else if (fx.rack) row.reason = "Another Rack Manager";
+        else if (fx.sameKind) row.reason = "Another Rack Manager";
         else if (fx.instrument) row.reason = "Instrument";
         else if (std::any_of(all.begin(), all.end(), [&](const auto& l) { return l.fxGuid == fx.guid.toStdString(); })) row.reason = "Already added";
         request.rows.push_back(std::move(row));
@@ -737,7 +737,7 @@ void RackEditor::pickForChain() {
         const auto guid = fx.guid.toStdString();
         const auto controls = [&](const auto& item) { return item.fxGuid == guid; };
         if (fx.self) row.reason = "This plugin";
-        else if (fx.rack) row.reason = "Another Rack Manager";
+        else if (fx.sameKind) row.reason = "Another Rack Manager";
         else if (fx.instrument) row.reason = "Instrument";
         else if (std::any_of(s.chains.begin(), s.chains.end(), controls)) row.reason = "Already a chain";
         // Links only reach effects beside this plugin, not ones inside another container.
@@ -768,7 +768,7 @@ void RackEditor::buildRack() {
     for (const auto& fx : chain) {
         Picker::Row row { String(fx.index + 1).paddedLeft('0', 2), fx.name, fx.kind + (fx.enabled ? "" : " - bypassed"), {}, false };
         if (fx.self) row.reason = "This plugin";
-        else if (fx.rack) row.reason = "Another Rack Manager";
+        else if (fx.sameKind) row.reason = "Another Rack Manager";
         else if (uses(fx)) { row.reason = "In use"; row.chosen = true; } // it can only control effects beside it
         else row.chosen = !any && !fx.instrument && fx.index > self->index;
         request.rows.push_back(std::move(row));
@@ -807,7 +807,7 @@ void RackEditor::mapParameters(int macro) {
     Picker::Request request { "Map to " + MacroPanel::titleOf(plugin, macro), "Every parameter in this chain. Search by effect, parameter or both.",
         "Search, such as: eq gain", "Map", {}, {}, rack::maxTargets - used, {} };
     for (const auto& fx : plugin.host.chain()) {
-        if (fx.self || fx.rack) continue;
+        if (fx.sameKind) continue;
         request.groups.push_back({ "Effects", String(fx.index + 1).paddedLeft('0', 2), fx.name, {} });
         for (const auto& parameter : plugin.host.parameters(fx)) {
             const auto found = mapped.find({ fx.guid.toStdString(), parameter.index });

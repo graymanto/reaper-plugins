@@ -1,0 +1,16 @@
+# Shared code
+
+What the compiled plugins have in common. Each plugin adds the `.cpp` files it needs to its own `CMakeLists.txt`.
+
+| File | What it's for |
+| --- | --- |
+| `Theme.h`, `Controls.h` | The look, and the sliders, switches and buttons |
+| `Picker` | The searchable list of effects and parameters |
+| `RangeList` | The list of parameters a plugin moves, each with a range and curve |
+| `Range.h`, `Blocks.h` | The maths behind ranges, curves and blocks. No JUCE or REAPER |
+| `ReaperChain` | Finds the plugin in REAPER, and reads and links the parameters of the effects beside it |
+| `ReaperLink` | `ReaperChain`, plus sidechains and REAPER's undo. What a new plugin should start from |
+| `LinkSet.h` | Keeps the links in step with a plugin's own list, through edits, undo and copied tracks |
+| `Reaper.h`, `ReaperChainApi.h` | REAPER's functions, for `.cpp` files that call them directly |
+
+Rack Manager builds on `ReaperChain` directly, because it also moves effects around and links their on/off and wet controls.

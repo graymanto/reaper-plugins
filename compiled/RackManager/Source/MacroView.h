@@ -64,7 +64,6 @@ private:
     float grab = 0;
     juce::Point<int> hover { -1, -1 };
     ReaperHost::Touched touched;
-    double touchedValue = 0;
     bool learnPending = false;
     unsigned learnRevision = 0;
     int learnQuiet = 0; // ticks to ignore, because a linked control settles a little after an undo

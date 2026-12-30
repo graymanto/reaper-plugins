@@ -1,20 +1,15 @@
 #pragma once
 #include "../Core/Sequence.h"
-#include <juce_audio_processors/juce_audio_processors.h>
+#include "../../Shared/ReaperChain.h"
 #include <juce_graphics/juce_graphics.h>
 #include <map>
 
-// Everything that talks to REAPER. Use it from the message thread only.
+// What Rack Manager needs of REAPER beyond ReaperChain. Use it from the message thread only.
 //
 // Lanes are driven by REAPER parameter links from this plugin's output parameters, so the
 // link itself records which effect belongs to which lane, and it survives reordering.
-class ReaperHost final : public juce::VST3ClientExtensions {
+class ReaperHost final : public ReaperChain {
 public:
-    struct Fx {
-        int address = -1, index = -1; // address is REAPER's id for API calls; index is the place in this chain
-        juce::String guid, name, kind;
-        bool self = false, rack = false, instrument = false, enabled = true;
-    };
     enum class Link { ok, late, released, missing, conflict, lost };
     struct Transport {
         bool valid = false, playing = false;
@@ -23,17 +18,7 @@ public:
         juce::String position;
     };
 
-    ReaperHost();
-    ~ReaperHost() override;
-    void setIHostApplication(Steinberg::FUnknown*) override;
-
-    // Finds this instance by the tag shown by its Instance parameter, then lists its chain.
-    // False if it isn't in a normal track FX chain or a container within one.
-    bool scan(const juce::String& tag, int tagParameter);
-    void searchAgain() noexcept { searchWait = searches = 0; }
-    bool connected() const noexcept { return selfIndex >= 0; }
-    const std::vector<Fx>& chain() const noexcept { return effects; }
-    const Fx* find(const std::string& guid) const;
+    ReaperHost(juce::String tag, int tagParameter) : ReaperChain("Rack Manager", std::move(tag), tagParameter) {}
     juce::String trackName() const;
     Transport transport() const;
 
@@ -46,25 +31,17 @@ public:
     void setWetLevel(const rack::Lane&, double level); // the effect's own knob does nothing while linked
 
     // The same for macro targets. Releasing one leaves the parameter at its present value.
-    struct Parameter { int index = -1; juce::String name; bool taken = false; }; // taken: already automated or modulated
-    std::vector<Parameter> parameters(const Fx&) const;
-    juce::String parameterName(const std::string& guid, int parameter) const;
     bool attach(rack::Target&);
     void release(const rack::Target&);
     Link linkOf(const rack::Target&) const;
     bool adoptLinked(rack::Target&) const;
-    double value(const std::string& guid, int parameter) const; // normalized, -1 if the effect is missing
-    juce::String describe(const rack::Target&, double value) const; // such as "440 Hz"
-    // The parameter the user last moved, if it belongs to an effect in this chain.
-    struct Touched { std::string guid; int parameter = -1; bool operator==(const Touched&) const = default; };
-    Touched lastTouched() const;
+    Touched lastTouched() const; // only if it belongs to an effect in this chain that a macro may move
 
     bool isOn(const rack::Lane&) const;
-    void open(const std::string& guid) const;
 
     // Moves this plugin and the given effects into a new container, as one undo step. REAPER keeps
     // the links, ids and values. Never call this from the editor: REAPER may close its window.
-    bool nested() const noexcept { return selfIndex >= 0 && effects[size_t(selfIndex)].address >= insideContainer; }
+    bool nested() const noexcept { return connected() && self().address >= insideContainer; }
     bool buildRack(const std::vector<std::string>& guids);
 
     // A saved rack is an ordinary REAPER FX chain file, so REAPER can load it anywhere, links included.
@@ -102,22 +79,12 @@ public:
     };
     Song song(rack::Tick atLeast) const;
 
-    void beginUndo() const;
-    void endUndo(const juce::String& name) const;
-
 private:
     struct Api;
-    std::unique_ptr<Api> api;
-    std::vector<Fx> effects;
-    int selfIndex = -1;
+    Api* api = nullptr; // ReaperChain owns it
+    std::unique_ptr<ReaperChain::Api> makeApi(Steinberg::FUnknown*) override;
     static constexpr int insideContainer = 0x2000000; // where REAPER's ids for effects in containers begin
-    bool listChain(const std::vector<int>& addresses, const juce::String& tag, int tagParameter);
-    bool listTrack(const juce::String& tag, int tagParameter);
-    int searchWait = 0, searches = 0;
     std::map<std::string, std::pair<int, int>> places; // by effect: our address and its own when last checked
-    // source is the number of the plugin parameter that drives the link.
-    bool ownsLink(int address, int parameter, int source) const;
-    bool writeLink(int address, int parameter, int source, double baseline, double scale);
     // Places anywhere on the track, however deeply nested: an index at each level.
     using Path = std::vector<int>;
     std::string guidAt(int address) const;
@@ -129,4 +96,6 @@ private:
     std::string parent() const; // the container this plugin is in, if any
     std::vector<std::string> order(const std::vector<rack::Chain>&) const; // as they stand in the FX chain
     int linkedParameter(const Fx&, rack::Switching) const;
+    Link linkOf(const Fx*, int parameter, int source, bool attached) const;
+    const Fx* linkedTo(rack::Switching, int source) const; // the effect our link is on
 };

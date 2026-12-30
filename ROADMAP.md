@@ -33,7 +33,7 @@ In this order.
   - The effect on/off grid is left to Rack Manager.
 - [x] **DynEQ 2**. Rebuilt as a VST3 with a large graph, live spectrum and eight bands to drag, with bells, shelves and cuts. Each band chooses what it hears inside the plugin, so there is no separate manager. Has look-ahead, listening to what a band hears, groups that share a frequency, and **Make room**, which finds where two tracks clash. Version 2.0. See the [guide](compiled/DynEQ/README.md).
 - [x] **CurveShaper**. Rebuilt window in the suite's look, with four curves and up to 16 targets in each instance, and starts from MIDI notes that stay in tempo. Targets on the same track now use REAPER's own links, so they render offline. Version 0.2. See the [guide](compiled/CurveShaper/README.md).
-- [ ] **Shared library** for the routing and parameter-link code. Started: `compiled/Shared/`, used by Envelope Follower, ModHub 2, DynEQ 2 and now CurveShaper. Left: Rack Manager's own copies.
+- [x] **Shared library** for the routing and parameter-link code. Every VST3 now talks to REAPER through `compiled/Shared/`, Rack Manager included. See what is [in it](compiled/Shared/README.md).
 
 ## New ideas
 
