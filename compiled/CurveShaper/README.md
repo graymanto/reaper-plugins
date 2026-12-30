@@ -19,7 +19,7 @@ Projects made with version 0.1 open as they were, with their curve, target, sett
 
 **Move a control.** Choose **Shapes** and pick one. Turn on **Learn** and move a control in any effect: it's now mapped. Press play. Drag the two ends of the bar in the list to set how far it goes.
 
-**Duck a track under the kick.** Add CurveShaper to the track to duck. Choose **Shapes → Pump** and switch on **Volume**. Set **Starts** to *On a sound*, and choose the kick under **Hears**. CurveShaper makes the send for you. Set playback to **Once** and the length to 1/4.
+**Duck a track under the kick.** Add CurveShaper to the track to duck. Choose **Shapes → Pump** and switch on **Volume**. Set **Starts** to *On a sound*, and choose the kick under **Hears**. CurveShaper makes the send for you. Set the length to 1/4 and press play. The kick shows behind the curve, so you can shape the curve around it.
 
 **Restart on a note.** Set **Starts** to *On a MIDI note*. **Tempo** keeps the length in time with the song, and **Note** can narrow it to one note, such as the hi-hat in a drum part.
 
@@ -39,7 +39,7 @@ The four tabs show each curve, how long it lasts and what it moves. Click one to
 
 - **Draw** is freehand, and **Line** replaces a part with a straight one. With **Snap** on, both follow the grid.
 - **Invert** turns the curve upside down.
-- **Waveform** shows the track's sound behind the curve, from before any volume shaping.
+- **Waveform** shows the track's sound behind the curve, from before any volume shaping. When a sound starts the curve, that sound shows too, in a lighter shade and lined up with the curve.
 - **Undo** and **Redo** are REAPER's own. The buttons only light up for steps made in CurveShaper.
 
 ## How it plays
@@ -55,6 +55,8 @@ The four tabs show each curve, how long it lasts and what it moves. Click one to
 | Phase | Starts the curve further along |
 | Smooth | Rounds off sudden changes |
 | Above | For *On a sound*: how loud it has to be. The line shows how loud it is |
+
+Choosing *On a sound* also sets **Once** and turns on **Waveform**. With **Loop**, the curve repeats until the next hit. Stopping the song ends whatever a note or sound started.
 
 While nothing plays, and before the first trigger, a curve rests at the top. So its targets rest at the solid end of their range, and the volume is untouched.
 

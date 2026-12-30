@@ -66,8 +66,11 @@ bool CurveProcessor::isBusesLayoutSupported(const BusesLayout& layout) const {
 void CurveProcessor::prepareToPlay(double sampleRate, int) {
     rate = sampleRate > 0 ? sampleRate : 44100;
     for (auto& l : lanes) { l.engine.prepare(rate); l.seen = 0; l.lastTrigger = -1; l.active = false; l.value = 1; l.atPhase = 0; }
-    for (auto& bin : waveform) bin = 0;
-    captureBin = -1; capturePeak = 0;
+    forgetWaves();
+}
+void CurveProcessor::forgetWaves() {
+    for (auto* wave : { &waveform, &sideWave }) for (auto& bin : *wave) bin.store(0, std::memory_order_relaxed);
+    captureBin = sideBin = -1; capturePeak = captureSide = 0; mainOutline = sideOutline = {};
 }
 
 void CurveProcessor::processBlock(AudioBuffer<float>& buffer, MidiBuffer& midi) {
@@ -77,7 +80,9 @@ void CurveProcessor::processBlock(AudioBuffer<float>& buffer, MidiBuffer& midi) 
         if (const auto v = pos->getBpm()) bpm = *v;
         if (const auto v = pos->getPpqPosition()) { ppq = *v; playing = pos->getIsPlaying(); }
     }
+    tempo.store(float(bpm), std::memory_order_relaxed);
     const int look = jlimit(0, cs::curveCount - 1, shown.load(std::memory_order_relaxed));
+    if (rested.exchange(false, std::memory_order_relaxed)) for (auto& l : lanes) l.engine.reset();
     struct Running { Lane* lane; int trigger, cc, note; bool volume, looked, fire; };
     std::array<Running, cs::curveCount> run; int running = 0;
     bool anyAudio = false;
@@ -97,11 +102,12 @@ void CurveProcessor::processBlock(AudioBuffer<float>& buffer, MidiBuffer& midi) 
         anyAudio |= trigger == sidechain;
         run[size_t(running++)] = { &l, trigger, l.cc->get(), l.note->get(), volume, n == look, false };
     }
-    if (look != captured) { captured = look; captureBin = -1; capturePeak = 0; for (auto& bin : waveform) bin.store(0, std::memory_order_relaxed); }
+    if (look != captured) { captured = look; forgetWaves(); }
 
     auto main = getBusBuffer(buffer, false, 0);
     const auto side = getBusBuffer(buffer, true, 1);
     const double perSample = bpm / (60 * rate);
+    const int outlineHold = int(rate * outlineSeconds); const auto outlineFall = float(std::exp(-1 / (rate * .004)));
     std::array<cs::Frame, cs::curveCount> frames {};
     float loudest = 0;
     auto event = midi.begin();
@@ -120,10 +126,17 @@ void CurveProcessor::processBlock(AudioBuffer<float>& buffer, MidiBuffer& midi) 
             auto& u = run[size_t(r)];
             auto& f = frames[size_t(r)] = u.lane->engine.tick(u.lane->playing, ppq + perSample * i, playing, u.fire, peak);
             if (u.volume) gain *= f.value;
+            if (u.looked && u.trigger == sidechain) { // from the hit on, and only once, or a repeat would draw silence over it
+                const int bin = f.first ? jmin(waveformBins - 1, int(f.phase * waveformBins)) : -1;
+                if (bin != sideBin) { if (sideBin >= 0) sideWave[size_t(sideBin)].store(captureSide, std::memory_order_relaxed); sideBin = bin; captureSide = 0; }
+                captureSide = jmax(captureSide, sideOutline.next(float(peak), outlineHold, outlineFall));
+            }
             if (u.looked) { // the waveform, before the volume changes
                 const int bin = f.active ? jmin(waveformBins - 1, int(f.phase * waveformBins)) : -1;
                 if (bin != captureBin || u.fire) { if (captureBin >= 0) waveform[size_t(captureBin)].store(capturePeak, std::memory_order_relaxed); captureBin = bin; capturePeak = 0; }
-                if (bin >= 0) for (int c = 0; c < main.getNumChannels(); ++c) capturePeak = jmax(capturePeak, std::abs(main.getSample(c, i)));
+                float loud = 0; for (int c = 0; c < main.getNumChannels(); ++c) loud = jmax(loud, std::abs(main.getSample(c, i)));
+                loud = mainOutline.next(loud, outlineHold, outlineFall);
+                if (bin >= 0) capturePeak = jmax(capturePeak, loud);
             }
             u.fire = false;
         }
@@ -153,6 +166,7 @@ void CurveProcessor::timerCallback() {
     const auto last = lastProcessed.load(std::memory_order_relaxed);
     const bool idle = last == 0 || Time::getMillisecondCounter() - last > 300;
     if (idle && !isNonRealtime()) { // REAPER stops running us when bypassed or offline, which would leave the parameters wherever they were
+        rested = true;
         for (auto& l : lanes) { l.value = 1; l.active = false; }
         setOutputs();
     }

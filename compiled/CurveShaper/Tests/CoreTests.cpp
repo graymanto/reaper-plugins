@@ -102,5 +102,14 @@ int main() {
         play(.4,.9); CHECK(starts==1); play(.1,0); play(.2,.9); CHECK(starts==2);
         for(int k=0;k<4;++k){ play(.06,0); play(.02,.9); } CHECK(starts==6);
     }
+    // Stopping the song ends what a sound or a note started, and one that plays once is over at its end.
+    for (auto trigger : {cs::Trigger::audio,cs::Trigger::midi}) for (auto playback : {cs::Playback::loop,cs::Playback::oneShot}) {
+        cs::Engine t; t.prepare(1000); cs::Settings q; q.trigger=trigger; q.playback=playback; q.smoothMs=0; q.hz=2; t.begin(q);
+        const auto ramp=cs::curveOf(cs::presets()[3]); const auto hit=[&](bool playing){ return t.tick(ramp,0,playing,true,1); }; const auto wait=[&](int n,bool playing){ cs::Frame f{}; while(n-->0) f=t.tick(ramp,0,playing,false,0); return f; };
+        auto f=hit(true); CHECK(f.active && f.first && f.value==0); f=wait(100,true); CHECK(f.active && f.first);
+        f=wait(1,false); CHECK(!f.active && f.value==1); CHECK(!wait(900,false).active); CHECK(!wait(100,true).active); // and it doesn't carry on when the song starts again
+        CHECK(hit(true).active); f=wait(600,true); CHECK(f.active==(playback==cs::Playback::loop) && !f.first); CHECK(!wait(500,true).first); CHECK(playback==cs::Playback::loop || f.value==1);
+        wait(1,false); CHECK(hit(false).active); CHECK(wait(100,false).active); // played by hand, with the song stopped
+    }
     std::cout << checks << " checks passed\n";
 }

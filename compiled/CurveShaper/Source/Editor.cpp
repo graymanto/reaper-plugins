@@ -91,7 +91,7 @@ CurveEditor::CurveEditor(CurveProcessor& p) : AudioProcessorEditor(p), processor
     chooser.onChoose = [this](const auto& preset) { graph.replace(cs::curveOf(preset), "Shape: " + String(preset.name)); };
     invert.setTooltip("Turn the curve upside down"); invert.onClick = [this] { auto c = graph.now(); cs::invert(c); graph.replace(c, "Invert"); };
     waveform.setClickingTogglesState(true); waveform.setToggleState(p.view.waveform, dontSendNotification); waveform.onClick = [this] { processor_.view.waveform = waveform.getToggleState(); };
-    waveform.setTooltip("Show the track's sound behind the curve, as it was before any volume shaping");
+    waveform.setTooltip("Show the track's sound behind the curve, as it was before any volume shaping.\nWhen a sound starts the curve, that sound is shown too, in a lighter shade.");
     snap.setClickingTogglesState(true); snap.setToggleState(p.view.snap, dontSendNotification); snap.onClick = [this] { processor_.view.snap = snap.getToggleState(); };
     snap.setTooltip("Keep points on the grid. Hold Alt to leave it for a moment.");
     volume.setTooltip("Shape this track's volume with the curve, sample by sample. The top is full volume and the bottom is silence.");
@@ -125,9 +125,12 @@ void CurveEditor::build() {
     const auto pick = [](AudioParameterChoice* p, PopupMenu& m, const char* name, int n) { m.addItem(name, true, p->getIndex() == n, [p, n] { choose(p, n); }); };
 
     put(24, std::make_unique<ChoiceBar>("Starts", "What sets the curve going", [&l] { static const char* words[] { "With the song", "Right away", "On a MIDI note", "On a MIDI CC", "On a sound" }; return String(words[l.trigger->getIndex()]); },
-        [&l, pick](PopupMenu& m) {
+        [this, &l, pick](PopupMenu& m) {
             pick(l.trigger, m, "With the song, in step with the beat", 0); pick(l.trigger, m, "Right away, and runs freely", 1); m.addSeparator();
-            pick(l.trigger, m, "On a MIDI note", 2); pick(l.trigger, m, "On a MIDI CC", 3); pick(l.trigger, m, "On a sound in the sidechain", 4); }));
+            pick(l.trigger, m, "On a MIDI note", 2); pick(l.trigger, m, "On a MIDI CC", 3); m.addItem("On a sound in the sidechain", true, l.trigger->getIndex() == CurveProcessor::sidechain, [this, &l] {
+                if (l.trigger->getIndex() == CurveProcessor::sidechain) return;
+                // Once for each hit, over a picture of it, is what this is nearly always for.
+                processor_.edit("Start on a sound", [&] { choose(l.trigger, int(CurveProcessor::sidechain)); if (l.playback->getIndex() == 0) choose(l.playback, 1); processor_.view.waveform = true; }); }); }));
     if (trigger == CurveProcessor::midiNote) put(17, std::make_unique<ChoiceBar>("Note", "The note that starts the curve", [&l] { return l.note->getCurrentValueAsText(); }, [this, &l](PopupMenu& m) {
         const auto name = [](int n) { return MidiMessage::getMidiNoteName(n, true, true, 4); };
         const auto item = [&l](PopupMenu& to, const String& words, int v) { to.addItem(words, true, l.note->get() == v, [&l, v] { choose(l.note, v); }); };
@@ -166,6 +169,7 @@ void CurveEditor::update() {
     if (built != signature()) build();
     if (playback) playback->choose(lane().playback->getIndex());
     volumeLink->sendInitialUpdate(); // an undo doesn't tell it
+    waveform.setToggleState(processor_.view.waveform, dontSendNotification);
     graph.tick(); tabs.repaint(); targets.tick();
     if (const bool shaping = std::any_of(processor_.lanes.begin(), processor_.lanes.end(), [](const auto& l) { return l.volume(); }); shaping != saidVolume) {
         saidVolume = shaping;

@@ -68,8 +68,10 @@ public:
     // For the picture: the loudest sample at each part of the shown curve's cycle.
     static constexpr int waveformBins = 512;
     float waveformPeak(int bin) const noexcept { return waveform[size_t(bin)].load(std::memory_order_relaxed); }
+    float sidePeak(int bin) const noexcept { return sideWave[size_t(bin)].load(std::memory_order_relaxed); } // and of what starts it
     std::atomic<int> shown { 0 }, lastNote { -1 };
-    std::atomic<float> sideLevel { 0 };
+    std::atomic<float> sideLevel { 0 }, tempo { 120 };
+    static constexpr double outlineSeconds = .012;
     struct View { int grid = 16; bool snap = true, waveform = false; } view; // kept with the project
 
     ReaperLink link;
@@ -101,9 +103,16 @@ private:
     std::array<Move, cs::maxTargets> moves;
     std::array<std::atomic<bool>, cs::curveCount> needed {}; // whether anything follows the curve
     std::atomic<juce::uint32> lastProcessed { 0 };
-    std::array<std::atomic<float>, waveformBins> waveform {};
-    int captureBin = -1, captured = 0;
-    float capturePeak = 0;
+    std::atomic<bool> rested { false }; // we weren't run for a while, so nothing is under way any more
+    std::array<std::atomic<float>, waveformBins> waveform {}, sideWave {};
+    int captureBin = -1, sideBin = -1, captured = 0;
+    float capturePeak = 0, captureSide = 0;
+    // The outline of a sound: up at once, and over the gaps between the peaks of a low note, so a kick is one shape.
+    struct Outline {
+        float level = 0; int held = 0;
+        float next(float peak, int hold, float fall) noexcept { if (peak >= level) { level = peak; held = hold; } else if (held > 0) --held; else level = juce::jmax(peak, level * fall); return level; }
+    } mainOutline, sideOutline;
+    void forgetWaves();
     double rate = 44100;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(CurveProcessor)
 };

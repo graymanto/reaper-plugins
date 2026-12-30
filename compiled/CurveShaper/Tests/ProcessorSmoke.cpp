@@ -48,6 +48,13 @@ static void sound() {
     set(a.trigger, int(CurveProcessor::midiCC)); set(a.cc, 74); MidiBuffer cc; cc.addEvent(MidiMessage::controllerEvent(1, 74, 127), 20); { const auto s = block(p, 64, cc); check(s.getSample(0, 19) == 1 && near(s.getSample(0, 20), 0), "a controller"); }
     set(a.trigger, int(CurveProcessor::sidechain)); set(a.threshold, .5f); check(block(p, 64, {}, .4f).getSample(0, 9) == 1 && near(block(p, 64, {}, .6f).getSample(0, 0), 0), "a sound"); check(p.sideLevel >= .6f, "its level");
     { const auto s = block(p, 64, {}, .6f); check(near(s.getSample(0, 0), .128), "once until it's quiet again"); }
+    // The picture of the sound that starts it: a hit of 100 samples, under a curve that lasts 500.
+    for (int playback : { 0, 1 }) {
+        set(a.playback, playback); head.playing = true; p.prepareToPlay(1000, 64);
+        const auto hit = [&](int from, int to) { for (int n = from; n < to; ++n) block(p, 50, {}, n % 40 < 2 ? .8f : 0); };
+        hit(0, 30); check(near(p.sidePeak(10), .8) && near(p.sidePeak(90), .8) && p.sidePeak(160) < .01f && p.sidePeak(500) < .001f, "the sound that starts it, kept through repeats");
+        check(a.active == (playback == 0), "once is over at the end"); hit(40, 42); check(a.active, "running"); head.playing = false; block(p, 50); check(!a.active && a.value == 1, "stops with the song");
+    }
     // Targets
     set(a.trigger, 0); set(a.mode, 0); head.playing = true; head.ppq = .5;
     cs::Target t; t.output = 2; t.curve = 1; t.guid = "{A}"; t.fx = "ReaEQ"; t.name = "Freq"; t.param = 1; t.from = .2; t.to = .8;
@@ -116,7 +123,7 @@ int main(int argc, char** argv) {
         set(p.lanes[1].mode, 1); set(p.lanes[1].trigger, int(CurveProcessor::sidechain)); set(p.lanes[1].beats, 4); set(p.lanes[1].playback, 1); set(p.lanes[2].trigger, 1); set(p.lanes[2].timing, 0); set(p.lanes[2].rate, .3f);
         cs::Targets all; for (auto [curve, fx, name, from, to] : { std::tuple { 0, "ReaEQ", "Freq-Low Pass 5", .25, .8 }, std::tuple { 0, "ValhallaDelay", "Mix", 0., .4 }, std::tuple { 2, "ReaVerbate", "Room size", .7, .3 } }) { cs::Target t; t.output = int(all.size()); t.curve = curve; t.guid = "{A}"; t.fx = fx; t.name = name; t.param = 1 + t.output; t.from = from; t.to = to; all.push_back(t); }
         p.apply(all, "Test"); p.view.waveform = true;
-        const auto play = [&] { for (int n = 0; n < 200; ++n) { AudioBuffer<float> b(4, 512); b.clear(); for (int i = 0; i < 512; ++i) { const double t = std::fmod(head.ppq + i / 24000., 1.) / 2; const auto x = float(.8 * std::exp(-t * 9) * std::sin(t * 700)); b.setSample(0, i, x); b.setSample(1, i, x); b.setSample(2, i, x); } MidiBuffer m; p.processBlock(b, m); head.ppq += 512 / 24000.; } };
+        const auto play = [&] { for (int n = 0; n < 200; ++n) { AudioBuffer<float> b(4, 512); b.clear(); for (int i = 0; i < 512; ++i) { const double t = std::fmod(head.ppq + i / 24000., 1.) / 2; const auto x = float(.8 * std::exp(-t * 9) * std::sin(t * 700)); const auto pad = float(.35 * std::sin(i * .13) * (1 + .4 * std::sin(head.ppq * 5))); const bool own = p.shown != 1; b.setSample(0, i, own ? x : pad); b.setSample(1, i, own ? x : pad); b.setSample(2, i, x); } MidiBuffer m; p.processBlock(b, m); head.ppq += 512 / 24000.; } };
         play(); shot("main.png"); shot("small.png", 800, 580); shot("large.png", 1500, 1000);
         p.shown = 1; play(); shot("sidechain.png"); shot("sidesmall.png", 800, 580); p.shown = 2; play(); shot("free.png"); set(p.lanes[2].trigger, 2); set(p.lanes[2].timing, 1); set(p.lanes[2].note, 43); shot("note.png");
         p.shown = 0; std::unique_ptr<AudioProcessorEditor> e(p.createEditor()); part<ShapeChooser>(*e).open({ 212, 164 }, pictures::colourOf(0)); picture(*e, folder.getChildFile("shapes.png"));

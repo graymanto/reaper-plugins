@@ -125,12 +125,26 @@ void Graph::paint(Graphics& g) {
         if (processor.view.waveform) { // the sound under this part of the curve, mirrored
             Path shape; const float half = r.getHeight() * .48f, middle = r.getCentreY();
             constexpr int bins = CurveProcessor::waveformBins;
-            const auto peak = [&](int bin) { return jmin(1.f, processor.waveformPeak(bin)) * half; };
-            shape.startNewSubPath(pixel(0, 0).x, middle);
-            for (int b = 0; b < bins; ++b) shape.lineTo(pixel((b + .5) / bins, 0).x, middle - peak(b));
-            shape.lineTo(pixel(1, 0).x, middle);
-            for (int b = bins; --b >= 0;) shape.lineTo(pixel((b + .5) / bins, 0).x, middle + peak(b));
-            shape.closeSubPath(); g.setColour(theme::muted.withAlpha(.22f)); g.fillPath(shape);
+            const bool heard = l.trigger->getIndex() == CurveProcessor::sidechain;
+            // The outline goes down in steps as long as it holds each peak, so slope them, starting from each point's own height.
+            const double seconds = l.inTempo() ? l.length() * 60 / jmax(1.0, double(processor.tempo.load())) : 1 / jmax(.001, double(l.rate->get()));
+            const int steps = jlimit(1, 48, roundToInt(CurveProcessor::outlineSeconds * bins / seconds) + 1);
+            const auto wave = [&](auto peakAt) {
+                std::array<float, size_t(bins)> tops;
+                for (int b = 0; b < bins; ++b) { float sum = 0; int n = 0; for (int k = b; k < jmin(bins, b + steps); ++k, ++n) sum += jmin(1.f, peakAt(k)); tops[size_t(b)] = sum / float(n); }
+                const auto peak = [&](int bin) { return tops[size_t(bin)] * half; };
+                shape.clear(); shape.startNewSubPath(pixel(0, 0).x, middle);
+                for (int b = 0; b < bins; ++b) shape.lineTo(pixel((b + .5) / bins, 0).x, middle - peak(b));
+                shape.lineTo(pixel(1, 0).x, middle);
+                for (int b = bins; --b >= 0;) shape.lineTo(pixel((b + .5) / bins, 0).x, middle + peak(b));
+                shape.closeSubPath();
+            };
+            wave([&](int b) { return processor.waveformPeak(b); });
+            g.setColour(theme::muted.withAlpha(heard ? .16f : .22f)); g.fillPath(shape);
+            if (heard) { // what starts the curve, in front and lighter
+                wave([&](int b) { return processor.sidePeak(b); });
+                if (shape.getBounds().getHeight() > 1) { g.setColour(theme::text.withAlpha(.2f)); g.fillPath(shape); g.setColour(theme::text.withAlpha(.45f)); g.strokePath(shape, PathStrokeType(1)); }
+            }
         }
         for (int n = 0; n < cs::curveCount; ++n) if (n != lane) {
             const auto& o = processor.lanes[size_t(n)];
