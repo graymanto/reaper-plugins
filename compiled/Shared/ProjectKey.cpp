@@ -1,5 +1,5 @@
 #include "ProjectKey.h"
-#include "../../Shared/Reaper.h"
+#include "Reaper.h"
 
 namespace { constexpr const char* section = "GraymanProjectKey"; }
 
@@ -21,4 +21,4 @@ void ProjectKey::write(const notes::Scale& key) {
     api->set(project, section, "key", notes::keyText(key).c_str());
     api->dirty(project);
 }
-void ProjectKey::undoPoint() const { if (api) api->undo(api->project(), "Note FX: Edit steps", 2, -1); } // 2 is REAPER's UNDO_STATE_FX
+void ProjectKey::undoPoint(const char* what) const { if (api) api->undo(api->project(), what, 2, -1); } // 2 is REAPER's UNDO_STATE_FX

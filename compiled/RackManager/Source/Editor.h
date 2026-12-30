@@ -5,7 +5,7 @@
 #include "MacroView.h"
 #include "ChainView.h"
 #include "../../Shared/Picker.h"
-#include "SavePrompt.h"
+#include "../../Shared/SavePrompt.h"
 #include "PatternBar.h"
 
 // Lane headers, ruler, blocks and playhead, drawn in one component that shares one time scale.
@@ -119,7 +119,7 @@ private:
     PatternBar patterns;
     MacroPanel panel;
     Picker picker;
-    SavePrompt save;
+    SavePrompt save { { "Save rack", "With its effects, blocks, patterns, macros and chains.", "REAPER lists it under FX chains / Racks, for any project.", "A saved rack has this name. Saving replaces it.", ".RfxChain" } };
     Navigator navigator { lanes };
     juce::ComboBox length, grid;
     juce::TextButton enabled, showMacros { "Macros" }, showChains { "Chains" }, build { "Build rack" }, menu { "..." }, add { "+ Add FX" }, undo { "Undo" }, redo { "Redo" }, zoomOut { "-" }, zoomIn { "+" }, fit { "Fit" };

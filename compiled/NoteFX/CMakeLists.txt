@@ -28,7 +28,7 @@ if(NOTE_BUILD_PLUGIN)
         NEEDS_MIDI_INPUT TRUE
         NEEDS_MIDI_OUTPUT TRUE
         COPY_PLUGIN_AFTER_BUILD FALSE)
-    target_sources(NoteFX PRIVATE Source/Processor.cpp Source/ProjectKey.cpp Source/Editor.cpp Source/StepGrid.cpp Source/ModuleView.cpp)
+    target_sources(NoteFX PRIVATE Source/Processor.cpp ../Shared/ProjectKey.cpp Source/Editor.cpp Source/StepGrid.cpp Source/ModuleView.cpp)
     target_include_directories(NoteFX SYSTEM PRIVATE
         "${JUCE_MODULES_DIR}/juce_audio_processors/format_types/VST3_SDK"
         "${JUCE_MODULES_DIR}/../examples/Plugins/extern")

@@ -1,5 +1,5 @@
 #pragma once
-#include "../Core/Scale.h"
+#include "Scale.h"
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <optional>
 
@@ -12,7 +12,7 @@ public:
     bool connected() const;
     std::optional<notes::Scale> read() const; // empty if the project has no key
     void write(const notes::Scale&);
-    void undoPoint() const;
+    void undoPoint(const char* what) const;
 private:
     struct Api;
     std::unique_ptr<Api> api;

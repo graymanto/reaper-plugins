@@ -43,9 +43,7 @@ Not in a fixed order yet. "Also" marks suggestions added while writing these dow
   - [ ] To come back to: a few improvements to the editor that Graham has in mind after trying 0.1. Ask for the list before starting.
 - [x] **Plugin browser and chain editor**. Fuzzy search over plugins and saved chains, with favourites, tags, newest and most used. The chain as connected nodes with its parallel paths, quick controls, trying a plugin before keeping it, replacing in place, and levels between steps. Version 0.1. See the [guide](docs/ChainEditor.md).
 - [x] **MIDI library**. Search by name, tag, key or chords. Plays in the project's tempo and key, drags into the song, tags several files at a time, saves the selected MIDI, splits files into parts, and lists the same part in other keys once. Comes with a starter library of 304 files. Version 0.1. See the [guide](docs/MIDILibrary.md).
-- [ ] **Chord pads**. Any chord on any key, so one finger plays a whole progression.
-  - A chord for each key, with type, inversion, voicing and octave.
-  - Also: learning a chord by playing it, suggestions that fit the key or lead on from the last chord, voice leading that keeps the hands still, chord sets saved per song, and writing the result to the track.
+- [x] **Chord pads**. One VST3: a chord on any key, with 32 kinds, voicings and bass notes, or learned by playing it. Suggests what could come next, keeps the hands still between chords, holds eight sets for each song, and writes the chords into the item. Shares the project's key with Note FX. Version 0.1. See the [guide](compiled/ChordPads/README.md).
 - [ ] **Rhythm patterns**. While a note or chord is held, plays a pattern with it, so one note a bar becomes a strummed guitar part or a bass line.
   - Works after chords and strum in Note FX.
   - Also: steps that choose which notes of the chord sound (root, fifth, top, all), up and down strokes, accents, mutes and note lengths; a library by style; patterns chosen by key or by song section; fills at the end of a phrase.
@@ -61,4 +59,4 @@ Chord pads, Rhythm patterns and Scales over time belong together: chords, then s
 - Bitwig Grid-style modular.
 - Polyphonic per-voice modulation.
 
-Next: Chord pads.
+Next: Rhythm patterns.

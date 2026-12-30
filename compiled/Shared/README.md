@@ -11,6 +11,8 @@ What the compiled plugins have in common. Each plugin adds the `.cpp` files it n
 | `ReaperChain` | Finds the plugin in REAPER, and reads and links the parameters of the effects beside it |
 | `ReaperLink` | `ReaperChain`, plus sidechains and REAPER's undo. What a new plugin should start from |
 | `LinkSet.h` | Keeps the links in step with a plugin's own list, through edits, undo and copied tracks |
+| `Scale.h`, `ProjectKey` | The project's key, which Note FX and Chord Pads share |
+| `SavePrompt` | Asks for a name to save under |
 | `Reaper.h`, `ReaperChainApi.h` | REAPER's functions, for `.cpp` files that call them directly |
 
 Rack Manager builds on `ReaperChain` directly, because it also moves effects around and links their on/off and wet controls.

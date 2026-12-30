@@ -1,6 +1,6 @@
 #pragma once
 #include "../Core/Chain.h"
-#include "ProjectKey.h"
+#include "../../Shared/ProjectKey.h"
 
 class NoteProcessor final : public juce::AudioProcessor, private juce::Timer {
 public:
@@ -31,7 +31,7 @@ public:
     void setPattern(const notes::Pattern&);     // while the mouse is down
     void finishEdit() {
         updateHostDisplay(ChangeDetails().withNonParameterStateChanged(true)); // or REAPER sees nothing to undo
-        project.undoPoint(); // without this, REAPER merges more of the edits made close together
+        project.undoPoint("Note FX: Edit steps"); // without this, REAPER merges more of the edits made close together
     }
     bool usesProjectKey() const { return source->getIndex() == 0; }
     std::optional<notes::Scale> projectKey() const { return unpack(sharedKey.load()); }

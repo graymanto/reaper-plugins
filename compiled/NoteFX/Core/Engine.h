@@ -1,5 +1,5 @@
 #pragma once
-#include "Scale.h"
+#include "../../Shared/Scale.h"
 #include <cmath>
 
 // Turns held notes into an arpeggio, and keeps notes in a scale. Works on any MIDI, one block at a time.

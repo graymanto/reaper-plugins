@@ -1,10 +1,12 @@
 #pragma once
-#include "../../Shared/Theme.h"
+#include "Theme.h"
 
-// Asks for a rack's name, over the rest of the editor.
+// Asks for a name to save under, over the rest of the editor.
 class SavePrompt final : public juce::Component {
 public:
-    SavePrompt();
+    struct Words { juce::String title, about, where, taken, extension; }; // without an extension, any name will do
+    explicit SavePrompt(Words);
+    Words words;
     void open(const juce::String& name, const juce::File& folder, std::function<void(const juce::String&)> done);
     void paint(juce::Graphics&) override;
     void resized() override;
