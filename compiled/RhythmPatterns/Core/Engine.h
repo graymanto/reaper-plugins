@@ -1,5 +1,6 @@
 #pragma once
 #include "Pattern.h"
+#include "../../Shared/Song.h"
 
 // Plays a pattern with whatever note or chord is held. What it plays depends only on the place in the song and those notes, so a render from any bar is the same.
 namespace rhythm {
@@ -241,9 +242,11 @@ private:
 
 // The same for the notes of an item. Positions are in quarter notes, and at() says what the song is doing there.
 struct Note { double start, end; int channel, pitch, velocity; bool operator==(const Note&) const = default; };
-template <class At> std::vector<Note> render(std::vector<Note> in, const Patterns& patterns, const Settings& s, double end, At&& at) {
+// With a song, a line's steps follow its scales.
+template <class At> std::vector<Note> render(std::vector<Note> in, const Patterns& patterns, Settings s, double end, At&& at, const song::Song* song = nullptr) {
+    const auto projectKey = s.follow.key;
     if (in.empty()) return {};
-    constexpr double tick = 1.0 / 3840; constexpr int block = 960;
+    constexpr double tick = 1.0 / 3840; int block = 960;
     struct Timed { long long tick; Event e; };
     std::vector<Timed> events;
     for (const auto& n : in) {
@@ -254,6 +257,12 @@ template <class At> std::vector<Note> render(std::vector<Note> in, const Pattern
     std::vector<Note> out; std::array<std::array<int, 128>, 16> open; for (auto& c : open) c.fill(-1);
     Engine engine; size_t next = 0;
     for (long long from = events.front().tick; double(from) * tick < end || next < events.size(); from += block) {
+        block = 960;
+        if (song) {
+            const double place = double(from) * tick + song::early; const auto* p = song::partAt(song->scales, place);
+            s.follow.key = p ? p->what : projectKey;
+            block = int(std::clamp(std::ceil((song::edgeAfter(song->scales, place) - place) / tick), 1.0, 960.0));
+        }
         Transport t = at(double(from) * tick); t.playing = true; t.beat = double(from) * tick;
         if (from == events.front().tick) engine.prepare(1);
         engine.setRate(t.tempo / 60 / tick);

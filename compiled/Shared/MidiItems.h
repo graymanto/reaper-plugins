@@ -5,7 +5,8 @@
 struct ItemNote { double start = 0, end = 0; int channel = 0, pitch = 0, velocity = 0; }; // in the take's ticks
 struct ItemNotes {
     std::vector<ItemNote> notes;                                // muted notes are left out, and stay as they are
-    double end = 0;                                             // of the item, or of one loop
+    double start = 0, end = 0;                                  // of the item, or of one loop
+    bool loops = false;                                         // the item is longer than one loop
     std::function<double(double)> toQuarters, toTicks;          // the take's ticks, and quarter notes in the project
     struct Place { double tempo = 120, barStart = 0, barLength = 4; };
     std::function<Place(double quarters)> placeAt;

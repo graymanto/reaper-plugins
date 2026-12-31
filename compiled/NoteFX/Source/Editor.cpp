@@ -30,7 +30,7 @@ constexpr Preset presets[] {
 void KeyboardView::tick() {
     std::array<bool, 128> next;
     for (int p = 0; p < 128; ++p) next[size_t(p)] = processor.sounding(p);
-    const auto nextKey = processor.key();
+    const auto nextKey = processor.kept();
     const bool nextOn = processor.snap->get();
     if (next == lit && nextKey == key && nextOn == on) return;
     lit = next; key = nextKey; on = nextOn;
@@ -76,7 +76,8 @@ NoteEditor::NoteEditor(NoteProcessor& p) : AudioProcessorEditor(p), notes(p),
     choice(rate, *p.rate, "The length of a step");
     choice(start, *p.start, "With the song: a step always falls in the same place in the bar.\nWith the first note: the pattern starts again when you play.");
     choice(how, *p.how, "What happens to a note outside the scale");
-    choice(source, *p.source, "Project: one key, shared by every Note FX in the project and saved with it.\nOwn: a key for this one alone.");
+    choice(keeps, *p.keeps, "The scale: any note of the key.\nThe chord: only the notes of the chord on the Chords track. Where it has none, the scale.");
+    choice(source, *p.source, "Project: one key for the whole project, or the Scales track where it has a scale.\nOwn: a key for this one alone.");
     root.setTooltip("The key"); scaleName.setTooltip("The scale");
     for (int i = 0; i < 12; ++i) root.addItem(::notes::noteNames[i], i + 1);
     for (int i = 0; i < ::notes::scaleCount; ++i) scaleName.addItem(::notes::scales[i].name, i + 1);
@@ -145,6 +146,10 @@ void NoteEditor::chooseKey() {
     notes.setKey({ r >= 0 ? r : 0, s >= 0 ? ::notes::scales[s].mask : now ? now->mask : ::notes::scales[0].mask });
 }
 void NoteEditor::refresh() {
+    arpLink.sendInitialUpdate(); scaleLink.sendInitialUpdate(); latchLink.sendInitialUpdate(); // an undo doesn't tell them
+    for (auto& c : choices) c->sendInitialUpdate();
+    for (auto& s : switches) s->sendInitialUpdate();
+    if (const bool track = notes.usesTrack(); track != onTrack) { onTrack = track; source.changeItemText(1, track ? "Scales track" : "Project"); source.setSelectedId(source.getSelectedId(), dontSendNotification); }
     grid.tick(); keyboard.tick(); view.tick();
     if (int(page) != notes.page.load()) show(ModuleView::Module(notes.page.load())); // a preset or an undo
     if (!preset.isPopupActive()) {
@@ -160,7 +165,7 @@ void NoteEditor::refresh() {
     const bool on[] { notes.chance->get(), notes.chord->get(), notes.arp->get(), notes.strum->get(), notes.echo->get() };
     const auto dimmed = [](Component& c, bool lit) { const float a = lit ? 1.f : .45f; if (!approximatelyEqual(c.getAlpha(), a)) c.setAlpha(a); };
     for (size_t i = 0; i < pages.size(); ++i) for (size_t c = 1; c < pages[i].size(); ++c) dimmed(*pages[i][c], on[i]);
-    dimmed(view, on[page]); dimmed(how, notes.snap->get());
+    dimmed(view, on[page]); dimmed(how, notes.snap->get()); dimmed(keeps, notes.snap->get());
 }
 
 void NoteEditor::paint(Graphics& g) {
@@ -207,8 +212,8 @@ void NoteEditor::resized() {
     auto bottom = getLocalBounds().withTop(getHeight() - 134).withTrimmedBottom(14).reduced(28, 12);
     row = bottom.removeFromTop(28);
     scale.setBounds(row.removeFromLeft(130));
-    how.setBounds(row.removeFromRight(130)); row.removeFromRight(8);
-    source.setBounds(row.removeFromLeft(100)); row.removeFromLeft(8); root.setBounds(row.removeFromLeft(74)); row.removeFromLeft(8); scaleName.setBounds(row.removeFromLeft(jmin(240, row.getWidth())));
+    how.setBounds(row.removeFromRight(104)); row.removeFromRight(8); keeps.setBounds(row.removeFromRight(112)); row.removeFromRight(8);
+    source.setBounds(row.removeFromLeft(112)); row.removeFromLeft(8); root.setBounds(row.removeFromLeft(74)); row.removeFromLeft(8); scaleName.setBounds(row.removeFromLeft(jmin(240, row.getWidth())));
     bottom.removeFromTop(10);
     keyboard.setBounds(bottom);
 }

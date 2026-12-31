@@ -43,7 +43,7 @@ int main(int argc, char** argv) {
         NoteProcessor r; *r.echo = true; *r.chord = true; r.setBarsOn(5);
         XmlElement old("NoteFX"); old.setAttribute("version", 1); old.setAttribute("arp", 0); old.setAttribute("rate", 3); MemoryBlock data; AudioProcessor::copyXmlToBinary(old, data); r.setStateInformation(data.getData(), int(data.getSize()));
         check(!r.echo->get() && !r.chord->get() && r.barsOn() == 0xff && !r.arp->get() && r.rate->getIndex() == 3, "0.1 state");
-        check(r.all().size() == 37 && r.all()[13] == r.how && r.all()[14] == r.chance, "0.1 parameters keep their places");
+        check(r.all().size() == 38 && r.all().back() == r.keeps && r.all()[13] == r.how && r.all()[14] == r.chance, "0.1 parameters keep their places");
         r.setPlayHead(&head); r.prepareToPlay(48000, 512); *r.chord = true; *r.echo = true; *r.echoTime = 4; *r.echoes = 2; head.beat = 0; played.clear();
         MidiBuffer on, off; on.addEvent(MidiMessage::noteOn(1, 60, uint8(100)), 0); off.addEvent(MidiMessage::noteOff(1, 60), 0); int balance = 0;
         for (int b = 0; b < 60; ++b) { MidiBuffer midi; if (b == 0) midi = on; if (b == 5) midi = off; r.processBlock(audio, midi); head.beat += 512 / 24000.0; for (const auto m : midi) { const auto x = m.getMessage(); balance += x.isNoteOn() - x.isNoteOff(); if (x.isNoteOn()) played.push_back(x.getNoteNumber()); } }
@@ -54,6 +54,32 @@ int main(int argc, char** argv) {
         const char* const names[] { "chance", "chord", "arpeggio", "strum", "echo" }; *p.chance = true; *p.odds = 75; *p.bars = 4; p.setBarsOn(0b1101); *p.chord = true; *p.voices[2] = 6; *p.voices[3] = -7; *p.strum = true; *p.gap = 60; *p.fade = 60; *p.echo = true; *p.echoes = 5; *p.echoShift = 2;
         p.page = 3; { std::unique_ptr<AudioProcessorEditor> e(p.createEditor()); picture(*e, File(String(argv[1])).getChildFile("strum-arp.png")); } *p.arp = false;
         for (int i = 0; i < 5; ++i) { p.page = i; std::unique_ptr<AudioProcessorEditor> e(p.createEditor()); if (i == 4) e->setSize(760, 470); picture(*e, File(String(argv[1])).getChildFile(String(names[i]) + ".png")); }
+    }
+    {
+        // Scales over time: C major to beat 4, then E major, then nothing, so the project's key, which is F minor
+        NoteProcessor r; XmlElement xml("NoteFX"); xml.setAttribute("arp", 0); xml.setAttribute("snap", 1); xml.setAttribute("projectKey", "5 1453"); xml.setAttribute("songScales", "0 4 0 2741;4 8 4 2741;"); xml.setAttribute("songChords", "4 6 9 1 -1;");
+        MemoryBlock data; AudioProcessor::copyXmlToBinary(xml, data); r.setStateInformation(data.getData(), int(data.getSize()));
+        Head at; r.setPlayHead(&at); r.prepareToPlay(48000, 512);
+        const auto notes = [&](int pitch, double from, double each, int count, int blockSize) { // one note every so often, and what came of it
+            std::vector<int> got; AudioBuffer<float> some(2, blockSize); long long sample = 0; std::vector<std::pair<long long, int>> when; int on = 0;
+            for (int i = 0; i < count; ++i) when.push_back({ std::llround(i * each * 24000), pitch });
+            for (size_t n = 0; sample < when.back().first + 24000; sample += blockSize) {
+                MidiBuffer midi; at.beat = from + double(sample) / 24000;
+                for (size_t k = 0; k < when.size(); ++k) { const auto off = when[k].first + 3000; if (off >= sample && off < sample + blockSize) midi.addEvent(MidiMessage::noteOff(1, pitch), int(off - sample)); }
+                for (; n < when.size() && when[n].first < sample + blockSize; ++n) midi.addEvent(MidiMessage::noteOn(1, pitch, uint8(100)), int(when[n].first - sample));
+                r.processBlock(some, midi); for (const auto m : midi) { const auto x = m.getMessage(); on += x.isNoteOn() - x.isNoteOff(); if (x.isNoteOn()) got.push_back(x.getNoteNumber()); }
+            }
+            check(on == 0, "every note ends"); return got; };
+        for (int size : { 64, 512, 3001 }) {
+            check(notes(60, 0, 1, 10, size) == std::vector<int>({ 60, 60, 60, 60, 59, 59, 59, 59, 60, 60 }), "C goes to B in E major");
+            check(notes(65, 3.5, .5, 3, size) == std::vector<int>({ 65, 64, 64 }), "the change is on its beat");
+            check(notes(65, 3.96, 1, 1, size) == std::vector<int>({ 64 }), "a note a little ahead has the new scale");
+        }
+        *r.chord = true; check(notes(64, 3, 1, 2, 512) == std::vector<int>({ 64, 67, 71, 64, 68, 71 }), "chords follow the scale"); *r.chord = false;
+        *r.keeps = 1; check(notes(66, 3, 1, 4, 512) == std::vector<int>({ 65, 64, 64, 66 }), "or notes keep to the chord, where there is one"); *r.keeps = 0;
+        *r.source = 1; check(notes(60, 3, 1, 2, 512) == std::vector<int>({ 60, 60 }), "its own key stays"); *r.source = 0;
+        *r.arp = true; *r.rate = 2; { MidiBuffer midi; midi.addEvent(MidiMessage::noteOn(1, 60, uint8(100)), 0); std::vector<int> got; AudioBuffer<float> some(2, 512); for (int b = 0; b < 200; ++b) { at.beat = 2 + b * 512 / 24000.0; r.processBlock(some, midi); for (const auto m : midi) if (m.getMessage().isNoteOn()) got.push_back(m.getMessage().getNoteNumber()); midi.clear(); } check(got == std::vector<int>({ 60, 60, 59, 59, 59 }) , "a held note arpeggiates through the change"); }
+        MemoryBlock saved; r.getStateInformation(saved); NoteProcessor t; t.setStateInformation(saved.getData(), int(saved.getSize())); check(t.project.song() == r.project.song() && t.project.song().scales.size() == 2 && t.project.base() == notes::Scale({ 5, 1453 }), "the song is saved with it");
     }
     std::cout << "Plugin smoke test passed\n";
 }

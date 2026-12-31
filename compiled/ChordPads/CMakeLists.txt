@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(ChordPads VERSION 0.1.2 LANGUAGES C CXX)
+project(ChordPads VERSION 0.2.0 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 option(CHORD_BUILD_PLUGIN "Build the JUCE VST3" ON)
@@ -28,7 +28,7 @@ if(CHORD_BUILD_PLUGIN)
         NEEDS_MIDI_INPUT TRUE
         NEEDS_MIDI_OUTPUT TRUE
         COPY_PLUGIN_AFTER_BUILD FALSE)
-    target_sources(ChordPads PRIVATE Source/Processor.cpp Source/Host.cpp ../Shared/ProjectKey.cpp ../Shared/MidiItems.cpp Source/Editor.cpp Source/PadKeys.cpp Source/ChordPanel.cpp ../Shared/SavePrompt.cpp)
+    target_sources(ChordPads PRIVATE Source/Processor.cpp Source/Host.cpp ../Shared/ProjectKey.cpp ../Shared/ProjectSong.cpp ../Shared/MidiItems.cpp Source/Editor.cpp Source/PadKeys.cpp Source/ChordPanel.cpp ../Shared/SavePrompt.cpp)
     target_include_directories(ChordPads SYSTEM PRIVATE
         "${JUCE_MODULES_DIR}/juce_audio_processors/format_types/VST3_SDK"
         "${JUCE_MODULES_DIR}/../examples/Plugins/extern")

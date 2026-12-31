@@ -1,4 +1,4 @@
-# Rhythm Patterns v0.2
+# Rhythm Patterns v0.3.0
 
 A VST3 for REAPER that turns what you hold into a rhythm. It has two modes, chosen at the top:
 
@@ -17,12 +17,18 @@ Copy `Rhythm Patterns.vst3` to `~/Library/Audio/Plug-Ins/VST3` on macOS, or to a
 2. Click another of the eight patterns at the top, or one in the library on the right. **Try it** holds the last thing you played, to leave your hands free.
 3. To change the pattern, draw in the grid.
 
+## Playing by itself
+
+**Follows what you play** can be changed to **Follows the Chords track**. The plugin then plays the song's own [chords](../../docs/ChordsAndScales.md), with nothing to hold and no MIDI on its track. One note plays the root of each chord, or its bass note in a chord such as G/B. Chord plays all of it. Where there is no chord, it is silent.
+
+While the song is stopped, what you play is heard as usual. While it plays, held notes are left out, but pattern keys still work.
+
 ## One note
 
 Each row is a distance from the note you hold. The names on the left show which note that is now.
 
 - **Note** is the one you hold. **Octave up**, **Octave below** and **5th below** are around it.
-- **2nd to 7th** are steps up the scale. **Steps in the project's key** uses the key you set in Note FX or Chord Pads, so a line stays in key as you move it. Without a key they are the steps of a minor scale. **Steps of a major scale** and **a minor scale** always count from your note.
+- **2nd to 7th** are steps up the scale. **Steps in the project's key** uses the key you set in Note FX or Chord Pads, or the [Scales track](../../docs/ChordsAndScales.md) if there is one, so a line stays in key as you move it. Without a key they are the steps of a minor scale. **Steps of a major scale** and **a minor scale** always count from your note.
 
 Hold a second note and the line moves to it. Let go, and it goes back to the first, as on a mono synth. Hold a chord and it plays from the root, with the chord's own third, fifth and seventh.
 
@@ -71,6 +77,8 @@ Every setting can be automated, including the mode and which **Pattern** plays, 
 Your item keeps what you played, so you can still change the pattern. To have the notes themselves, select the item and click **Write**. This switches **Patterns** off, so that the notes don't set off more patterns. Undo brings back both.
 
 If Chord Pads comes before it, write the chords there first: Write reads the notes in the item, not what other plugins make of them. It uses the settings as they are now, and doesn't follow automation.
+
+If it follows the Chords track, select any item on its track, even an empty one, and Write fills it with the part.
 
 ## Limits
 

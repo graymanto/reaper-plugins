@@ -51,7 +51,7 @@ private:
     theme::Look look;
     juce::TooltipWindow tooltips { this, 600 };
     Switch arp { "Arpeggio" }, scale { "Scale" };
-    juce::ComboBox order, rate, start, root, scaleName, how, source;
+    juce::ComboBox order, rate, start, root, scaleName, how, source, keeps;
     juce::TextButton latch { "Latch" };
     ValueBar steps, octaves, swing, gate;
     std::array<juce::TextButton, StepGrid::laneCount> lanes;
@@ -67,6 +67,6 @@ private:
     ModuleView::Module page = ModuleView::moduleCount;
     std::vector<std::unique_ptr<juce::ComboBoxParameterAttachment>> choices;
     juce::ButtonParameterAttachment arpLink, scaleLink, latchLink;
-    bool presetsInScale = true;
+    bool presetsInScale = true, onTrack = false;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(NoteEditor)
 };

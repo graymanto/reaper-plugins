@@ -51,5 +51,25 @@ int main(int argc, char** argv) {
         const auto end = Point<float>(grid->cell(0, 9).getRight() - 2, mid(0, 9).y); mouse(end, mid(0, 12)); check(block(0, 6) == 7, "make it longer"); mouse(mid(0, 8), mid(0, 8)); check(p.pattern().empty(), "a click removes it"); mouse(mid(5, 3), mid(5, 3)); check(block(5, 3) == 1, "a click adds one");
         mouse(mid(PatternGrid::strokes, 3), mid(PatternGrid::strokes, 3)); check(p.pattern().steps[3].stroke == rhythm::down, "a stroke"); mouse(mid(PatternGrid::levels, 2), mid(PatternGrid::levels, 9)); bool all = true; for (int i = 2; i <= 9; ++i) all = all && std::abs(p.pattern().steps[size_t(i)].level - 75) < 4; check(all && p.pattern().steps[10].level == 100, "levels drawn across");
     }
+    {
+        // The Chords track: C, then Am, E7 and G/B, with nothing held
+        RhythmProcessor r; MemoryBlock data; r.getStateInformation(data); auto xml = AudioProcessor::getXmlFromBinary(data.getData(), int(data.getSize()));
+        xml->setAttribute("songChords", "0 4 0 0 -1;4 8 9 1 -1;8 12 4 9 -1;12 16 7 0 11;"); xml->setAttribute("songScales", "0 12 0 2741;12 16 7 2741;"); xml->setAttribute("from", 1);
+        AudioProcessor::copyXmlToBinary(*xml, data); r.setStateInformation(data.getData(), int(data.getSize())); r.prepareToPlay(48000, 512);
+        struct Place final : AudioPlayHead { double beat = 0; bool playing = true; Optional<PositionInfo> getPosition() const override { PositionInfo i; i.setPpqPosition(beat); i.setPpqPositionOfLastBarStart(std::floor(beat / 4) * 4); i.setTimeSignature(TimeSignature { 4, 4 }); i.setIsPlaying(playing); i.setBpm(120.0); return i; } } place;
+        r.setPlayHead(&place);
+        struct Got { double beat; int pitch; };
+        int balance = 0; const auto listen = [&](double from, double to, int size, std::function<void(MidiBuffer&)> also = {}) { std::vector<Got> got; AudioBuffer<float> some(2, size); long long at = 0; for (double b = from; b < to; at += size, b = from + double(at) / 24000) { place.beat = b; MidiBuffer midi; if (also && !at) also(midi); r.processBlock(some, midi); for (const auto m : midi) { const auto x = m.getMessage(); balance += x.isNoteOn() - x.isNoteOff(); if (x.isNoteOn()) got.push_back({ b + m.samplePosition / 24000.0, x.getNoteNumber() }); } } return got; };
+        const auto stop = [&] { place.playing = false; AudioBuffer<float> some(2, 512); MidiBuffer midi; r.processBlock(some, midi); for (const auto m : midi) balance += m.getMessage().isNoteOn() - m.getMessage().isNoteOff(); check(balance == 0, "every note ends"); place.playing = true; };
+        for (int size : { 64, 512, 2999 }) { // root eighths
+            const auto got = listen(0, 16, size); bool right = got.size() == 32; for (size_t i = 0; right && i < got.size(); ++i) right = std::abs(got[i].beat - double(i) * .5) < .002 && got[i].pitch == std::array { 36, 33, 28, 35 }[i / 8]; check(right, "a bass line from the Chords track, on time"); stop(); }
+        { r.reset(); const auto got = listen(0, 3.9, 512); check(got.size() == 8, "a reset doesn't swallow the first chord"); stop(); }
+        { const auto got = listen(6, 9.9, 512); check(got.front().pitch == 33 && got.back().pitch == 28 && got.size() == 8, "from the middle of the song"); stop(); }
+        { const auto got = listen(0, 1.9, 512, [](MidiBuffer& m) { m.addEvent(MidiMessage::noteOn(1, 50, uint8(90)), 0); }); bool own = false; for (const auto& g : got) own = own || g.pitch % 12 == 2; check(!own && got.size() == 4, "what is played gives way to the track"); stop(); }
+        { auto one = r.pattern(); for (auto& step : one.steps) step = {}; one.put(rhythm::third, 0, 1); r.change(one, "x"); const auto got = listen(0, 16, 512); bool major = false; for (const auto& g : got) if (g.beat > 7.9 && g.beat < 11.9) major = g.pitch == 32; check(major, "the third of E7 is G#"); stop(); }
+        *r.mode = 1; { const auto got = listen(0, 16, 512); std::array<std::set<int>, 4> bars; for (const auto& g : got) bars[size_t(g.beat / 4 + 1e-6)].insert(g.pitch % 12); check(bars[0] == std::set<int> { 0, 4, 7 } && bars[1] == std::set<int> { 0, 4, 9 } && bars[2] == std::set<int> { 2, 4, 8, 11 } && bars[3] == std::set<int> { 2, 7, 11 }, "and whole chords"); stop(); }
+        *r.from = 0; { const auto got = listen(0, 4, 512); check(got.empty(), "without it, it waits for you"); }
+        check(r.projectKey().has_value() == false, "no key of its own"); *r.from = 1; std::unique_ptr<AudioProcessorEditor> e(r.createEditor()); if (argc > 1) picture(*e, File(String(argv[1])).getChildFile("follow.png"));
+    }
     std::cout << "Plugin smoke test passed\n";
 }

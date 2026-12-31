@@ -32,7 +32,7 @@ PadEditor::PadEditor(PadProcessor& p) : AudioProcessorEditor(p), pads(p), tabs(p
     onLink(*p.on, on), stillLink(*p.still, still), prompt({ "", "", "", "", "" }) {
     setLookAndFeel(&look);
     const auto choice = [this](ComboBox& box, AudioParameterChoice& parameter, const String& tip) { if (box.getNumItems() == 0) box.addItemList(parameter.choices, 1); box.setTooltip(tip); choices.push_back(std::make_unique<ComboBoxParameterAttachment>(parameter, box)); };
-    choice(source, *p.source, "Project: one key, shared with every Note FX and Chord Pads in the project.\nOwn: a key for this one alone.");
+    choice(source, *p.source, "Project: one key for the whole project, or the Scales track where it has a scale.\nOwn: a key for this one alone.");
     lasts.addItemList({ "Chords last while held", "Chords last until the next" }, 1); others.addItemList({ "Other keys play as they are", "Other keys stay silent" }, 1);
     choice(lasts, *p.lasts, "While held: a chord stops when you let go.\nUntil the next chord: it carries on, until another one or until the song stops.");
     choice(others, *p.others, "What a key without a chord does. Playing as it is lets you add a melody or a bass line.");
@@ -59,6 +59,7 @@ PadEditor::~PadEditor() { stopTimer(); pads.hush(); pads.learn(-1); setLookAndFe
 void PadEditor::refresh() {
     onLink.sendInitialUpdate(); stillLink.sendInitialUpdate(); for (auto& c : choices) c->sendInitialUpdate(); // an undo doesn't tell them
     tabs.tick(); keys.tick(); chord.tick(); next.tick(); small.tick();
+    if (const bool track = pads.usesTrack(); track != onTrack) { onTrack = track; source.changeItemText(1, track ? "Scales track" : "Project"); source.setSelectedId(source.getSelectedId(), dontSendNotification); }
     const auto k = pads.key();
     if (!root.isPopupActive()) root.setSelectedId(k ? k->root + 1 : 0, dontSendNotification);
     if (!scaleName.isPopupActive()) scaleName.setSelectedId(k ? notes::scaleNumber(k->mask) + 1 : 0, dontSendNotification);
@@ -128,7 +129,7 @@ void PadEditor::resized() {
     tabs.setBounds(top.removeFromRight(jmin(296, top.getWidth())));
     auto r = keysPanel().reduced(14, 12), line = r.removeFromTop(26); r.removeFromTop(10);
     down.setBounds(line.removeFromLeft(28)); line.removeFromLeft(88); up.setBounds(line.removeFromLeft(28));
-    scaleName.setBounds(line.removeFromRight(150)); line.removeFromRight(6); root.setBounds(line.removeFromRight(66)); line.removeFromRight(6); source.setBounds(line.removeFromRight(88));
+    scaleName.setBounds(line.removeFromRight(150)); line.removeFromRight(6); root.setBounds(line.removeFromRight(66)); line.removeFromRight(6); source.setBounds(line.removeFromRight(112));
     keys.setBounds(r);
     chord.setBounds(chordArea().reduced(14, 12)); next.setBounds(nextArea().reduced(14, 12));
     r = bottom().reduced(14, 11); line = r.removeFromTop(26); r.removeFromTop(8);

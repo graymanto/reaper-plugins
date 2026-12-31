@@ -78,9 +78,10 @@ MidiItems::Result MidiItems::rewrite(const String& undoName, const std::function
             if (!api->getNote(take, k, &chosen, &muted, &note.start, &note.end, &note.channel, &note.pitch, &note.velocity) || muted) continue;
             in.notes.push_back(note); job.old.push_back(k);
         }
+        in.start = api->fromTime(take, api->itemValue(item, "D_POSITION"));
         in.end = api->fromTime(take, api->itemValue(item, "D_POSITION") + api->itemValue(item, "D_LENGTH"));
         bool quarters = false;
-        if (const double length = api->lengthOf(api->sourceOf(take), &quarters); quarters && api->itemValue(item, "B_LOOPSRC") > 0) in.end = std::min(in.end, length * (api->fromQuarters(take, 1) - api->fromQuarters(take, 0)));
+        if (const double length = api->lengthOf(api->sourceOf(take), &quarters); quarters && api->itemValue(item, "B_LOOPSRC") > 0) { const double loop = length * (api->fromQuarters(take, 1) - api->fromQuarters(take, 0)); in.loops = in.end > loop + 1; in.end = std::min(in.end, loop); }
         in.toQuarters = [this, take](double t) { return api->toQuarters(take, t); };
         in.toTicks = [this, take](double q) { return api->fromQuarters(take, q); };
         in.placeAt = [this, project](double q) {

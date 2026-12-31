@@ -46,14 +46,18 @@ private:
     LibraryPanel library;
     theme::Switch on { "Patterns" };
     juce::TextButton hear { "Try it" }, write { "Write" }, dots { "..." };
-    juce::ComboBox length, rate, sound, lasts, start, fillEvery, fill, keys, channel, steps;
+    juce::ComboBox length, rate, sound, lasts, start, fillEvery, fill, keys, channel, steps, from;
     theme::ValueBar strum, swing, human, bass, octave, noteLength;
     theme::Segments mode;
     juce::ButtonParameterAttachment onLink;
     std::vector<std::unique_ptr<juce::ComboBoxParameterAttachment>> choices;
     SavePrompt prompt;
-    juce::String message, chordName;
-    bool messageGood = true;
+    juce::String message, chordName, shownHint;
+    juce::String hint() const {
+        if (!rhythms.followsTrack()) return rhythms.isLine() ? "Play a note, or press Try it" : "Play a chord, or press Try it";
+        return rhythms.hasChords() ? "Play the song, or press Try it" : "The Chords track is empty";
+    }
+    bool messageGood = true, seenFollows = false;
     juce::uint32 messageUntil = 0;
     int seen = -1, seenNumber = -1, seenLine = -1;
 };

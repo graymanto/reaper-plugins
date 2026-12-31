@@ -1,7 +1,7 @@
 #pragma once
 #include "../Core/Engine.h"
 #include "../../Shared/MidiItems.h"
-#include "../../Shared/ProjectKey.h"
+#include "../../Shared/ProjectSong.h"
 
 class RhythmProcessor final : public juce::AudioProcessor, private juce::VST3ClientExtensions, private juce::Timer {
 public:
@@ -26,7 +26,7 @@ public:
     void getStateInformation(juce::MemoryBlock&) override;
     void setStateInformation(const void*, int) override;
     juce::VST3ClientExtensions* getVST3ClientExtensions() override { return this; }
-    void setIHostApplication(Steinberg::FUnknown* context) override { key.setIHostApplication(context); items.connect(context); }
+    void setIHostApplication(Steinberg::FUnknown* context) override { song.connect(context); items.connect(context); }
 
     // Message thread
     int chosen() const { return number->get() - 1; }
@@ -45,12 +45,14 @@ public:
     rhythm::Settings settings() const;
     std::pair<bool, juce::String> write();
     juce::File patternsFolder() const { const auto f = items.dataFolder("Grayman_RhythmPatterns"); return f == juce::File() || !isLine() ? f : f.getChildFile("One note"); } // empty outside REAPER
-    std::optional<notes::Scale> projectKey() const { const auto k = unpack(sharedKey.load()); return k.valid() ? std::optional(k) : std::nullopt; }
+    std::optional<notes::Scale> projectKey() const { return song.key(); }             // here in the song
+    bool followsTrack() const { return from->getIndex() == 1; }                        // the Chords track, and not what is played
+    bool hasChords() const { return !song.song().chords.empty(); }
 
     int playingPattern() const { return shownPattern.load(std::memory_order_relaxed); }
     int playingStep() const { return shownStep.load(std::memory_order_relaxed); }   // or -1
     chords::Notes heldChord() const;                                                // the last one, if none is held now
-    rhythm::Lead lead() const { const int v = shownLead.load(std::memory_order_relaxed); return v < 0 ? rhythm::Lead {} : rhythm::Lead { v & 127, unsigned(v) >> 8 }; } // the note a line follows, or followed last
+    rhythm::Lead lead() const { if (const auto n = waiting(true); n.count) return { *n.begin(), 0 }; const int v = shownLead.load(std::memory_order_relaxed); return v < 0 ? rhythm::Lead {} : rhythm::Lead { v & 127, unsigned(v) >> 8 }; } // the note a line follows, or followed last
     bool holding() const { return held.load(std::memory_order_relaxed); }
 
     // REAPER saves automation by parameter order, so only ever add at the end.
@@ -58,21 +60,23 @@ public:
     juce::AudioParameterInt* bassOctave; juce::AudioParameterChoice* lasts; juce::AudioParameterChoice* start; juce::AudioParameterChoice* fillEvery; juce::AudioParameterChoice* fill;
     juce::AudioParameterChoice* keys; juce::AudioParameterChoice* channel;
     juce::AudioParameterChoice* mode; juce::AudioParameterInt* noteLength; juce::AudioParameterChoice* steps;
+    juce::AudioParameterChoice* from;
 
 private:
     struct Bank { rhythm::Patterns patterns {}; std::array<juce::String, rhythm::patternCount> names; };
-    static int pack(const std::optional<notes::Scale>& k) { return k ? k->root << 12 | int(k->mask) : 0; }
-    static notes::Scale unpack(int v) { return { v >> 12, unsigned(v) & 0xfff }; }
-    void timerCallback() override { if (key.connected()) sharedKey = pack(key.read()); }
+    // Stopped, and following the Chords track: the chord at the edit cursor, which is the next to play.
+    chords::Notes waiting(bool line) const { return followsTrack() && !holding() && !moving.load(std::memory_order_relaxed) ? notesOf(song.chord(), line) : chords::Notes {}; }
+    std::atomic<bool> moving { false };
+    static chords::Notes notesOf(const std::optional<song::Chord>& c, bool line) { return !c ? chords::Notes {} : line ? song::lineOf(*c) : song::handsOf(*c); }
+    void timerCallback() override { song.poll(); }
     void publish();
-    void finishEdit(const char* what) { updateHostDisplay(ChangeDetails().withNonParameterStateChanged(true)); key.undoPoint(what); }
+    void finishEdit(const char* what) { updateHostDisplay(ChangeDetails().withNonParameterStateChanged(true)); song.project.undoPoint(what); }
     template <class T> T* add(T* p) { addParameter(p); parameters.push_back(p); return p; }
     std::vector<juce::RangedAudioParameter*> parameters;
-    ProjectKey key;
+    ProjectSong song;
     MidiItems items { "Rhythm Patterns" };
 
     std::array<Bank, 2> banks;                  // message thread. Chords, then one note
-    std::atomic<int> sharedKey { 0 };           // the project's, or 0
     int changed = 0;
     juce::SpinLock lock;                        // guards shared, held only for a copy
     std::array<rhythm::Patterns, 2> shared {};
@@ -87,8 +91,12 @@ private:
     std::array<chords::Notes, 2> last;          // played in each mode
     int tryingChannel = 0;
     bool tryingLine = false;
+    std::optional<song::Chord> given;           // by the Chords track
+    chords::Notes givenNotes;
+    double givenFrom = -1, perSecond = 48000;
+    bool givenLine = false, wasGiving = false;
     rhythm::Engine engine;
-    std::vector<rhythm::Event> incoming;
+    std::vector<rhythm::Event> incoming, part;
     juce::MidiBuffer outgoing;
     std::atomic<int> shownPattern { 0 }, shownStep { -1 };
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(RhythmProcessor)

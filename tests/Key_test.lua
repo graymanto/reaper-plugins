@@ -53,6 +53,21 @@ r.MIDIEditor_OnCommand(editor, 42471) r.MIDIEditor_OnCommand(editor, 43508) K.sy
 check(K.read(project).root == 2, "with key snap off, the editor's key isn't used")
 state = {} K.sync(state) check(K.notes(K.editor(editor)) == K.notes(K.read(project)), "the project's key wins at first")
 
+-- a Scales track: the scale at the edit cursor is the one that counts
+local Song = dofile(dir .. "../Scripts/Grayman/Song_lib.lua")
+K.write(project, { root = 5, mask = 0xab5 })
+Song.add(project, "scales", { { from = 0, to = 4, text = "D dorian" }, { from = 4, to = 8, text = "Eb major" } }, "Scales")
+local function go(beat) r.SetEditCurPos2(project, r.TimeMap2_QNToTime(project, beat), false, false) K.sync(state) end
+r.MIDIEditor_OnCommand(editor, 42471)
+state = {} go(1) check(K.notes(K.editor(editor)) == 0xab5, "the editor shows the first scale")
+go(5) check(K.editor(editor).root == 3 and K.editor(editor).mask == 0xab5, "and the second")
+go(9) check(K.editor(editor).root == 5, "and the project's key after them")
+go(5) K.set_editor(editor, { root = 10, mask = 0xab5 }) K.sync(state)
+check(Song.read(project).scales[2].text == "Bb major" and K.read(project).root == 5, "a scale chosen in the editor changes the one at the cursor")
+check(Song.read(project).scales[1].text == "D dorian", "and no other")
+r.Undo_DoUndo2(project) check(Song.read(project).scales[2].text == "Eb major", "with one undo") K.sync(state)
+check(K.editor(editor).root == 3, "which the editor follows")
+
 if was then K.set_editor(editor, was) end
 if K.snapping(editor) ~= snap then r.MIDIEditor_OnCommand(editor, 42471) end
 r.MIDIEditor_OnCommand(editor, 2)

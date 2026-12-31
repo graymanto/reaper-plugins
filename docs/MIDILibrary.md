@@ -4,7 +4,7 @@ Finds, plays, tags and saves MIDI files. It reads the notes, so it knows the key
 
 ## Install
 
-Copy these from `Scripts/Grayman` into one folder in REAPER's `Scripts` folder: `MIDI_Library.lua`, `Save_to_MIDI_Library.lua`, `MIDI_lib.lua`, `MIDI_starter.lua`, `MIDI_place.lua`, `Library_lib.lua`, `Browser_lib.lua`, `Key_lib.lua` and `Suite_ui.lua`. Copy `Preview_Drums.jsfx` from `Effects/Grayman` into `Effects/Grayman`. Load `MIDI_Library.lua` and `Save_to_MIDI_Library.lua` in the Actions window.
+Copy these from `Scripts/Grayman` into one folder in REAPER's `Scripts` folder: `MIDI_Library.lua`, `Save_to_MIDI_Library.lua`, `MIDI_lib.lua`, `MIDI_starter.lua`, `MIDI_place.lua`, `Library_lib.lua`, `Browser_lib.lua`, `Key_lib.lua`, `Song_lib.lua`, `Harmony_lib.lua` and `Suite_ui.lua`. Copy `Preview_Drums.jsfx` from `Effects/Grayman` into `Effects/Grayman`. Load `MIDI_Library.lua` and `Save_to_MIDI_Library.lua` in the Actions window.
 
 It needs ReaImGui 0.9 or newer, from ReaPack, and the SWS extension to play files.
 
@@ -52,7 +52,7 @@ Type a name, tag, genre, kind, key or tempo, such as `deep bass`, `a minor` or `
 - **Choose several** with Cmd-click (Ctrl on Windows) or Shift-click, and they play together. That is how to hear a whole set.
 - While the song runs, a file starts on the next bar and stays in time.
 - **Parts** and **Drums** choose what you hear them through: the preview instrument, the selected track, or any track with an instrument. The preview instrument starts as ReaSynth, and a small built-in drum machine for drums. **Change the preview instrument...** offers all your instruments and saved chains, and its settings are kept.
-- **Fit to** moves everything but drums into the project's key. This is the same key that [Note FX](../compiled/NoteFX/README.md) uses, and you can set it here. **Shift** moves it further.
+- **Fit to** moves everything but drums into the project's key. This is the same key that [Note FX](../compiled/NoteFX/README.md) uses, and you can set it here. If the song has a [Scales track](ChordsAndScales.md), it is the scale at the edit cursor. **Shift** moves it further.
 
 The preview instrument sits on a track called *MIDI preview*, which is added when you first need it and removed when you close the window. If you put something on that track, it stays.
 

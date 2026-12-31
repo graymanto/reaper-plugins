@@ -11,6 +11,8 @@
 --   Library_lib.lua
 --   Browser_lib.lua
 --   Key_lib.lua
+--   Song_lib.lua
+--   Harmony_lib.lua
 --   Suite_ui.lua
 
 local r = reaper
@@ -966,7 +968,7 @@ local function tick()
   if S.job then if S.job() then S.job = nil end elseif S.rescan then S.rescan = nil scan() end
   local saved = r.GetExtState("GraymanMIDILibrary", "saved")
   if saved ~= "" then r.DeleteExtState("GraymanMIDILibrary", "saved", false) add_file(saved) end
-  local key = K.read(0)
+  local key = K.here(0)
   if (key and key.root * 4096 + key.mask) ~= (S.key and S.key.root * 4096 + S.key.mask) then S.key = key if S.playing then later(replay) end end
   S.beat = P.position()
   if S.playing and not S.beat then S.playing = nil end

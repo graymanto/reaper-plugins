@@ -38,8 +38,8 @@ public:
     int changes() const { return changed; }     // goes up whenever a chord or a name does
 
     bool usesProjectKey() const { return source->getIndex() == 0; }
-    std::optional<notes::Scale> projectKey() const { return unpack(sharedKey.load()); }
-    std::optional<notes::Scale> key() const;    // the one that was chosen, if any
+    bool usesTrack() const { return usesProjectKey() && host.song.onTrack(); } // the key is from the Scales track
+    std::optional<notes::Scale> key() const;    // the one that was chosen, here in the song, if any
     notes::Scale workingKey() const;            // or else the one the chords seem to be in
     void setKey(const notes::Scale&);
 
@@ -67,9 +67,7 @@ private:
     void timerCallback() override { update(); }
     void useProjectKey();
     void publish();
-    void finishEdit(const char* what) { updateHostDisplay(ChangeDetails().withNonParameterStateChanged(true)); host.key.undoPoint(what); }
-    static unsigned pack(const std::optional<notes::Scale>& s) { return s ? unsigned(s->root) << 12 | s->mask : 0; }
-    static std::optional<notes::Scale> unpack(unsigned v) { return v ? std::optional(notes::Scale { int(v >> 12), v & 0xfff }) : std::nullopt; }
+    void finishEdit(const char* what) { updateHostDisplay(ChangeDetails().withNonParameterStateChanged(true)); host.song.project.undoPoint(what); }
     template <class T> T* add(T* p) { addParameter(p); parameters.push_back(p); return p; }
     std::vector<juce::RangedAudioParameter*> parameters;
 
@@ -94,7 +92,6 @@ private:
     std::vector<chords::Event> incoming;
     juce::MidiBuffer outgoing;
 
-    std::atomic<unsigned> sharedKey { 0 };
     std::atomic<int> shownKey { -1 };
     std::array<std::atomic<std::uint64_t>, 2> lit {};
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(PadProcessor)

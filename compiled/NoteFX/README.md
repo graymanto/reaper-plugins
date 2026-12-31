@@ -1,6 +1,6 @@
-# Note FX v0.2.1
+# Note FX v0.3.0
 
-A VST3 for REAPER that works on MIDI. It has six modules: chance, chord, arpeggio, scale, strum and echo. Every Note FX in a project can share one key. Put it before the instrument on a track.
+A VST3 for REAPER that works on MIDI. It has six modules: chance, chord, arpeggio, scale, strum and echo. Every Note FX in a project can share one key, or follow scales that change through the song. Put it before the instrument on a track.
 
 ## Install
 
@@ -60,13 +60,17 @@ Keeps every note in a key. **Other notes** go to the nearest note of the scale, 
 - **Project** uses one key for the whole project. Change it in any Note FX and the others follow. It is saved in the project file.
 - **Own** uses a key for this Note FX alone, which can be automated.
 
-With **Project** chosen and no key set yet, notes aren't changed. Changing the project's key isn't an undo step.
+For a scale that changes every few bars, use the [Scales track](../../docs/ChordsAndScales.md). **Project** then becomes **Scales track** wherever it has a scale, and choosing another one here changes the one at the cursor.
+
+**Keep notes to** is the scale, or **the chord** from the Chords track. With the chord, any key you press gives a note that fits. Where there is no chord, notes go to the scale.
+
+With **Project** chosen and no key set yet, notes aren't changed. Changing the project's key isn't an undo step, but changing a scale on the track is.
 
 The keyboard shows the scale, with a dot on each root, and lights the notes being played.
 
 ### In the MIDI editor
 
-To keep REAPER's own key snap in the project's key, load `Scripts/Grayman/Key_Sync.lua` as an action (keep `Key_lib.lua` beside it) and run it. It works in the background until you run it again. The MIDI editor follows the project key, and choosing a key in the MIDI editor, with key snap on, changes it for every Note FX.
+To keep REAPER's own key snap in the project's key, load `Scripts/Grayman/Key_Sync.lua` as an action (keep `Key_lib.lua`, `Song_lib.lua` and `Harmony_lib.lua` beside it) and run it. It works in the background until you run it again. The MIDI editor follows the project key, and choosing a key in the MIDI editor, with key snap on, changes it for every Note FX.
 
 REAPER can only use the scales in the editor's list. Modes missing from it, such as D Dorian, use a scale with the same notes, such as A minor. Whole tone and diminished have no match unless you load a scale file that has them, and then the editor is left alone.
 
@@ -89,8 +93,6 @@ Repeats every note, each time quieter. **Shift** moves each echo along the scale
 ## Limits
 
 - Bars are counted from the time signature at that place, so a pattern of bars can jump where the time signature changes.
-
-- The key is the same for the whole song. For a change of key, automate an **Own** key.
 - Inside a container, the plugin uses the key of the project tab in front.
 - REAPER lists about 2,000 extra parameters after the real ones. They carry MIDI controllers through the VST3 format.
 

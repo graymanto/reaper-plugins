@@ -49,6 +49,7 @@ NoteProcessor::NoteProcessor() : AudioProcessor(BusesProperties().withInput("Inp
     echoes = add(new AudioParameterInt({ "echoes", 2 }, "Echoes", 1, notes::maxEchoes, 3));
     keep = add(new AudioParameterInt({ "keep", 2 }, "Echo level", 10, 100, 70, percent));
     echoShift = add(new AudioParameterInt({ "echoShift", 2 }, "Echo shift", -12, 12, 0));
+    keeps = add(new AudioParameterChoice({ "keeps", 3 }, "Keep notes to", { "The scale", "The chord" }, 0));
     incoming.reserve(4096);
     outgoing.ensureSize(65536);
     startTimerHz(5);
@@ -57,9 +58,9 @@ NoteProcessor::NoteProcessor() : AudioProcessor(BusesProperties().withInput("Inp
 bool NoteProcessor::isBusesLayoutSupported(const BusesLayout& layout) const { return layout.getMainInputChannelSet() == layout.getMainOutputChannelSet(); }
 
 void NoteProcessor::prepareToPlay(double sampleRate, int) {
-    chain.prepare(sampleRate);
+    chain.prepare(sampleRate); perSecond = std::max(1.0, sampleRate);
     for (auto& word : lit) word = 0;
-    if (const auto key = project.read()) sharedKey = pack(key);
+    project.poll();
 }
 
 // Audio passes through untouched.
@@ -70,11 +71,7 @@ void NoteProcessor::processBlock(AudioBuffer<float>& buffer, MidiBuffer& midi) {
     a.rate = rates[rate->getIndex()]; a.swing = swing->get() * .005; a.gate = gate->get() * .01;
     if (const SpinLock::ScopedTryLockType lock(patternLock); lock.isLocked()) a.pattern = model;
     a.pattern.length = steps->get();
-    const auto inUse = key(); // reads only atomics
-    a.snap = snap->get() && inUse.has_value();
-    if (inUse) a.scale = *inUse;
     a.how = notes::Snap(how->getIndex());
-    settings.key = inUse.value_or(notes::Scale { 0, notes::scales[0].mask });
     settings.chance = chance->get(); settings.odds = odds->get(); settings.together = who->getIndex() == 0;
     settings.bars = bars->get(); settings.barsOn = barsOn(); settings.vary = vary->get();
     settings.chord = chord->get(); settings.inScale = chordSteps->getIndex() == 0; settings.invert = invert->get(); settings.added = added->get();
@@ -98,11 +95,27 @@ void NoteProcessor::processBlock(AudioBuffer<float>& buffer, MidiBuffer& midi) {
         if (incoming.size() < incoming.capacity()) incoming.push_back({ item.samplePosition, item.data[0], item.numBytes > 1 ? item.data[1] : std::uint8_t(0), item.numBytes > 2 ? item.data[2] : std::uint8_t(0) });
     }
     auto bits = std::array { lit[0].load(std::memory_order_relaxed), lit[1].load(std::memory_order_relaxed) };
-    chain.process(settings, transport, barStart, barLength, incoming.data(), int(incoming.size()), buffer.getNumSamples(), [&](int at, int status, int x, int y) {
+    const auto& song = project.live();
+    const bool own = !usesProjectKey(), toChord = keeps->getIndex() == 1;
+    const auto send = [&](int at, int status, int x, int y) {
         const std::uint8_t bytes[] { std::uint8_t(status), std::uint8_t(x), std::uint8_t(y) };
         outgoing.addEvent(bytes, MidiMessage::getMessageLengthFromFirstByte(bytes[0]), at);
         const int kind = status & 0xf0;
         if (kind == 0x90) bits[size_t(x / 64)] |= std::uint64_t(1) << (x % 64); else if (kind == 0x80) bits[size_t(x / 64)] &= ~(std::uint64_t(1) << (x % 64));
+    };
+    // In parts, so that a new scale or chord starts exactly where the song says
+    const double perSample = std::max(1.0, transport.tempo) / 60.0 / perSecond;
+    size_t next = 0;
+    song::split(song, transport.playing, transport.beat, perSample, buffer.getNumSamples(), [&](int from, int samples, double beat, double place) {
+        const auto inUse = own ? std::optional(ownKey()) : project.keyAt(transport.playing, place);
+        settings.key = inUse.value_or(notes::Scale { 0, notes::scales[0].mask });
+        const auto chordHere = toChord ? project.chordAt(transport.playing, place) : std::nullopt;
+        a.snap = snap->get() && (chordHere || inUse);
+        if (chordHere) a.scale = { chordHere->root, song::maskOf(*chordHere) }; else if (inUse) a.scale = *inUse;
+        const size_t first = next;
+        while (next < incoming.size() && (incoming[next].at < from + samples || from + samples == buffer.getNumSamples())) incoming[next++].at -= from;
+        auto here = transport; here.beat = beat;
+        chain.process(settings, here, barStart, barLength, incoming.data() + first, int(next - first), samples, [&](int at, int status, int x, int y) { send(from + at, status, x, y); });
     });
     for (size_t i = 0; i < 2; ++i) lit[i].store(bits[i], std::memory_order_relaxed);
     shownStep.store(a.arp ? chain.currentStep() : -1, std::memory_order_relaxed);
@@ -111,17 +124,16 @@ void NoteProcessor::processBlock(AudioBuffer<float>& buffer, MidiBuffer& midi) {
 }
 
 std::optional<notes::Scale> NoteProcessor::key() const {
-    if (usesProjectKey()) return projectKey();
-    return notes::Scale { root->getIndex(), notes::scales[scale->getIndex()].mask };
+    return usesProjectKey() ? project.key() : ownKey();
 }
 void NoteProcessor::setKey(const notes::Scale& k) {
-    if (usesProjectKey()) { project.write(k); sharedKey = pack(k); return; }
+    if (usesProjectKey()) { project.setKey(k); return; }
     const auto set = [](AudioParameterChoice* p, int index) { if (p->getIndex() == index) return; p->beginChangeGesture(); *p = index; p->endChangeGesture(); };
     set(root, k.root);
     if (const int n = notes::scaleNumber(k.mask); n >= 0) set(scale, n);
 }
-// Another instance, or a script, may have changed the project's key.
-void NoteProcessor::timerCallback() { if (project.connected()) sharedKey = pack(project.read()); }
+// Another instance, a script or the user may have changed the song.
+void NoteProcessor::timerCallback() { project.poll(); }
 
 notes::Pattern NoteProcessor::pattern() const { const SpinLock::ScopedLockType lock(patternLock); auto p = model; p.length = steps->get(); return p; }
 void NoteProcessor::setPattern(const notes::Pattern& next) { const SpinLock::ScopedLockType lock(patternLock); model = next; }
@@ -131,8 +143,7 @@ void NoteProcessor::getStateInformation(MemoryBlock& data) {
     xml.setAttribute("version", 2);
     xml.setAttribute("barsOn", int(barsOn())); xml.setAttribute("page", page.load());
     for (auto* p : all()) xml.setAttribute(p->paramID, double(p->convertFrom0to1(p->getValue())));
-    // So a render that starts before the first look at the project still has the right key.
-    if (const auto key = projectKey()) xml.setAttribute("projectKey", String(notes::keyText(*key)));
+    project.save(xml); // so a render that starts before the first look at the project still has the right notes
     const auto p = pattern();
     for (size_t f = 0; f < std::size(fields); ++f) {
         StringArray values;
@@ -147,7 +158,7 @@ void NoteProcessor::setStateInformation(const void* data, int size) {
     for (auto* p : all()) p->setValueNotifyingHost(xml->hasAttribute(p->paramID) ? p->convertTo0to1(float(xml->getDoubleAttribute(p->paramID))) : p->getDefaultValue()); // 0.1 had fewer
     setBarsOn(unsigned(xml->getIntAttribute("barsOn", 0xff)));
     page = jlimit(0, 4, xml->getIntAttribute("page", 2));
-    if (notes::Scale key; notes::readKey(xml->getStringAttribute("projectKey").toRawUTF8(), key)) sharedKey = pack(key);
+    project.load(*xml);
     std::array<std::array<int, 8>, notes::maxSteps> values;
     values.fill(read(notes::Step()));
     for (size_t f = 0; f < std::size(fields); ++f) {

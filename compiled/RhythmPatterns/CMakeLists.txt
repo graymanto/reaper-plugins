@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(RhythmPatterns VERSION 0.2.0 LANGUAGES C CXX)
+project(RhythmPatterns VERSION 0.3.0 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 option(RHYTHM_BUILD_PLUGIN "Build the JUCE VST3" ON)
@@ -28,7 +28,7 @@ if(RHYTHM_BUILD_PLUGIN)
         NEEDS_MIDI_INPUT TRUE
         NEEDS_MIDI_OUTPUT TRUE
         COPY_PLUGIN_AFTER_BUILD FALSE)
-    target_sources(RhythmPatterns PRIVATE Source/Processor.cpp ../Shared/ProjectKey.cpp ../Shared/MidiItems.cpp Source/Editor.cpp Source/PatternGrid.cpp Source/LibraryPanel.cpp ../Shared/SavePrompt.cpp)
+    target_sources(RhythmPatterns PRIVATE Source/Processor.cpp ../Shared/ProjectKey.cpp ../Shared/ProjectSong.cpp ../Shared/MidiItems.cpp Source/Editor.cpp Source/PatternGrid.cpp Source/LibraryPanel.cpp ../Shared/SavePrompt.cpp)
     target_include_directories(RhythmPatterns SYSTEM PRIVATE
         "${JUCE_MODULES_DIR}/juce_audio_processors/format_types/VST3_SDK"
         "${JUCE_MODULES_DIR}/../examples/Plugins/extern")

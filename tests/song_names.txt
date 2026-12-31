@@ -1,0 +1,59 @@
+# What the text of an item on the Chords and Scales tracks means. SongTests.cpp and Harmony_test.lua both check these.
+# kind | text | the name it is given back | scale: root and mask, chord: root, notes above it as a mask, bass
+scale|C major|C major|0 2741
+scale|D Dorian|D dorian|2 1709
+scale|F# minor|F# minor|6 1453
+scale|Gb major|F# major|6 2741
+scale|Bb|Bb major|10 2741
+scale|Am|A minor|9 1453
+scale|AM|A major|9 2741
+scale|a minor|A minor|9 1453
+scale|  E  harmonic   minor |E harmonic minor|4 2477
+scale|A Melodic Minor|A melodic minor|9 2733
+scale|E phrygian dominant|E phrygian dominant|4 1459
+scale|G mixolydian|G mixolydian|7 1717
+scale|F Lydian|F lydian|5 2773
+scale|A minor pentatonic|A minor pentatonic|9 1193
+scale|C pentatonic|C major pentatonic|0 661
+scale|A blues|A blues|9 1257
+scale|C whole tone|C whole tone|0 1365
+scale|D 101011010101|D major|2 2741
+scale|D 110010000001|D 110010000001|2 2067
+scale|B♭ minor|Bb minor|10 1453
+chord|C|C|0 145 -1
+chord|Am|Am|9 137 -1
+chord|A min|Am|9 137 -1
+chord|Amin7|Am7|9 1161 -1
+chord|A-7|Am7|9 1161 -1
+chord|CM7|Cmaj7|0 2193 -1
+chord|CMaj7|Cmaj7|0 2193 -1
+chord|CΔ|Cmaj7|0 2193 -1
+chord|Cmaj|C|0 145 -1
+chord|Cm7|Cm7|0 1161 -1
+chord|CmMaj7|CmMaj7|0 2185 -1
+chord|CmM7|CmMaj7|0 2185 -1
+chord|Eb/G|Eb/G|3 145 7
+chord|C/C|C|0 145 -1
+chord|D 6/9|D6/9|2 661 -1
+chord|D6/9/F#|D6/9/F#|2 661 6
+chord|F#m7b5|F#m7b5|6 1097 -1
+chord|F#ø|F#m7b5|6 1097 -1
+chord|Bm7(b5)|Bm7b5|11 1097 -1
+chord|B°7|Bdim7|11 585 -1
+chord|Bdim|Bdim|11 73 -1
+chord|G7|G7|7 1169 -1
+chord|Gsus|Gsus4|7 161 -1
+chord|G7sus4|G7sus4|7 1185 -1
+chord|G+|Gaug|7 273 -1
+chord|G7#9|G7#9|7 1177 -1
+chord|E5|E5|4 129 -1
+chord|Dadd9|Dadd9|2 149 -1
+chord|Dm11|Dm11|2 1197 -1
+chord|D13|D13|2 1557 -1
+chord|bb|Bb|10 145 -1
+chord|Db maj9|C#maj9|1 2197 -1
+none|Verse
+none|
+none|H7
+none|Chorus 2
+none|C nonsense

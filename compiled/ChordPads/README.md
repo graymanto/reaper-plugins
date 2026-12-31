@@ -1,4 +1,4 @@
-# Chord Pads v0.1.2
+# Chord Pads v0.2.0
 
 A VST3 for REAPER that puts a chord on any key, so one finger can play a whole progression. Put it before the instrument on a track, and before [Note FX](../NoteFX/README.md) if you use both: Note FX can then strum or arpeggiate the chords.
 
@@ -31,7 +31,7 @@ Click a chord to hear it. Drag it to another key to move it, or hold Alt (Option
 
 The list on the right shows what could follow the chosen chord, best first, with a reason. Green ones are in the key. Orange ones are from outside it.
 
-They use the key at the top. **Project** is the key that Note FX shares; **Own** is for this Chord Pads alone. With no key set, they use the one your chords seem to be in.
+They use the key at the top. **Project** is the key that Note FX shares; **Own** is for this Chord Pads alone. If the song has a [Scales track](../../docs/ChordsAndScales.md), **Project** becomes **Scales track**, and follows the scale at the cursor. With no key set, they use the one your chords seem to be in.
 
 Changing the key doesn't change chords you have already chosen. To move them, use **Transpose**, or **Chord sets > Move every chord up a semitone**.
 

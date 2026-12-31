@@ -60,4 +60,5 @@ private:
     bool messageGood = true;
     juce::uint32 messageUntil = 0;
     int shownFirst = -1;
+    bool onTrack = false;
 };

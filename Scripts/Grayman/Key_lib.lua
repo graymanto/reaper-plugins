@@ -3,6 +3,8 @@
 -- A key is { root = 0..11, mask = bit n set when the note n semitones above the root belongs to it }.
 local r = reaper
 local K = {}
+local dir = debug.getinfo(1, "S").source:match("^@?(.*[/\\])") or ""
+local Song = dofile(dir .. "Song_lib.lua")
 local SECTION, NAME = "GraymanProjectKey", "key"
 local ROOTS = { [0] = 43500, 43501, 43503, 43505, 43506, 43507, 43508, 43510, 43512, 43513, 43515, 43516 } -- MIDI editor: Key snap root note
 local NEXT_SCALE = 40757 -- MIDI editor: Select next key signature
@@ -16,6 +18,18 @@ end
 function K.write(project, key)
   r.SetProjExtState(project, SECTION, NAME, key.root .. " " .. key.mask)
   r.MarkProjectDirty(project)
+end
+
+-- The key where the edit cursor is: the scale on the Scales track, or else the project's. The second result is the part of the track it came from.
+function K.here(project)
+  local part = Song.at(Song.read(project).scales, Song.cursor(project))
+  if part then return part.key, part end
+  return K.read(project)
+end
+-- Changes that one, wherever it came from.
+function K.write_here(project, key)
+  local _, part = K.here(project)
+  if part then Song.rename(project, part, Song.H.scale_name(key), "Change scale") else K.write(project, key) end
 end
 
 -- The notes themselves, so that D Dorian and C major count as the same.
@@ -65,7 +79,7 @@ function K.sync(state)
   local take = editor and r.MIDIEditor_GetTake(editor)
   if not take or not r.ValidatePtr(take, "MediaItem_Take*") then return end
   local project = r.GetItemProjectContext(r.GetMediaItemTake_Item(take))
-  local key, shown = K.read(project), K.editor(editor)
+  local key, shown = K.here(project), K.editor(editor)
   if not shown then return end
   local now, seen = key and K.notes(key), K.notes(shown)
   if project ~= state.project then state.project, state.key, state.editor = project, nil, seen end
@@ -74,7 +88,7 @@ function K.sync(state)
     state.failed = not same and not K.set_editor(editor, key) -- even for the same notes, to show the root that was chosen
     seen = K.notes(K.editor(editor))
   elseif seen ~= state.editor and K.snapping(editor) then
-    K.write(project, shown)
+    K.write_here(project, shown)
     now = seen
   end
   state.key, state.editor = now, seen

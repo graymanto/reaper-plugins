@@ -97,7 +97,7 @@ void PadProcessor::hear(const Pad& pad, int key) {
 void PadProcessor::learn(int key) { heardChord = false; learningKey = key; }
 
 std::optional<notes::Scale> PadProcessor::key() const {
-    if (usesProjectKey()) return projectKey();
+    if (usesProjectKey()) return host.song.key();
     return notes::Scale { root->getIndex(), notes::scales[scale->getIndex()].mask };
 }
 notes::Scale PadProcessor::workingKey() const {
@@ -105,20 +105,21 @@ notes::Scale PadProcessor::workingKey() const {
     return chords::guessKey(pads()).value_or(notes::Scale { 0, notes::scales[0].mask });
 }
 void PadProcessor::setKey(const notes::Scale& k) {
-    if (usesProjectKey()) { host.key.write(k); sharedKey = pack(k); useProjectKey(); return; }
+    if (usesProjectKey()) { host.song.setKey(k); useProjectKey(); return; }
     const auto put = [](AudioParameterChoice* p, int index) { if (p->getIndex() == index) return; p->beginChangeGesture(); *p = index; p->endChangeGesture(); };
     put(root, k.root);
     if (const int n = notes::scaleNumber(k.mask); n >= 0) put(scale, n);
 }
 // A new one starts with the chords of the project's key.
 void PadProcessor::useProjectKey() {
-    const auto k = projectKey();
+    const auto& scales = host.song.song().scales;
+    const auto k = scales.empty() ? host.song.base() : std::optional(scales.front().what); // not the one at the cursor, or the chords would change as the song plays
     if (!untouched || !k) return;
     chords::Set fresh {}; chords::fillFromKey(fresh, 36, *k, false);
     if (fresh != sets[0]) { sets[0] = fresh; publish(); }
 }
 void PadProcessor::update() {
-    if (host.key.connected()) { sharedKey = pack(host.key.read()); useProjectKey(); }
+    if (host.song.project.connected()) { host.song.poll(); useProjectKey(); }
     if (heardChord.exchange(false)) {
         chords::Notes n; { const SpinLock::ScopedLockType l(lock); n = learned; }
         const int k = learningKey.exchange(-1);
@@ -160,7 +161,7 @@ void PadProcessor::getStateInformation(MemoryBlock& data) {
     XmlElement xml("ChordPads");
     xml.setAttribute("version", 1); xml.setAttribute("first", first); xml.setAttribute("selected", selected);
     for (auto* p : parameters) xml.setAttribute(p->paramID, double(p->convertFrom0to1(p->getValue())));
-    if (const auto k = projectKey()) xml.setAttribute("projectKey", String(notes::keyText(*k)));
+    host.song.save(xml);
     for (int i = 0; i < chords::setCount; ++i) {
         const auto text = toText(sets[size_t(i)]);
         if (text.isEmpty() && names[size_t(i)].isEmpty()) continue;
@@ -173,7 +174,7 @@ void PadProcessor::setStateInformation(const void* data, int size) {
     if (!xml || !xml->hasTagName("ChordPads")) return;
     for (auto* p : parameters) p->setValueNotifyingHost(xml->hasAttribute(p->paramID) ? p->convertTo0to1(float(xml->getDoubleAttribute(p->paramID))) : p->getDefaultValue());
     first = jlimit(0, 96, xml->getIntAttribute("first", 36) / 12 * 12); selected = jlimit(0, 127, xml->getIntAttribute("selected", 36));
-    if (notes::Scale k; notes::readKey(xml->getStringAttribute("projectKey").toRawUTF8(), k)) sharedKey = pack(k);
+    host.song.load(*xml);
     sets = {}; for (auto& n : names) n = {};
     for (auto* e : xml->getChildWithTagNameIterator("Set")) if (const int n = e->getIntAttribute("number") - 1; n >= 0 && n < chords::setCount) { names[size_t(n)] = e->getStringAttribute("name"); sets[size_t(n)] = fromText(e->getStringAttribute("chords")); }
     untouched = false;
