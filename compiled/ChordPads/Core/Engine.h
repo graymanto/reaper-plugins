@@ -1,5 +1,5 @@
 #pragma once
-#include "Chords.h"
+#include "../../Shared/Chords.h"
 
 namespace chords {
 struct Settings {

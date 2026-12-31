@@ -44,9 +44,7 @@ Not in a fixed order yet. "Also" marks suggestions added while writing these dow
 - [x] **Plugin browser and chain editor**. Fuzzy search over plugins and saved chains, with favourites, tags, newest and most used. The chain as connected nodes with its parallel paths, quick controls, trying a plugin before keeping it, replacing in place, and levels between steps. Version 0.1. See the [guide](docs/ChainEditor.md).
 - [x] **MIDI library**. Search by name, tag, key or chords. Plays in the project's tempo and key, drags into the song, tags several files at a time, saves the selected MIDI, splits files into parts, and lists the same part in other keys once. Comes with a starter library of 304 files. Version 0.1. See the [guide](docs/MIDILibrary.md).
 - [x] **Chord pads**. One VST3: a chord on any key, with 32 kinds, voicings and bass notes, or learned by playing it. Suggests what could come next, keeps the hands still between chords, holds eight sets for each song, and writes the chords into the item. Shares the project's key with Note FX. Version 0.1. See the [guide](compiled/ChordPads/README.md).
-- [ ] **Rhythm patterns**. While a note or chord is held, plays a pattern with it, so one note a bar becomes a strummed guitar part or a bass line.
-  - Works after chords and strum in Note FX.
-  - Also: steps that choose which notes of the chord sound (root, fifth, top, all), up and down strokes, accents, mutes and note lengths; a library by style; patterns chosen by key or by song section; fills at the end of a phrase.
+- [x] **Rhythm patterns**. One VST3: hold a chord and it plays, with 46 strumming, picking, bass and keyboard patterns, or your own. Can finger the chord as on a guitar, swing, play fills, switch patterns by key or automation, and write the notes into the item. Version 0.1. See the [guide](compiled/RhythmPatterns/README.md).
 - [ ] **Scales over time**. The Note FX scale module follows a different scale every few bars.
   - Also: one chord and scale track for the project, shared by Chord pads, Rhythm patterns, the scale module and `Key_Sync.lua`; scales suggested from the chords.
 
@@ -59,4 +57,4 @@ Chord pads, Rhythm patterns and Scales over time belong together: chords, then s
 - Bitwig Grid-style modular.
 - Polyphonic per-voice modulation.
 
-Next: Rhythm patterns.
+Next: Scales over time.

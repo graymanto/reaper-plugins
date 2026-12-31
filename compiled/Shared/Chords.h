@@ -1,5 +1,5 @@
 #pragma once
-#include "../../Shared/Scale.h"
+#include "Scale.h"
 #include <bit>
 #include <cmath>
 #include <optional>
@@ -133,8 +133,8 @@ inline std::optional<Named> identify(const Notes& n) {
             for (int i = 0; i < types[size_t(t)].count; ++i) want |= 1u << ((root + types[size_t(t)].steps[size_t(i)]) % 12);
             const unsigned missing = want & ~mask, extra = mask & ~want;
             const unsigned fifthOf = 1u << ((root + 7) % 12);
-            // A missing fifth is common. A bass that isn't in the chord is a slash chord.
-            double score = -3.0 * std::popcount(missing & ~fifthOf) - .8 * std::popcount(missing & fifthOf) - 3.0 * std::popcount(extra & ~(1u << low)) - 1.6 * std::popcount(extra & (1u << low)) + (root == low ? 1.0 : 0.0) - t * .005;
+            // A missing fifth is common, but a full chord upside down is likelier. A bass that isn't in the chord is a slash chord.
+            double score = -3.0 * std::popcount(missing & ~fifthOf) - 1.1 * std::popcount(missing & fifthOf) - 3.0 * std::popcount(extra & ~(1u << low)) - 1.6 * std::popcount(extra & (1u << low)) + (root == low ? 1.0 : 0.0) - t * .005;
             if (score > most) { most = score; best = Named { root, t, root == low ? -1 : low }; }
         }
     }
