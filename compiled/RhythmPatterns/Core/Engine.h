@@ -1,9 +1,8 @@
 #pragma once
 #include "Pattern.h"
 
-// Plays a pattern with whatever chord is held. What it plays depends only on the place in the song and the chord, so a render from any bar is the same.
+// Plays a pattern with whatever note or chord is held. What it plays depends only on the place in the song and those notes, so a render from any bar is the same.
 namespace rhythm {
-using chords::Notes;
 struct Event { int at; std::uint8_t status, a, b; };
 struct Transport { bool playing = false; double beat = 0, tempo = 120, barStart = 0, barLength = 4; };
 
@@ -16,6 +15,9 @@ struct Settings {
     int fillEvery = 0, fill = 1;// in the last of this many bars, this pattern plays instead
     int keysFrom = -1;          // eight keys from here choose the pattern, or -1
     int channel = -1;           // the one to listen to, or -1 for all
+    bool line = false;          // one note at a time: the last one played, or the root if that was a chord
+    Follow follow;              // where a line's thirds, sixths and so on come from
+    double noteLength = 1;      // for a line. Above 1, notes run into the next step, so a mono synth slides
 };
 using Patterns = std::array<Pattern, patternCount>;
 
@@ -26,6 +28,7 @@ public:
     int shownPattern() const { return playingPattern; }
     int shownStep() const { return held.count ? playingStep : -1; }
     const Notes& chord() const { return held; }
+    const Lead& lead() const { return following; }   // what a line plays from
     int keyed() const { return keyPattern; }        // chosen by a key, or -1
 
     // Calls out(sample, status, a, b) in time order. Input must be in time order too.
@@ -39,13 +42,14 @@ public:
             if (!anyDown()) held = {}; // a chord that carries on by itself ends with the song
         }
         if (s.on != wasOn) { silence(0, out); unpassAll(0, out); wasOn = s.on; held = {}; fingers = {}; gathering = settling = pedal = false; }
+        if (s.line != seen.line) { silence(0, out); revoice(s); } // the other patterns, with the notes that are down
         if (s.pattern != seenPattern) { seenPattern = s.pattern; keyPattern = -1; } // whichever was chosen last
         const double start = t.playing ? t.beat : clock, end = start + samples * per;
         double from = expected;
         const auto sampleOf = [&](double beat) { return std::max(0, int(std::ceil((beat - start) / per - 1e-4))); };
         barStart = t.playing ? t.barStart : origin; barLength = std::max(.25, t.barLength);
-        if (!s.latch && !pedal) dropReleased(0, start, out);
-        if (held.count && !gathering && (seenGuitar != s.guitar || seenBass != s.bassOctave)) revoice(s);
+        if (!s.latch && !pedal) dropReleased(s, 0, start, out);
+        if (held.count && !gathering && !(seen == Shape { s.line, s.guitar, s.bassOctave, s.follow })) revoice(s);
 
         int next = 0, time = 0;
         for (;;) {
@@ -72,6 +76,7 @@ public:
     template <class Out> void silence(int at, Out&& out) { waitCount = 0; while (soundCount) stopSound(soundCount - 1, at, out); }
 
 private:
+    struct Shape { bool line = false, guitar = false; int octave = 0; Follow follow; bool operator==(const Shape&) const = default; };
     struct Hit { int pattern = 0; long long step = 0; double beat = 0; };
     struct Sound { std::uint8_t channel = 0, pitch = 0, velocity = 0; double start = 0, end = 0; };
 
@@ -119,13 +124,13 @@ private:
     template <class Out> void strike(const Settings& s, const Pattern& p, long long step, int index, double now, bool onlyNew, int row, int at, Out& out) {
         const auto& cells = p.steps[size_t(index)]; const auto& cell = cells.rows[size_t(row)];
         const double z = zero(s, p), until = startOf(s, p, z, step + cell.length);
-        const double end = cell.muted ? now + .045 * perSecond : until;
+        const double end = cell.muted ? now + .045 * perSecond : !s.line ? until : s.noteLength <= 1 ? now + (until - now) * s.noteLength : until + (s.noteLength - 1) * rates[p.rate].beats;
         if (end <= now) return;
         const long long place = std::llround(startOf(s, p, z, step) * 960); // the same however the step was counted
         const double late = s.human * .014 * random(place, 1) * perSecond;
         const int level = int(std::lround(velocity * cells.level * .01 * (cell.muted ? .6 : 1) * (1 + s.human * .3 * (random(place, 2) - .5))));
         Notes n;
-        if (row == all) { n = voices.every; if (voices.guitar && cells.stroke == up) { Notes top; for (int i = std::max(0, n.count - 4); i < n.count; ++i) top.add(n.pitch[size_t(i)]); n = top; } } // an upstroke catches the thin strings
+        if (row == all && !s.line) { n = voices.every; if (voices.guitar && cells.stroke == up) { Notes top; for (int i = std::max(0, n.count - 4); i < n.count; ++i) top.add(n.pitch[size_t(i)]); n = top; } } // an upstroke catches the thin strings
         else if (voices.pitch[size_t(row)] >= 0) n.add(voices.pitch[size_t(row)]);
         const double gap = cells.stroke == together || n.count < 2 ? 0 : s.strum * perSecond / double(std::max(3, n.count - 1));
         for (int i = 0; i < n.count; ++i) {
@@ -139,14 +144,18 @@ private:
     }
     template <class Out> void fire(const Settings& s, const Patterns& patterns, const Hit& hit, int at, Out& out) {
         const auto& p = patterns[size_t(hit.pattern)]; const int index = int(hit.step - floorDiv(hit.step, p.length) * p.length);
-        playingPattern = hit.pattern; playingStep = index;
+        playingPattern = hit.pattern; playingStep = index; resume = false;
         for (int row = 0; row < rowCount; ++row) if (p.steps[size_t(index)].rows[size_t(row)].length) strike(s, p, hit.step, index, hit.beat, false, row, at, out);
     }
     // Another chord: notes that aren't in it stop, and blocks that should be sounding now go on with the new one. That also catches a chord played a little late.
     template <class Out> void change(const Settings& s, const Patterns& patterns, int at, double now, double from, Out& out) {
         if (gathering && group.count > 1) held = group; // a new chord, even if fingers are still on the last one
+        const bool lifted = !gathering; const auto was = following;
         gathering = settling = false;
         revoice(s);
+        if (s.line && lifted && following == was && !resume) return; // an older key went up, and the line goes on as it was
+        resume = false;
+        if (s.line && following.pitch != was.pitch) silence(at, out);
         for (int i = waitCount; --i >= 0;) if (!allowed(waits[size_t(i)].pitch)) waits[size_t(i)] = waits[size_t(--waitCount)];
         for (int i = soundCount; --i >= 0;) if (!allowed(sounds[size_t(i)].pitch)) stopSound(i, at, out);
         if (!s.on || !held.count) return;
@@ -165,7 +174,13 @@ private:
     bool allowed(int pitch) const { if (voices.every.has(pitch)) return true; for (int p : voices.pitch) if (p == pitch) return true; return false; }
     bool isWaiting(int pitch) const { for (int i = 0; i < waitCount; ++i) if (waits[size_t(i)].pitch == pitch) return true; return false; }
     bool isSounding(int pitch) const { for (int i = 0; i < soundCount; ++i) if (sounds[size_t(i)].pitch == pitch) return true; return isWaiting(pitch); }
-    void revoice(const Settings& s) { voices = voicesOf(held, s.guitar, s.bassOctave); seenGuitar = s.guitar; seenBass = s.bassOctave; }
+    void revoice(const Settings& s) { following = s.line ? newest() : Lead {}; voices = s.line ? voicesOf(following, s.follow, s.bassOctave) : voicesOf(held, s.guitar, s.bassOctave); seen = { s.line, s.guitar, s.bassOctave, s.follow }; }
+    // As on a mono synth, the last key wins, and letting go of it brings back the one before.
+    Lead newest() const {
+        int last = 0; for (int p : held) last = std::max(last, played[size_t(p)]);
+        Notes n; for (int p : held) if (played[size_t(p)] == last) n.add(p);
+        return leadOf(n);
+    }
 
     template <class Out> void begin(const Sound& w, int at, Out& out) {
         for (int i = 0; i < soundCount; ++i) if (auto& s = sounds[size_t(i)]; s.pitch == w.pitch && s.channel == w.channel && std::abs(s.start - w.start) < 1e-9) { s.end = std::max(s.end, w.end); return; } // two rows with the same note
@@ -188,34 +203,37 @@ private:
             const bool fresh = !anyDown();
             if (fresh) { held = {}; from = now - per; if (!wasPlaying) origin = barStart = from; }
             if (!gathering) { chordAt = fresh || s.withChord ? now - per : chordAt; if (s.withChord) from = chordAt; }
-            fingers[size_t(pitch)] = true; held.add(pitch); channel = ch; velocity = fresh ? e.b : std::max<int>(gathering ? velocity : 0, e.b);
+            fingers[size_t(pitch)] = true; channel = ch; velocity = fresh ? e.b : std::max<int>(gathering ? velocity : 0, e.b);
             const double sliver = std::max(per, .002); // of a beat, for rounding
             // The notes of a chord played by hand never come at quite the same time, so wait a moment for the rest. Those from an item do, and mustn't be late for a step on this very sample.
-            if (!gathering) { gathering = true; settling = false; if (fresh || now < groupAt || now - groupAt > .05 * perSecond) { group = {}; groupAt = now; } gathered = s.withChord || !wasPlaying ? now + .012 * perSecond : std::abs(now - nextStep(s, patterns, now - sliver)) <= sliver ? now : now + .012 * perSecond; }
-            group.add(pitch);
+            if (!gathering) { gathering = true; settling = false; if (fresh || now < groupAt || now - groupAt > .05 * perSecond) { group = {}; groupAt = now; ++groups; } gathered = s.withChord || !wasPlaying ? now + .012 * perSecond : std::abs(now - nextStep(s, patterns, now - sliver)) <= sliver ? now : now + .012 * perSecond; }
+            if (s.line && (s.latch || pedal)) { Notes left; for (int p : held) if (fingers[size_t(p)] || group.has(p)) left.add(p); held = left; } // or a long run would fill it up
+            held.add(pitch); group.add(pitch); played[size_t(pitch)] = groups;
             return;
         }
-        if (note) { fingers[size_t(pitch)] = false; if (!s.latch && !pedal) dropReleased(at, now, out); return; }
-        if (kind == 0xb0 && e.a == 64 && s.on) { pedal = e.b >= 64; if (!pedal && !s.latch) dropReleased(at, now, out); return; }
+        if (note) { fingers[size_t(pitch)] = false; if (!s.latch && !pedal) dropReleased(s, at, now, out); return; }
+        if (kind == 0xb0 && e.a == 64 && s.on) { pedal = e.b >= 64; if (!pedal && !s.latch) dropReleased(s, at, now, out); return; }
         if (kind == 0xb0 && (e.a == 120 || e.a == 123)) { held = {}; fingers = {}; gathering = settling = pedal = false; silence(at, out); unpassAll(at, out); }
         if (kind == 0xa0 && s.on && !through) return;
         out(at, int(e.status), int(e.a), int(e.b));
     }
     double nextStep(const Settings& s, const Patterns& patterns, double from) const { Hit hit; return find(s, patterns, from, from + 8, hit) ? hit.beat : from + 1e9; }
     bool anyDown() const { for (int p : held) if (fingers[size_t(p)]) return true; return false; }
-    template <class Out> void dropReleased(int at, double now, Out& out) {
+    template <class Out> void dropReleased(const Settings& s, int at, double now, Out& out) {
         Notes left; for (int p : held) if (fingers[size_t(p)]) left.add(p);
         if (left.count == held.count) return;
         held = left;
-        if (!held.count) { gathering = settling = false; silence(at, out); }
+        if (!held.count) { gathering = settling = false; following = {}; silence(at, out); }
         else if (!gathering) { settling = true; settled = now + .06 * perSecond; } // fingers rarely lift together. What is left only counts as a chord if it stays
+        if (held.count && s.line && !gathering && !following.chord) if (const auto was = following; !(newest() == was)) { silence(at, out); revoice(s); resume = true; } // a line's next step plays the key before at once
     }
     template <class Out> void unpassAll(int at, Out& out) { for (int c = 0; c < 16; ++c) for (int p = 0; p < 128; ++p) if (passed[size_t(c)][size_t(p)]) { passed[size_t(c)][size_t(p)] = false; out(at, 0x80 | c, p, 0); } }
 
     double sampleRate = 48000, expected = 0, origin = 0, barStart = 0, barLength = 4, perSecond = 2, gathered = 0, groupAt = 0, settled = 0, chordAt = 0, clock = 0;
-    bool wasPlaying = false, wasOn = true, pedal = false, gathering = false, settling = false, seenGuitar = false;
-    int seenBass = 0, seenPattern = 0, channel = 0, velocity = 100, keyPattern = -1, playingPattern = 0, playingStep = -1;
-    Notes held, group; Voices voices;
+    bool wasPlaying = false, wasOn = true, pedal = false, gathering = false, settling = false, resume = false; // resume: the key before is back, and hasn't played yet
+    int groups = 0, seenPattern = 0, channel = 0, velocity = 100, keyPattern = -1, playingPattern = 0, playingStep = -1;
+    Notes held, group; Voices voices; Lead following; Shape seen;
+    std::array<int, 128> played {}; // the group each key was last played in
     std::array<bool, 128> fingers {};
     std::array<std::array<bool, 128>, 16> passed {};
     std::array<Sound, 128> sounds {}, waits {}; int soundCount = 0, waitCount = 0;

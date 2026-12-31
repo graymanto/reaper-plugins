@@ -8,23 +8,31 @@ void drawSmall(Graphics& g, Rectangle<float> r, const rhythm::Pattern& p, float 
     if (!rows) return;
     const float w = r.getWidth() / float(p.length), h = jmin(7.f, r.getHeight() / float(rows)); const float top = r.getCentreY() - h * float(rows) / 2;
     for (int row = 0; row < rhythm::rowCount; ++row) for (int s = 0; s < p.length; ++s) if (const auto& c = p.steps[size_t(s)].rows[size_t(row)]; c.length) {
-        g.setColour(rowColour(row).withAlpha(alpha * (c.muted ? .35f : jlimit(.45f, 1.f, float(p.steps[size_t(s)].level) / 115.f))));
+        g.setColour(rowColour(row, p.line).withAlpha(alpha * (c.muted ? .35f : jlimit(.45f, 1.f, float(p.steps[size_t(s)].level) / 115.f))));
         g.fillRoundedRectangle(r.getX() + w * float(s) + .5f, top + h * float(used[size_t(row)]) + .5f, w * float(jmin<int>(c.length, p.length - s)) - 1, jmax(1.5f, h - 1), 1);
     }
 }
 
 LibraryPanel::LibraryPanel(RhythmProcessor& p) : processor(p) {
-    for (const auto& w : rhythm::library) styles.addIfNotAlreadyThere(w.style);
-    style.addItemList(styles, 1); style.addSeparator(); style.addItem("Saved by you", styles.size() + 1); style.setSelectedId(1, dontSendNotification);
     style.setTooltip("Which patterns to show"); style.onChange = [this] { fill(); view.setViewPosition(0, 0); };
     save.setTooltip("Keep the pattern you're working on, for any project"); save.onClick = [this] { if (onSave) onSave(); };
     view.setViewedComponent(&list, false); view.setScrollBarsShown(true, false); view.setScrollBarThickness(8);
     for (auto* c : std::initializer_list<Component*> { &style, &save, &view }) addAndMakeVisible(c);
-    fill();
+    showStyles();
+}
+void LibraryPanel::showStyles() {
+    line = processor.isLine(); styles.clear();
+    const auto add = [this](const auto& all) { for (const auto& w : all) styles.addIfNotAlreadyThere(w.style); };
+    if (line) add(rhythm::lines); else add(rhythm::library);
+    style.clear(dontSendNotification); style.addItemList(styles, 1); style.addSeparator(); style.addItem("Saved by you", styles.size() + 1); style.setSelectedId(1, dontSendNotification);
+    fill(); view.setViewPosition(0, 0);
 }
 void LibraryPanel::fill() {
     entries.clear();
-    if (const int n = style.getSelectedId() - 1; n < styles.size()) { for (const auto& w : rhythm::library) if (styles[n] == w.style) entries.push_back({ w.name, rhythm::read(w.rate, w.rows), {} }); }
+    if (const int n = style.getSelectedId() - 1; n < styles.size()) {
+        const auto add = [&](const auto& all) { for (const auto& w : all) if (styles[n] == w.style) entries.push_back({ w.name, rhythm::read(w.rate, w.rows, line), {} }); };
+        if (line) add(rhythm::lines); else add(rhythm::library);
+    }
     else if (const auto folder = processor.patternsFolder(); folder != File()) {
         auto files = folder.findChildFiles(File::findFiles, false, "*.rhythm"); files.sort();
         for (const auto& f : files) if (f.getSize() < 65536) entries.push_back({ f.getFileNameWithoutExtension(), rhythm::readSaved(f.loadFileAsString().toStdString()), f });
@@ -32,7 +40,7 @@ void LibraryPanel::fill() {
     resized(); list.repaint();
 }
 void LibraryPanel::reload() { if (style.getSelectedId() == styles.size() + 1) fill(); else style.setSelectedId(styles.size() + 1); }
-void LibraryPanel::use(const Entry& e) { if (e.pattern.empty()) { if (onProblem) onProblem("There is no pattern in that file"); return; } processor.change(e.pattern, "Rhythm Patterns: Load pattern", e.name); }
+void LibraryPanel::use(const Entry& e) { if (e.pattern.empty() || e.pattern.line != processor.isLine()) { if (onProblem) onProblem(e.pattern.empty() ? "There is no pattern in that file" : e.pattern.line ? "That pattern is for one note" : "That pattern is for chords"); return; } processor.change(e.pattern, "Rhythm Patterns: Load pattern", e.name); }
 void LibraryPanel::resized() {
     auto r = getLocalBounds(), line = r.removeFromTop(26); r.removeFromTop(8);
     save.setBounds(line.removeFromRight(68)); line.removeFromRight(6); style.setBounds(line);

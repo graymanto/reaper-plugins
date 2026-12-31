@@ -7,6 +7,7 @@ public:
     explicit LibraryPanel(RhythmProcessor&);
     void resized() override;
     void reload();                                  // after saving one
+    void tick() { if (line != processor.isLine()) showStyles(); }
     std::function<void()> onSave;
     std::function<void(const juce::String&)> onProblem;
     struct Entry { juce::String name; rhythm::Pattern pattern; juce::File file; };
@@ -26,6 +27,8 @@ private:
     };
     static constexpr int high = 46;
     void fill();
+    void showStyles();                                   // the styles for this mode
+    bool line = false;
     RhythmProcessor& processor;
     juce::TextButton save { "Save..." };
     juce::Viewport view;

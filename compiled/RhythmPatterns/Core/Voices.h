@@ -3,6 +3,7 @@
 
 // Which note each row of a pattern plays, for the chord that is held.
 namespace rhythm {
+using chords::Notes;
 enum Row { all, note6, note5, note4, note3, note2, note1, octave, fifth, bass, rowCount }; // from the top of the grid down
 inline constexpr const char* rowNames[] { "All notes", "6", "5", "4", "3", "2", "1", "Octave", "Fifth", "Root" };
 
@@ -44,14 +45,20 @@ inline std::array<int, 6> guitarShape(int root, unsigned mask, bool majorThird) 
     return e <= a ? build(0, e) : build(1, a);
 }
 
-inline Voices voicesOf(const chords::Notes& held, bool guitar, int bassOctave) {
+// What to call sorted notes. A minor seventh upside down has the notes of a sixth, and is much more common. A bass note well below the rest settles it.
+inline std::optional<chords::Named> named(const Notes& notes) {
+    auto n = chords::identify(notes);
+    if (n && (n->type == chords::six || n->type == chords::min6) && (notes.count < 2 || notes.pitch[1] - notes.pitch[0] < 7)) { n->type = n->type == chords::six ? chords::min7 : chords::halfDim; n->root = (n->root + 9) % 12; }
+    return n;
+}
+inline int rootOf(const Notes& notes) { const auto n = named(notes); return n ? n->root : notes.pitch[0] % 12; }
+
+inline Voices voicesOf(const Notes& held, bool guitar, int bassOctave) {
     Voices v;
     if (held.count == 0) return v;
     auto notes = held; notes.sort();
     v.mask = notes.mask();
-    auto named = chords::identify(notes);
-    // A minor seventh upside down has the notes of a sixth, and is much more common. A bass note well below the rest settles it.
-    if (named && (named->type == chords::six || named->type == chords::min6) && (notes.count < 2 || notes.pitch[1] - notes.pitch[0] < 7)) { named->type = named->type == chords::six ? chords::min7 : chords::halfDim; named->root = (named->root + 9) % 12; }
+    const auto named = rhythm::named(notes);
     const int root = named ? named->root : notes.pitch[0] % 12;
     int up = 7; // the fifth of this chord, flat in a diminished one
     if (named) { bool plain = false; for (int i = 0; i < chords::types[size_t(named->type)].count; ++i) plain = plain || chords::types[size_t(named->type)].steps[size_t(i)] == 7;

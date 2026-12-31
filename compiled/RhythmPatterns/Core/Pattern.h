@@ -1,5 +1,5 @@
 #pragma once
-#include "Voices.h"
+#include "Line.h"
 #include <cstring>
 #include <string_view>
 
@@ -16,6 +16,7 @@ inline constexpr int rateCount = int(std::size(rates));
 struct Pattern {
     std::array<Step, maxSteps> steps {};
     int length = 16, rate = 1;
+    bool line = false; // for one note, so its rows are those in Line.h
     bool operator==(const Pattern&) const = default;
     double beats() const { return length * rates[rate].beats; }
     bool empty() const { for (const auto& s : steps) for (const auto& c : s.rows) if (c.length) return false; return true; }
@@ -42,25 +43,26 @@ struct Pattern {
 };
 
 // Patterns are written as they look: x starts a note, - carries it on, m is a muted one. Rows: A all, 1 to 6, O octave, F fifth, R root,
-// S strokes (d and u), and L levels, 1 to 9, where 6 is as played.
+// S strokes (d and u), and L levels, 1 to 9, where 6 is as played. Those for one note have 8 for the octave, 7 to 2, 1 for the note itself,
+// f for the fifth below and b for the octave below.
 struct Written { const char* style; const char* name; int rate; const char* rows; };
-inline constexpr char rowLetters[] = "A654321OFR";
-inline Pattern read(int rate, std::string_view text) {
-    Pattern p; p.rate = rate; p.length = 1;
+inline constexpr char rowLetters[] = "A654321OFR", lineLetters[] = "87654321fb";
+inline Pattern read(int rate, std::string_view text, bool line = false) {
+    Pattern p; p.rate = rate; p.length = 1; p.line = line; const char* letters = line ? lineLetters : rowLetters;
     while (!text.empty()) {
         const auto end = text.find(' '); const auto word = text.substr(0, end);
         text = end == std::string_view::npos ? std::string_view() : text.substr(end + 1);
         if (word.size() < 3 || word[1] != ':') continue;
         const auto body = word.substr(2, maxSteps);
         p.length = std::max(p.length, int(body.size()));
-        const char* at = std::strchr(rowLetters, word[0]);
+        const char* at = std::strchr(letters, word[0]);
         int open = -1;
         for (int i = 0; i < int(body.size()); ++i) {
             const char c = body[size_t(i)]; auto& s = p.steps[size_t(i)];
             if (word[0] == 'S') s.stroke = c == 'd' ? down : c == 'u' ? up : together;
             else if (word[0] == 'L') { if (c >= '1' && c <= '9') s.level = c == '6' ? 100 : (c - '0') * 100 / 6; }
             else if (at && word[0]) {
-                const size_t row = size_t(at - rowLetters);
+                const size_t row = size_t(at - letters);
                 if (c == 'x' || c == 'm') { s.rows[row] = { 1, c == 'm' }; open = i; }
                 else if (c == '-' && open >= 0) ++p.steps[size_t(open)].rows[row].length;
                 else open = -1;
@@ -72,11 +74,11 @@ inline Pattern read(int rate, std::string_view text) {
 }
 // For saving: every step, even those past the end, then the step's size, the length, and exact levels.
 inline std::string write(const Pattern& p) {
-    std::string out, strokes;
+    std::string out = p.line ? "line " : "", strokes;
     for (int r = 0; r < rowCount; ++r) {
         std::string body(size_t(maxSteps), '.'); bool any = false;
         for (int i = 0; i < maxSteps; ++i) if (const auto& c = p.steps[size_t(i)].rows[size_t(r)]; c.length) { any = true; body[size_t(i)] = c.muted ? 'm' : 'x'; for (int k = 1; k < c.length && i + k < maxSteps; ++k) body[size_t(i + k)] = '-'; }
-        if (any) out += std::string(1, rowLetters[r]) + ":" + body + " ";
+        if (any) out += std::string(1, (p.line ? lineLetters : rowLetters)[r]) + ":" + body + " ";
     }
     for (const auto& s : p.steps) strokes += ".du"[s.stroke];
     out += "S:" + strokes + " =" + std::to_string(p.rate) + "," + std::to_string(p.length);
@@ -85,7 +87,7 @@ inline std::string write(const Pattern& p) {
 }
 inline Pattern readSaved(const std::string& text) {
     const auto at = text.find('=');
-    auto p = read(1, std::string_view(text).substr(0, at));
+    auto p = read(1, std::string_view(text).substr(0, at), text.starts_with("line "));
     if (at == std::string::npos) return p;
     const char* c = text.c_str() + at + 1;
     for (int n = -2; *c && n < maxSteps; ++n) {
@@ -147,4 +149,60 @@ inline constexpr Written library[] {
     { "World", "Tango", 0, "R:x--xx-x- A:x..xx.x. L:8..67.6." },
 };
 inline constexpr int libraryCount = int(std::size(library));
+
+inline constexpr Written lines[] {
+    { "Bass", "Root eighths", 0, "1:xxxxxxxx L:75657565" },
+    { "Bass", "Root and fifth", 0, "1:x-..x-.. f:..x-..x- L:7.5.6.5." },
+    { "Bass", "Octaves", 0, "1:x.x.x.x. 8:.x.x.x.x L:75757575" },
+    { "Bass", "Tresillo", 1, "1:x--x--x-x--x--x- L:7..6..6.7..6..6." },
+    { "Bass", "Off the beat", 1, "1:..x-..x-..x-..x- L:..7...6...7...6." },
+    { "Bass", "Gallop", 1, "1:x-xxx-xxx-xxx-xx L:7.557.557.557.55" },
+    { "Bass", "Disco", 1, "1:x-x...x-x...x-x. 8:....x-....x-.... L:7.5.6.5.7.6.5.5." },
+    { "Bass", "Funk", 1, "1:x..x..x...x.x... 8:....m..x.....m.. 7:..............x. L:8..55.67..6.75.5" },
+    { "Bass", "Soul", 1, "1:x--.x.x-....x-.. 5:........x-....x. 6:..........x-.... L:7...5.6.6.5.7.5." },
+    { "Bass", "Boogie", 0, "1:x....... 3:.x.....x 5:..x...x. 6:...x.x.. 7:....x... L:75657565" },
+    { "Bass", "Walking up", 5, "1:x... 3:.x.. 5:..x. 6:...x L:7566" },
+    { "Bass", "Walking down", 5, "8:x... 7:.x.. 6:..x. 5:...x L:7566" },
+    { "Bass", "Reggae", 1, "1:....x-x...x-..x- 5:............x-.. L:....7.5...6.5.5." },
+    { "Bass", "Dub", 1, "1:x-----..x-..x-.. f:......x-........ 7:..............x- L:8.....5.6...5.5." },
+    { "Bass", "Waltz", 0, "1:x-.... 5:..x-.. 3:....x- L:7.5.5." },
+    { "Bass", "Shuffle", 2, "1:x-xx-xx-x..x 5:.........x-. L:7.56.57.56.5" },
+    { "Bass", "One long note", 0, "1:x-------" },
+    { "Electronic", "Rolling", 1, "1:.xxx.xxx.xxx.xxx L:.657.657.657.657" },
+    { "Electronic", "Rolling octaves", 1, "1:..xx..xx..xx..xx b:.x...x...x...x.. L:.756.756.756.756" },
+    { "Electronic", "Acid", 1, "1:x.xx..x.x..x..x. 8:....x........x.. 3:..........x..... 7:.......x.......x L:8.558.556.656855" },
+    { "Electronic", "Acid climb", 1, "1:xx.x..x.xx.x.... 8:..x.......x..... 4:............x... 5:.............x.. 7:..............x. L:7585..6.7585567." },
+    { "Electronic", "Electro", 1, "1:x..x..x.x..x.... b:............x.x. L:8..5..6.7..56.5." },
+    { "Electronic", "Synthwave", 1, "1:xxxxxxxxxxxxxxxx L:7565756575657565" },
+    { "Electronic", "Synthwave octaves", 1, "1:x.x.x.x.x.x.x.x. 8:.x.x.x.x.x.x.x.x L:7565756575657565" },
+    { "Electronic", "Garage", 1, "1:x..x......x..... 8:.......x........ 7:.............x.. L:8..5...6..7..5.." },
+    { "Electronic", "Half time", 1, "1:x-----....x-.... b:............x--- L:8.........6.7..." },
+    { "Electronic", "Wobble", 2, "1:x-xx-xx-xx-x L:7.57.57.57.5" },
+    { "Plucks", "Off the beat", 1, "1:..x...x...x...x. L:..7...6...7...6." },
+    { "Plucks", "Dotted", 1, "1:x..x..x..x..x..x L:7..6..6..7..6..5" },
+    { "Plucks", "Dotted octaves", 1, "1:x.....x.....x... 8:...x.....x.....x L:7..5..6..5..6..5" },
+    { "Plucks", "Tropical", 1, "1:x.....x....x.... 5:...x..........x. 8:........x....... L:7..6..5.7..5..6." },
+    { "Plucks", "Cascade", 1, "8:x...x...x...x... 7:.x...x...x...x.. 5:..x...x...x...x. 3:...x...x...x...x L:7555655575556555" },
+    { "Plucks", "Up and down", 0, "1:x....... 3:.x.....x 5:..x...x. 7:...x.x.. 8:....x... L:75657565" },
+    { "Plucks", "Marimba", 1, "1:x..x..x...x..x.. 5:..x..x..x...x..x L:7.56.56.7.565.55" },
+    { "Plucks", "Music box", 0, "1:x....... 5:.x.x.x.x 8:..x...x. 3:....x... L:75657565" },
+    { "Plucks", "Question", 1, "1:x.x........x.... 3:...x............ 5:.....x.......... 4:........x....... 2:.........x...... L:7.55.7..655.6..." },
+    { "Pulses", "Quarter notes", 5, "1:xxxx L:7565" },
+    { "Pulses", "Sixteenths", 1, "1:xxxxxxxxxxxxxxxx L:8446744684467446" },
+    { "Pulses", "Triplets", 2, "1:xxxxxxxxxxxx L:755655755655" },
+    { "Pulses", "Gated", 1, "1:x.xx.xx.x.xx.xxx L:7.56.56.7.56.565" },
+    { "Pulses", "Three against four", 1, "1:x--x--x--x--x--- L:7..6..6..7..6..." },
+    { "Pulses", "Five in eight", 0, "1:x.xx.xx. L:7.56.56." },
+    { "Pulses", "Seven in sixteen", 1, "1:x..x.x.x..x.x.x. L:7..6.5.6..6.5.5." },
+    { "Pulses", "Getting faster", 1, "1:x---x---x-x-xxxx L:5...6...6.7.7788" },
+    { "Pulses", "Ratchet", 4, "1:x---x---x-x-x---x---x---xxxxx--- L:7...5...6.5.6...7...5...64556..." },
+    { "Sequences", "Berlin", 1, "1:x..x...x 5:.x...x.. 8:..x...x. 7:....x... L:75567556" },
+    { "Sequences", "Berlin two bars", 0, "1:x..x..x.x..x..x. 5:.x..x....x..x... 8:..x..x....x..... 7:.......x.....x.. 3:...............x L:7556556575565565" },
+    { "Sequences", "Octave hops", 1, "1:x.xx.xx.x.xx.x.. 8:.x..x..x.x..x.xx L:7556556575565565" },
+    { "Sequences", "Pedal note", 1, "1:x.x.x.x.x.x.x.x. 8:.x.......x...... 7:...x.......x.... 5:.....x.......x.. 3:.......x.......x L:6756565667565656" },
+    { "Sequences", "Climb", 0, "1:x....... 2:.x...... 3:..x..... 5:...x.x.. 7:....x... 8:......x. 6:.......x L:75657565" },
+    { "Sequences", "Minimal", 1, "1:x.....x...x..... 3:...x............ 7:.............x.. L:7..5..6...5..6.." },
+    { "Sequences", "Pentatonic run", 1, "1:x.......x....... 3:.x.....x.x...... 4:..x...x...x..... 5:...x.x.....x.x.. 7:....x.......x.x. 8:...............x L:7555655575556557" },
+};
+inline constexpr int lineCount = int(std::size(lines));
 }

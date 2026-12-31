@@ -31,6 +31,7 @@ public:
 private:
     void timerCallback() override { refresh(); }
     void more();
+    void suit(bool line);                       // the words and settings for one note, or for chords
     void save();
     void say(const juce::String& words, bool good) { message = words; messageGood = good; messageUntil = juce::Time::getMillisecondCounter() + 7000; repaint(); }
     juce::Rectangle<int> body() const { return getLocalBounds().withTrimmedTop(66).withTrimmedBottom(12 + 92 + 10).reduced(14, 0); }
@@ -45,13 +46,14 @@ private:
     LibraryPanel library;
     theme::Switch on { "Patterns" };
     juce::TextButton hear { "Try it" }, write { "Write" }, dots { "..." };
-    juce::ComboBox length, rate, sound, lasts, start, fillEvery, fill, keys, channel;
-    theme::ValueBar strum, swing, human, bass;
+    juce::ComboBox length, rate, sound, lasts, start, fillEvery, fill, keys, channel, steps;
+    theme::ValueBar strum, swing, human, bass, octave, noteLength;
+    theme::Segments mode;
     juce::ButtonParameterAttachment onLink;
     std::vector<std::unique_ptr<juce::ComboBoxParameterAttachment>> choices;
     SavePrompt prompt;
     juce::String message, chordName;
     bool messageGood = true;
     juce::uint32 messageUntil = 0;
-    int seen = -1, seenNumber = -1;
+    int seen = -1, seenNumber = -1, seenLine = -1;
 };

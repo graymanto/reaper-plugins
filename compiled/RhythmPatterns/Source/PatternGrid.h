@@ -2,9 +2,9 @@
 #include "Processor.h"
 #include "../../Shared/Controls.h"
 
-inline juce::Colour rowColour(int row) { return row == rhythm::all ? theme::accent : row >= rhythm::octave ? theme::lanes[1] : theme::lanes[2]; }
+inline juce::Colour rowColour(int row, bool line) { if (line) return row == rhythm::note ? theme::accent : row > rhythm::note ? theme::lanes[1] : theme::lanes[2]; return row == rhythm::all ? theme::accent : row >= rhythm::octave ? theme::lanes[1] : theme::lanes[2]; }
 
-// The chosen pattern: a row for every note, then the strokes and how hard each step is played.
+// The chosen pattern: a row for every note, then the strokes, if it is for chords, and how hard each step is played.
 class PatternGrid final : public juce::Component, public juce::SettableTooltipClient {
 public:
     explicit PatternGrid(RhythmProcessor& p) : processor(p) { setTooltip(" "); setWantsKeyboardFocus(false); }
@@ -31,5 +31,5 @@ private:
     rhythm::Pattern before, now;
     bool changed = false;
     int seen = -1, seenNumber = -1, playing = -1;
-    chords::Notes chord; bool guitar = false; int bass = 0; rhythm::Voices voices;
+    bool guitar = false; rhythm::Voices voices;
 };

@@ -57,6 +57,7 @@ PadEditor::PadEditor(PadProcessor& p) : AudioProcessorEditor(p), pads(p), tabs(p
 PadEditor::~PadEditor() { stopTimer(); pads.hush(); pads.learn(-1); setLookAndFeel(nullptr); }
 
 void PadEditor::refresh() {
+    onLink.sendInitialUpdate(); stillLink.sendInitialUpdate(); for (auto& c : choices) c->sendInitialUpdate(); // an undo doesn't tell them
     tabs.tick(); keys.tick(); chord.tick(); next.tick(); small.tick();
     const auto k = pads.key();
     if (!root.isPopupActive()) root.setSelectedId(k ? k->root + 1 : 0, dontSendNotification);

@@ -1,4 +1,4 @@
-# Chord Pads v0.1.1
+# Chord Pads v0.1.2
 
 A VST3 for REAPER that puts a chord on any key, so one finger can play a whole progression. Put it before the instrument on a track, and before [Note FX](../NoteFX/README.md) if you use both: Note FX can then strum or arpeggiate the chords.
 

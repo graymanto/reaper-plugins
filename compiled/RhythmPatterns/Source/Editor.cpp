@@ -32,12 +32,15 @@ void PatternTabs::mouseDown(const MouseEvent& e) {
 RhythmEditor::RhythmEditor(RhythmProcessor& p) : AudioProcessorEditor(p), rhythms(p), tabs(p), grid(p), library(p),
     strum(*p.strum, "Strum", "The time a stroke takes, from the first string to the last"), swing(*p.swing, "Swing", "Plays every second step late. At 66% that is a triplet feel."),
     human(*p.human, "Human", "Small differences in time and level, the same every time you play the song"), bass(*p.bassOctave, "Bass octave", "Moves the Root, Fifth and Octave rows"),
+    octave(*p.bassOctave, "Octave", "Moves the whole line up or down"), noteLength(*p.noteLength, "Note length", "How much of its length a note is held. Lower it for plucks.\nOver 100% it runs into the next step, so a mono synth slides."),
+    mode({ "One note", "Chord" }, "One note: bass lines, plucks and other lines, from the note you hold.\nChord: strumming, picking and keyboard patterns, from the chord you hold.\nEach has its own eight patterns and library.", [&p](int n) { p.mode->beginChangeGesture(); *p.mode = n; p.mode->endChangeGesture(); }),
     onLink(*p.on, on), prompt({ "", "", "", "", "" }) {
     setLookAndFeel(&look);
     const auto choice = [this](ComboBox& box, AudioParameterChoice& parameter, const StringArray& words, const String& tip) { box.addItemList(words, 1); box.setTooltip(tip); choices.push_back(std::make_unique<ComboBoxParameterAttachment>(parameter, box)); };
     choice(sound, *p.sound, { "Notes as you play them", "Notes as on a guitar" }, "As you play them: a full stroke is the chord you hold.\nAs on a guitar: the chord is fingered on six strings, and an upstroke catches the four thinnest.");
-    choice(lasts, *p.lasts, { "Plays while held", "Plays until the next chord" }, "Until the next chord: it carries on after you let go, until the song stops.");
-    choice(start, *p.start, { "Starts with the bar", "Starts with each chord" }, "With the bar: the pattern stays in time with the song, whenever you play.\nWith each chord: it starts again at every new chord.");
+    choice(lasts, *p.lasts, { "Plays while held", "-" }, "Until the next one: it carries on after you let go, until the song stops.");
+    choice(start, *p.start, { "Starts with the bar", "-" }, "With the bar: the pattern stays in time with the song, whenever you play.\nWith each one: it starts again every time you play.");
+    choice(steps, *p.steps, { "Steps in the project's key", "Steps of a major scale", "Steps of a minor scale" }, "Where the 2nd to the 7th come from. They follow the key you set in Note FX or Chord Pads, and a chord if you hold one.\nWithout a key, or with Major or Minor, the scale starts on the note you hold.");
     StringArray every { "No fill" }, with, from { "No pattern keys" }, all { "All channels" };
     for (int b : { 2, 4, 8, 16 }) every.add("Fill every " + String(b) + " bars");
     for (int i = 1; i <= patternCount; ++i) with.add("Pattern " + String(i));
@@ -45,19 +48,19 @@ RhythmEditor::RhythmEditor(RhythmProcessor& p) : AudioProcessorEditor(p), rhythm
     for (int i = 1; i <= 16; ++i) all.add("Channel " + String(i));
     choice(fillEvery, *p.fillEvery, every, "Plays another pattern in the last bar of every so many"); choice(fill, *p.fill, with, "The pattern to fill with");
     choice(keys, *p.keys, from, "Eight white and black keys that choose the pattern as you play. They make no sound themselves.");
-    choice(channel, *p.channel, all, "The MIDI channel with the chords. Others pass through as they are.");
+    choice(channel, *p.channel, all, "The MIDI channel to listen to. Others pass through as they are.");
     for (int i = 1; i <= rhythm::maxSteps; ++i) length.addItem(String(i) + (i == 1 ? " step" : " steps"), i);
     for (int i = 0; i < rhythm::rateCount; ++i) rate.addItem(rhythm::rates[i].name, i + 1);
     length.setTooltip("How long the pattern is. One that is as long as a bar starts with every bar."); rate.setTooltip("The length of a step");
     length.onChange = [this] { auto n = rhythms.pattern(); n.length = length.getSelectedId(); if (n.length > 0) rhythms.change(n, "Rhythm Patterns: Change length"); };
     rate.onChange = [this] { auto n = rhythms.pattern(); n.rate = rate.getSelectedId() - 1; if (n.rate >= 0) rhythms.change(n, "Rhythm Patterns: Change step"); };
-    on.setTooltip("Off, chords pass through as you play them");
-    hear.setClickingTogglesState(true); hear.setTooltip("Holds the last chord you played, so you can try patterns with your hands free"); hear.onClick = [this] { rhythms.hear(hear.getToggleState()); };
-    write.setTooltip("Turns the chords in the selected MIDI items on this track into the notes they play"); write.onClick = [this] { const auto [good, words] = rhythms.write(); say(words, good); };
+    on.setTooltip("Off, notes pass through as you play them");
+    hear.setClickingTogglesState(true); hear.setTooltip("Holds the last thing you played, so you can try patterns with your hands free"); hear.onClick = [this] { rhythms.hear(hear.getToggleState()); };
+    write.setTooltip("Turns the notes in the selected MIDI items on this track into the rhythm they play"); write.onClick = [this] { const auto [good, words] = rhythms.write(); say(words, good); };
     dots.setTooltip("Shift, double or empty the pattern"); dots.onClick = [this] { more(); };
     tabs.onRename = [this](int n) { prompt.words = { "Name pattern " + String(n + 1), "Such as Verse or Chorus.", "", "", "" }; prompt.open(rhythms.nameOf(n), {}, [this, n](const String& s) { rhythms.rename(n, s); }); };
     library.onSave = [this] { save(); }; library.onProblem = [this](const String& s) { say(s, false); };
-    for (auto* c : std::initializer_list<Component*> { &tabs, &grid, &library, &on, &hear, &write, &dots, &length, &rate, &sound, &lasts, &start, &fillEvery, &fill, &keys, &channel, &strum, &swing, &human, &bass }) addAndMakeVisible(c);
+    for (auto* c : std::initializer_list<Component*> { &tabs, &grid, &library, &on, &hear, &write, &dots, &length, &rate, &sound, &lasts, &start, &fillEvery, &fill, &keys, &channel, &strum, &swing, &human, &bass, &mode, &steps, &octave, &noteLength }) addAndMakeVisible(c);
     addChildComponent(prompt);
     setResizable(true, true); setResizeLimits(1000, 640, 1800, 1200);
     setSize(1000, 660);
@@ -67,7 +70,9 @@ RhythmEditor::RhythmEditor(RhythmProcessor& p) : AudioProcessorEditor(p), rhythm
 RhythmEditor::~RhythmEditor() { stopTimer(); rhythms.hear(false); setLookAndFeel(nullptr); }
 
 void RhythmEditor::refresh() {
-    tabs.tick(); grid.tick();
+    if (const bool line = rhythms.isLine(); seenLine != int(line)) suit(line);
+    tabs.tick(); grid.tick(); library.tick();
+    onLink.sendInitialUpdate(); for (auto& c : choices) c->sendInitialUpdate(); // an undo doesn't tell them
     if (seen != rhythms.changes() || seenNumber != rhythms.chosen()) {
         seen = rhythms.changes(); seenNumber = rhythms.chosen(); library.repaint();
         length.setSelectedId(rhythms.pattern().length, dontSendNotification); rate.setSelectedId(rhythms.pattern().rate + 1, dontSendNotification);
@@ -75,9 +80,17 @@ void RhythmEditor::refresh() {
     const auto dimmed = [](Component& c, bool d) { const float a = d ? .45f : 1.f; if (!approximatelyEqual(c.getAlpha(), a)) c.setAlpha(a); };
     dimmed(fill, rhythms.fillEvery->getIndex() == 0);
     String words;
-    if (const auto chord = rhythms.heldChord(); chord.count && rhythms.holding()) { const auto n = chords::identify(chord); words = n ? String(chords::nameOf(n->root, n->type, n->bass, rhythms.projectKey())) : "Playing"; }
+    if (rhythms.isLine()) { if (const auto lead = rhythms.lead(); rhythms.holding() && lead.pitch >= 0) words = MidiMessage::getMidiNoteName(lead.pitch, true, true, 4); }
+    else if (const auto chord = rhythms.heldChord(); chord.count && rhythms.holding()) { const auto n = chords::identify(chord); words = n ? String(chords::nameOf(n->root, n->type, n->bass, rhythms.projectKey())) : "Playing"; }
     if (words != chordName) { chordName = words; repaint(); }
     if (message.isNotEmpty() && Time::getMillisecondCounter() > messageUntil) { message = {}; repaint(); }
+}
+void RhythmEditor::suit(bool line) {
+    seenLine = line; mode.choose(line ? 0 : 1);
+    lasts.changeItemText(2, line ? "Plays until the next note" : "Plays until the next chord"); start.changeItemText(2, line ? "Starts with each note" : "Starts with each chord");
+    for (auto* c : std::initializer_list<Component*> { &steps, &octave, &noteLength }) c->setVisible(line);
+    for (auto* c : std::initializer_list<Component*> { &sound, &strum, &bass }) c->setVisible(!line);
+    chordName = {}; resized(); repaint();
 }
 void RhythmEditor::more() {
     PopupMenu m; m.setLookAndFeel(&look);
@@ -109,19 +122,20 @@ void RhythmEditor::paint(Graphics& g) {
     g.setColour(accentDark); g.fillRoundedRectangle(badge, 7); g.setColour(accent.withAlpha(.5f)); g.drawRoundedRectangle(badge.reduced(.5f), 7, 1);
     for (const auto& [x, y, w, c] : { std::tuple { 7.f, 8.f, 5.f, accent }, { 15.f, 8.f, 12.f, accent }, { 7.f, 15.f, 12.f, solo }, { 22.f, 15.f, 5.f, solo }, { 7.f, 22.f, 5.f, accent }, { 15.f, 22.f, 5.f, accent }, { 22.f, 22.f, 5.f, accent } }) { g.setColour(c); g.fillRoundedRectangle(badge.getX() + x, badge.getY() + y, w, 4, 1.5f); }
     g.setColour(theme::text); g.setFont(font(19, true)); g.drawText("RHYTHM / PATTERNS", 62, 9, 220, 22, Justification::centredLeft);
-    g.setColour(muted); g.setFont(font(12.5f)); g.drawText("Hold a chord, and it plays", 62, 30, 220, 16, Justification::centredLeft);
-    if (message.isNotEmpty()) { g.setColour(messageGood ? accent : warning); g.setFont(font(13)); g.drawFittedText(message, Rectangle<int>::leftTopRightBottom(290, 8, hear.getX() - 14, 48), Justification::centredRight, 2, 1.f); }
+    g.setColour(muted); g.setFont(font(12.5f)); g.drawText("Hold a note or a chord, and it plays", 62, 30, 230, 16, Justification::centredLeft);
+    if (message.isNotEmpty()) { g.setColour(messageGood ? accent : warning); g.setFont(font(13)); g.drawFittedText(message, Rectangle<int>::leftTopRightBottom(mode.getRight() + 14, 8, hear.getX() - 14, 48), Justification::centredRight, 2, 1.f); }
     for (auto r : { main(), side(), bottom() }) { g.setColour(panel); g.fillRoundedRectangle(r.toFloat(), 8); g.setColour(border); g.drawRoundedRectangle(r.toFloat().reduced(.5f), 8, 1); }
     const auto line = Rectangle<int>::leftTopRightBottom(main().getX() + 14, length.getY(), length.getX() - 10, length.getBottom());
     const auto name = rhythms.nameOf(rhythms.chosen());
     g.setColour(theme::text); g.setFont(font(16, true)); const auto title = name.isEmpty() ? "Pattern " + String(rhythms.chosen() + 1) : name; g.drawText(title, line, Justification::centredLeft);
     const int w = roundToInt(GlyphArrangement::getStringWidth(font(16, true), title));
-    g.setColour(chordName.isEmpty() ? dim : accent); g.setFont(font(13, chordName.isNotEmpty())); g.drawText(chordName.isEmpty() ? "Play a chord, or press Try it" : chordName, line.withTrimmedLeft(w + 14), Justification::centredLeft);
+    g.setColour(chordName.isEmpty() ? dim : accent); g.setFont(font(13, chordName.isNotEmpty())); g.drawText(chordName.isEmpty() ? seenLine ? "Play a note, or press Try it" : "Play a chord, or press Try it" : chordName, line.withTrimmedLeft(w + 14), Justification::centredLeft);
 }
 void RhythmEditor::resized() {
     prompt.setBounds(getLocalBounds());
     auto top = getLocalBounds().withHeight(55).withTrimmedRight(14).withSizeKeepingCentre(getWidth() - 14, 30).withX(0);
     on.setBounds(top.removeFromRight(116)); top.removeFromRight(12); write.setBounds(top.removeFromRight(70)); top.removeFromRight(8); hear.setBounds(top.removeFromRight(76));
+    mode.setBounds(306, top.getY(), mode.width(), 30);
     auto r = main().reduced(14, 12);
     tabs.setBounds(r.removeFromTop(44)); r.removeFromTop(10);
     auto line = r.removeFromTop(26); r.removeFromTop(10);
@@ -130,6 +144,8 @@ void RhythmEditor::resized() {
     library.setBounds(side().reduced(12, 12));
     r = bottom().reduced(14, 11);
     const auto row = [](Rectangle<int> area, std::initializer_list<std::pair<Component*, float>> parts) { float all = 0; for (auto& p : parts) all += p.second; const float room = float(area.getWidth() - 8 * (int(parts.size()) - 1)); float x = float(area.getX()); for (auto& [c, w] : parts) { const float wide = room * w / all; c->setBounds(Rectangle<float>(x, float(area.getY()), wide, float(area.getHeight())).toNearestInt()); x += wide + 8; } };
-    row(r.removeFromTop(30), { { &sound, 1.25f }, { &strum, 1 }, { &swing, 1 }, { &human, 1 }, { &bass, 1 } }); r.removeFromTop(10);
+    const auto upper = r.removeFromTop(30); r.removeFromTop(10);
+    row(upper, { { &steps, 1.25f }, { &noteLength, 1 }, { &swing, 1 }, { &human, 1 }, { &octave, 1 } });
+    if (!rhythms.isLine()) row(upper, { { &sound, 1.25f }, { &strum, 1 }, { &swing, 1 }, { &human, 1 }, { &bass, 1 } });
     row(r, { { &lasts, 1.15f }, { &start, 1.15f }, { &fillEvery, 1 }, { &fill, .7f }, { &keys, 1.25f }, { &channel, .8f } });
 }
