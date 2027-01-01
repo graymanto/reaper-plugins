@@ -588,7 +588,7 @@ local function list_row(i, n, y, w)
   if ImGui.IsItemActivated(ctx) then
     local mx, my = ImGui.GetMousePos(ctx)
     S.drag = { x = mx, y = my, item = i }
-    if ImGui.IsKeyDown(ctx, ImGui.Mod_Ctrl) then S.picked[i.id], S.main, S.anchor, S.drag, S.only = not S.picked[i.id] and i or nil, i, i, nil, nil several()
+    if ImGui.IsKeyDown(ctx, ImGui.Mod_Shortcut) then S.picked[i.id], S.main, S.anchor, S.drag, S.only = not S.picked[i.id] and i or nil, i, i, nil, nil several()
     elseif ImGui.IsKeyDown(ctx, ImGui.Mod_Shift) and S.anchor then
       local a = index_of(S.anchor) or n
       S.picked = {} for k = math.min(a, n), math.max(a, n) do S.picked[S.list[k].id] = S.list[k] end
@@ -917,7 +917,7 @@ end
 local function keys()
   if not ImGui.IsWindowFocused(ctx, ImGui.FocusedFlags_RootAndChildWindows) or ImGui.IsPopupOpen(ctx, "", ImGui.PopupFlags_AnyPopup) then return end
   local function hit(name, again) return ImGui.IsKeyPressed(ctx, ImGui["Key_" .. name], again or false) end
-  local command, shift = ImGui.IsKeyDown(ctx, ImGui.Mod_Ctrl), ImGui.IsKeyDown(ctx, ImGui.Mod_Shift)
+  local command, shift = ImGui.IsKeyDown(ctx, ImGui.Mod_Shortcut), ImGui.IsKeyDown(ctx, ImGui.Mod_Shift)
   if hit("DownArrow", true) then step_row(1, shift) elseif hit("UpArrow", true) then step_row(-1, shift) end
   if command and hit("F") then S.focus_search = true end
   if hit("Enter") or hit("KeypadEnter") then later(insert_here) end

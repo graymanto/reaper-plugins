@@ -37,7 +37,7 @@ The list on the left has every envelope in the project under its track, hidden o
 | Add a point | Double-click |
 | Move a point, or a whole line | Drag it. Hold Shift to ignore the grid |
 | Select several points | Drag a box around them. Hold Cmd or Shift to add to the selection |
-| Add or remove one point | Cmd and click |
+| Add a point to the selection, or take it out | Cmd and click |
 | Move the selected points | Drag any one of them |
 | Bend a line | Select the point at either end and drag a yellow handle, or hold Alt and drag the line |
 | Make a bent line straight | Double-click one of its handles |
@@ -53,7 +53,7 @@ Point at a line to see its shape. With points selected, the lines after them are
 
 Drag along the ruler, drag across the graph with the **Section** tool (key 4), click a region's name, or make a time selection in REAPER. **Use as section** takes the part that the selected points cover. The panel below then works on that section, and nothing outside it changes.
 
-To move a section, drag it in the graph or on the ruler. Hold Cmd to copy it instead. It replaces what was where it lands, and keeps its length in beats if the tempo changes. Drag either end on the ruler to change the section's length.
+The points in a section light up, and it moves as one piece. Drag it in the graph or on the ruler to move it. Hold Cmd (Ctrl on Windows) to copy it instead; once the copy shows you can let go of the key. Drag it by one of its points to move it up and down as well. Esc cancels the drag, and clicking a point without dragging goes back to editing points. A section replaces what was where it lands, and keeps its length in beats if the tempo changes. Drag either end on the ruler to change the section's length.
 
 - **Set level** takes the whole section to one value: silence, 0 dB, or anything you drag or type.
 - **Fill** draws a repeating shape: sine, triangle, ramps, square, random steps or random drift. The **Rate** slider goes from the whole section to the fastest notes, in time with the tempo even where it changes. It stops at named lengths, which the arrow beside it lists. Hold Shift for lengths in between. **Depth**, **Centre** and **Phase** set the size and place, and **Fade** makes the movement grow or fade away across the section. Click a random shape again for a different one. On a volume, shapes reach 0 dB at most until you raise them.

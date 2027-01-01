@@ -172,6 +172,14 @@ local function section()
   if to - from < 1e-4 then return nil end
   return from, to
 end
+-- Points that a section covers are shown as selected, and move with it
+local function covered(p)
+  local from, to = section()
+  return from and p.t >= from - 1e-6 and p.t <= to + 1e-6
+end
+local function select_covered(except)
+  for i, p in ipairs(S.points) do p.selected = i ~= except and covered(p) or nil end
+end
 -- The section as it was when this kind of change began
 local function base(kind)
   local from, to = section()
@@ -558,7 +566,7 @@ end
 -- when its handle is dragged.
 local function handles()
   local list, chosen, have = {}, 0, {}
-  if S.e.steps or S.tool ~= "edit" then return list end
+  if S.e.steps or S.tool ~= "edit" or section() then return list end
   for _, p in ipairs(S.points) do if p.selected then chosen = chosen + 1 end end
   if chosen == 0 or chosen > 8 then return list end
   local function add(n, which)
@@ -599,7 +607,7 @@ local function mouse()
     if sideways ~= 0 then view(S.from - sideways * length * .06, S.to - sideways * length * .06) end
     if wheel ~= 0 then
       if ImGui.IsKeyDown(ctx, ImGui.Mod_Alt) or ImGui.IsKeyDown(ctx, ImGui.Mod_Shift) then view(S.from - wheel * length * .06, S.to - wheel * length * .06)
-      elseif ImGui.IsKeyDown(ctx, ImGui.Mod_Ctrl) then
+      elseif ImGui.IsKeyDown(ctx, ImGui.Mod_Shortcut) then
         local u, k = to_u(clamp(my, G.y, G.y + G.h)), .88 ^ wheel
         S.low, S.high = math.max(-.04, u + (S.low - u) * k), math.min(1.04, u + (S.high - u) * k)
         if S.high - S.low < .01 then S.high = S.low + .01 end
@@ -627,7 +635,7 @@ local function mouse()
     local inside = from and t > from and t < to
     if edge then ImGui.SetMouseCursor(ctx, ImGui.MouseCursor_ResizeEW) elseif inside then ImGui.SetMouseCursor(ctx, ImGui.MouseCursor_Hand) end
     if ImGui.IsMouseClicked(ctx, 0) then
-      if inside and not edge then S.gesture = { kind = "carry", before = S.points, from = from, to = to, x = mx, at = snapped(t) }
+      if inside and not edge then S.gesture = { kind = "carry", before = S.points, from = from, to = to, x = mx, at = snapped(t), copy = ImGui.IsKeyDown(ctx, ImGui.Mod_Shortcut) }
       else S.gesture = { kind = "section", from = edge or snapped(t), at = snapped(t), x = mx, ruler = true, t = t } end
     end
     return
@@ -638,7 +646,7 @@ local function mouse()
     local near, segment = nil, nil
     if S.tool == "edit" then near, segment = nearest(mx, my) S.handle = handle_at(mx, my, near) if S.handle then near, segment = nil, nil end end
     local from, to = section()
-    local inside = from and (S.tool == "edit" or S.tool == "section") and t > from and t < to and not near and not S.handle and not (segment and ImGui.IsKeyDown(ctx, ImGui.Mod_Alt)) -- dragging there carries the section
+    local inside = from and (S.tool == "edit" or S.tool == "section") and (near and covered(S.points[near]) or not near and t > from and t < to and not (segment and ImGui.IsKeyDown(ctx, ImGui.Mod_Alt))) -- dragging there carries the section
     S.pointed, S.over = near, segment
     -- The strip along the bottom of an automation item opens it
     if my > G.y + G.h - 18 then for _, one in ipairs(S.items or {}) do if t >= one.from and t < one.to and one.n ~= S.item then
@@ -648,9 +656,10 @@ local function mouse()
     if near or S.handle or inside then ImGui.SetMouseCursor(ctx, ImGui.MouseCursor_Hand) elseif segment then ImGui.SetMouseCursor(ctx, ImGui.MouseCursor_ResizeNS) end
     if ImGui.IsMouseClicked(ctx, 1) then
       if near or segment then
-        if not S.points[near or segment].selected then select_none() S.points[near or segment].selected = true end
+        if inside and near then select_covered()
+        elseif not S.points[near or segment].selected then select_none() S.points[near or segment].selected = true end
         ImGui.OpenPopup(ctx, "pointmenu")
-      elseif S.tool == "edit" then S.gesture = { kind = "box", button = 1, before = S.points, x = mx, y = my, t = t, u = to_u(my), add = ImGui.IsKeyDown(ctx, ImGui.Mod_Ctrl) or ImGui.IsKeyDown(ctx, ImGui.Mod_Shift) } end
+      elseif S.tool == "edit" then S.gesture = { kind = "box", button = 1, before = S.points, x = mx, y = my, t = t, u = to_u(my), add = ImGui.IsKeyDown(ctx, ImGui.Mod_Shortcut) or ImGui.IsKeyDown(ctx, ImGui.Mod_Shift) } end
     elseif ImGui.IsMouseDoubleClicked(ctx, 0) and S.tool == "edit" then
       S.gesture = nil
       if near then S.focus_value = true
@@ -663,11 +672,12 @@ local function mouse()
     elseif ImGui.IsMouseClicked(ctx, 0) then
       if S.tool == "draw" then forget() S.gesture = { kind = "draw", before = S.points, stroke = {}, t = t, u = u }
       elseif S.tool == "line" then forget() S.gesture = { kind = "line", before = S.points, t = snapped(t), u = u }
-      elseif inside then S.gesture = { kind = "carry", before = S.points, from = from, to = to, x = mx }
+      elseif inside then S.gesture = { kind = "carry", before = S.points, from = from, to = to, x = mx, y = my, index = near, more = ImGui.IsKeyDown(ctx, ImGui.Mod_Shortcut) }
+        S.gesture.copy = S.gesture.more
       elseif S.tool == "section" then S.gesture = { kind = "section", from = snapped(t), x = mx, t = t }
       elseif S.handle then local h = S.handle S.gesture = { kind = "handle", before = V.copy(S.points), index = h.n, which = h.which, x = mx, y = my, dx = h.x - mx, dy = h.y - my }
       elseif near then
-        local p, more = S.points[near], ImGui.IsKeyDown(ctx, ImGui.Mod_Ctrl)
+        local p, more = S.points[near], ImGui.IsKeyDown(ctx, ImGui.Mod_Shortcut)
         if more then p.selected = not p.selected or nil elseif not p.selected then select_none() p.selected = true end
         if p.selected then S.gesture = { kind = "move", before = V.copy(S.points), index = near, x = mx, y = my, t = p.t, u = p.u } end
       elseif segment then
@@ -680,7 +690,7 @@ local function mouse()
           if q and p.shape ~= 1 and not together then before[segment + 1].selected = true q.selected = true end
           S.gesture = { kind = "move", before = before, index = segment, x = mx, y = my, t = p.t, u = p.u, flat = not together }
         end
-      else S.gesture = { kind = "box", button = 0, before = S.points, x = mx, y = my, t = t, u = to_u(my), add = ImGui.IsKeyDown(ctx, ImGui.Mod_Ctrl) or ImGui.IsKeyDown(ctx, ImGui.Mod_Shift) } end
+      else S.gesture = { kind = "box", button = 0, before = S.points, x = mx, y = my, t = t, u = to_u(my), add = ImGui.IsKeyDown(ctx, ImGui.Mod_Shortcut) or ImGui.IsKeyDown(ctx, ImGui.Mod_Shift) } end
     end
     g = S.gesture
   end
@@ -698,16 +708,28 @@ local function mouse()
       if not g.moved then S.section = nil forget() end
       g.moved, g.to_t, g.to_u = true, t, clamp(to_u(my), S.low, S.high)
       S.points = V.boxed(g.before, g.t, t, g.u, g.to_u, g.add)
-    elseif g.kind == "carry" and (g.moved or math.abs(mx - g.x) > 4) then
+    elseif g.kind == "carry" and (g.moved or math.abs(mx - g.x) > 4 or g.index and far) then
+      if ImGui.IsKeyPressed(ctx, ImGui.Key_Escape, false) then
+        S.points, S.section, S.gesture, S.stopped = g.before, { from = g.from, to = g.to }, nil, true
+        L.write(e, S.item, S.points)
+        return
+      end
       g.moved = true
+      g.sideways = g.sideways or math.abs(mx - g.x) > 4
       local low, high = limits()
-      local at = math.max(low, snapped(g.from + (mx - g.x) / G.w * (S.to - S.from)))
+      local at = g.sideways and math.max(low, snapped(g.from + (mx - g.x) / G.w * (S.to - S.from))) or g.from
       local quarters = at > g.from and L.quarters(g.from, at) or -L.quarters(at, g.from)
       if high < math.huge then quarters = math.min(quarters, L.quarters(g.to, high)) end
       if math.abs(quarters) < 1e-6 then quarters = 0 end
-      g.copy, g.quarters = ImGui.IsKeyDown(ctx, ImGui.Mod_Ctrl), quarters
+      -- Once it copies it goes on copying, as the key is often let go just before the mouse button
+      g.copy, g.quarters = g.copy or ImGui.IsKeyDown(ctx, ImGui.Mod_Shortcut), quarters
+      g.rise = 0 -- held by a point, it also moves up and down
+      if g.index then
+        g.rise = (g.y - my) / G.h * (S.high - S.low)
+        if e.steps then g.rise = math.floor(g.before[g.index].u + g.rise + .5) - g.before[g.index].u end
+      end
       local place = L.shifted(quarters)
-      S.points = quarters == 0 and g.before or V.carried(g.before, g.from, g.to, place, { copy = g.copy, steps = e.steps, ramp = S.ramp })
+      S.points = quarters == 0 and g.rise == 0 and g.before or V.carried(g.before, g.from, g.to, place, { copy = g.copy, steps = e.steps, ramp = S.ramp, rise = g.rise })
       L.write(e, S.item, S.points)
       S.section = { from = place(g.from), to = place(g.to) }
     elseif g.kind == "handle" and (g.moved or far) then
@@ -755,14 +777,20 @@ local function mouse()
   else -- let go
     S.gesture, S.shown = nil, nil
     if g.kind == "section" then
-      if g.moved and S.section.to - S.section.from > 1e-4 then forget()
+      if g.moved and S.section.to - S.section.from > 1e-4 then select_none() forget()
       elseif g.ruler then r.SetEditCurPos2(0, g.at or g.from, false, false)
       else S.section = nil select_none() forget() end
+      if S.section and S.section.to - S.section.from <= 1e-4 then S.section = nil end
     elseif g.kind == "box" then
       if not g.moved and g.button == 0 then S.section = nil select_none() forget() end
     elseif g.kind == "carry" then
-      if not g.moved then if g.at then r.SetEditCurPos2(0, g.at, false, false) else S.section = nil select_none() forget() end
-      elseif g.quarters ~= 0 then S.carried = not g.copy and g or nil forget() finish(g.copy and "Copy section" or "Move section") end
+      if not g.moved then
+        if g.at then r.SetEditCurPos2(0, g.at, false, false)
+        elseif g.index then -- a click on one of its points goes on with the points
+          if g.more then select_covered(g.index) else select_none() S.points[g.index].selected = true end
+          S.section = nil forget()
+        else S.section = nil select_none() forget() end
+      elseif g.quarters ~= 0 or g.rise ~= 0 then S.carried = not g.copy and g or nil forget() finish(g.copy and g.quarters ~= 0 and "Copy section" or "Move section") end
     elseif g.moved then
       forget()
       finish(g.kind == "move" and "Move points" or (g.kind == "bend" or g.kind == "handle") and "Bend line" or "Draw")
@@ -817,7 +845,7 @@ local function graph(x, y, w, h)
 
   -- The line under the mouse, and the lines that the panel below is about
   if S.over and S.points[S.over + 1] then trace(function(t) return V.at(S.points, t) end, alpha(C.text, .6), 2.4, S.points[S.over].t, S.points[S.over + 1].t, nil, S.points) end
-  local i = math.max(1, V.before(S.points, S.from))
+  local i = S.section and #S.points or math.max(1, V.before(S.points, S.from))
   while i < #S.points and S.points[i].t < S.to do
     local n = i
     while n < #S.points and S.points[n].selected do n = n + 1 end
@@ -838,9 +866,9 @@ local function graph(x, y, w, h)
   for i = first, last do
     local p = S.points[i]
     local px, py = to_x(p.t), to_y(p.u)
-    local big = i == S.pointed or p.selected
+    local big, lit = i == S.pointed or p.selected, p.selected or covered(p)
     if px >= G.x - 6 and (not crowded or big) then
-      dot(px, py, big and 6.5 or 4.8, ink) if not p.selected then dot(px, py, big and 4.2 or 2.8, C.well) end
+      dot(px, py, big and 6.5 or lit and 5.4 or 4.8, ink) if not lit then dot(px, py, big and 4.2 or 2.8, C.well) end
       shown = shown + 1
     end
   end
@@ -862,7 +890,7 @@ local function graph(x, y, w, h)
   if S.shown then readout(S.shown.t, S.shown.u)
   elseif g and (g.kind == "bend" or g.kind == "handle") then readout(S.points[g.index].t, S.points[g.index].u, nil, S.points[g.index])
   elseif g and g.kind == "carry" and g.moved then
-    local text = (g.copy and "Copy to " or "Move to ") .. L.time_text(S.section.from) .. (g.copy and "" or "    hold Cmd to copy")
+    local text = (g.copy and "Copy to " or "Move to ") .. L.time_text(S.section.from) .. (g.copy and "" or r.GetOS():match("^Win") and "    hold Ctrl to copy" or "    hold Cmd to copy")
     local w = U.measure(text, F.small) + 16
     local bx = clamp(to_x(S.section.from) + 8, G.x + 4, G.x + G.w - w - 4)
     box(bx, G.y + 8, w, 24, C.panel, C.border, 5) label(bx + 8, G.y + 13, text, F.small, C.text)
@@ -1125,7 +1153,7 @@ end
 local function keys()
   if S.keys_busy or not ImGui.IsWindowFocused(ctx, ImGui.FocusedFlags_RootAndChildWindows) or S.gesture then return end
   local function hit(name) return ImGui.IsKeyPressed(ctx, ImGui["Key_" .. name], false) end
-  local command = ImGui.IsKeyDown(ctx, ImGui.Mod_Ctrl)
+  local command = ImGui.IsKeyDown(ctx, ImGui.Mod_Shortcut)
   if command then
     if hit("Z") then later(function() r.Main_OnCommand(ImGui.IsKeyDown(ctx, ImGui.Mod_Shift) and 40030 or 40029, 0) S.change = -1 end)
     elseif not S.e then return
@@ -1177,9 +1205,10 @@ local function loop()
   U.pop_style()
   if S.later then local job = S.later S.later = nil job() end -- once nothing is being drawn from it any more
   if ENVELOPE_PROBE then ENVELOPE_PROBE(S, { V = V, L = L, G = G, ctx = ctx, ImGui = ImGui, to_x = to_x, to_y = to_y, screen = function() return S.ox, S.oy end }) end
-  if open and visible and ImGui.IsKeyPressed(ctx, ImGui.Key_Escape) and not S.keys_busy then
+  if open and visible and not S.gesture and not S.stopped and not S.keys_busy and ImGui.IsKeyPressed(ctx, ImGui.Key_Escape) then
     if S.section or #selected() > 0 then S.section = nil select_none() forget() elseif S.item >= 0 then open_item(-1) end
   end
+  S.stopped = nil
   if open then r.defer(loop) end
 end
 r.defer(loop)

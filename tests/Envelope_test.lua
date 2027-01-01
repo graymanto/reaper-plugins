@@ -108,6 +108,8 @@ local function by(d) return function(t) return t + d end end
 local went = V.carried(bump, 4, 6, by(6), { ramp = .01 }) check(near(V.at(went, 5), .5) and near(V.at(went, 11), 1) and near(V.at(went, 11.4), V.at(bump, 5.4), 1e-6) and near(V.at(went, 15), .5), "moved")
 local twice_ = V.carried(bump, 4, 6, by(6), { ramp = .01, copy = true }) check(near(V.at(twice_, 5), 1) and near(V.at(twice_, 11), 1), "copied") check(near(V.at(V.carried(bump, 4, 6, by(.5), { ramp = .01 }), 5.5), 1) and near(V.at(V.carried(bump, 4, 6, by(-4), { ramp = .01 }), 1), 1), "over itself, and to the start")
 check(#V.carried(bump, 3, 7, by(0), { ramp = .01 }) == #bump, "nothing added where it goes straight on: " .. #V.carried(bump, 3, 7, by(0), { ramp = .01 }))
+local risen = V.carried(bump, 4, 6, by(6), { ramp = .01, rise = -.3 }) check(near(V.at(risen, 11), .7) and near(V.at(risen, 10.02), .21) and near(V.at(risen, 9.9), .5) and near(V.at(risen, 12.1), .5), "moved and lower")
+check(near(V.at(V.carried(bump, 4, 6, by(0), { ramp = .01, rise = -.9 }), 5), .5) and near(V.at(V.carried(bump, 4, 6, by(0), { ramp = .01, rise = .9 }), 5), 1), "no further than it fits")
 local gate = V.stepped(curve({ 0, 1, 1 }, { 2, 0, 1 }, { 3, 1, 1 }, { 9, 1, 1 })) local later_ = V.carried(gate, 2, 3, by(3), { steps = true }) check(near(V.at(later_, 2.5), 1) and near(V.at(later_, 5.5), 0) and near(V.at(later_, 6.5), 1) and near(V.at(later_, 4.9), 1), "a mute moves as a step")
 for i = 1, 300 do
   local points = any(2 + math.floor(random() * 12)) local span = points[#points].t + 1

@@ -616,7 +616,7 @@ local function graph(x, y, w, h)
       if n and gx < n.x + 28 and gy < n.y + 32 then
         later(function() local on = r.TrackFX_GetEnabled(S.track, n.e.fx) D.edit(S.track, (on and "Bypass " or "Enable ") .. D.short_name(n.e.name), function() r.TrackFX_SetEnabled(S.track, n.e.fx, not on) end) end)
       elseif n then
-        if ImGui.IsKeyDown(ctx, ImGui.Mod_Ctrl) then S.picked[n.e.guid], S.main, S.quick = not S.picked[n.e.guid] or nil, n.e.guid, nil
+        if ImGui.IsKeyDown(ctx, ImGui.Mod_Shortcut) then S.picked[n.e.guid], S.main, S.quick = not S.picked[n.e.guid] or nil, n.e.guid, nil
         else pick(n.e.guid) S.drag = { guid = n.e.guid, x = mx + ox, y = my + oy } end
       else S.panning = { mx, my, S.pan_x, S.pan_y } end
     end
@@ -784,7 +784,7 @@ end
 local function keys()
   if not ImGui.IsWindowFocused(ctx, ImGui.FocusedFlags_RootAndChildWindows) then return end
   local function hit(name, again) return ImGui.IsKeyPressed(ctx, ImGui["Key_" .. name], again or false) end
-  local command = ImGui.IsKeyDown(ctx, ImGui.Mod_Ctrl)
+  local command = ImGui.IsKeyDown(ctx, ImGui.Mod_Shortcut)
   if hit("DownArrow", true) then step_row(1) elseif hit("UpArrow", true) then step_row(-1) end
   if command and hit("F") then S.focus_search = true end
   if (hit("Enter") or hit("KeypadEnter")) and current() and not ImGui.IsPopupOpen(ctx, "", ImGui.PopupFlags_AnyPopup) then

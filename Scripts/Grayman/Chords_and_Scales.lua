@@ -352,7 +352,7 @@ local function timeline(x, y, w)
     label(12, 5, "Bar", F.small, C.dim)
     if hovered and not d then
       local wheel, side = ImGui.GetMouseWheel(ctx)
-      if wheel ~= 0 and ImGui.IsKeyDown(ctx, ImGui.Mod_Ctrl) then
+      if wheel ~= 0 and ImGui.IsKeyDown(ctx, ImGui.Mod_Shortcut) then
         local was = S.zoom
         S.zoom = max(3, min(90, S.zoom * 1.12 ^ wheel)) S.left = max(0, under - (under - S.left) * was / S.zoom)
       elseif wheel ~= 0 or side ~= 0 then S.left = max(0, S.left - (wheel + side) * 40 / S.zoom) if play then S.follow = false end end
@@ -492,7 +492,7 @@ end
 local function keys()
   if not ImGui.IsWindowFocused(ctx, ImGui.FocusedFlags_RootAndChildWindows) or S.typing or ImGui.IsPopupOpen(ctx, "", ImGui.PopupFlags_AnyPopup) then return end
   local function hit(name) return ImGui.IsKeyPressed(ctx, ImGui["Key_" .. name], false) end
-  local command, shift = ImGui.IsKeyDown(ctx, ImGui.Mod_Ctrl), ImGui.IsKeyDown(ctx, ImGui.Mod_Shift)
+  local command, shift = ImGui.IsKeyDown(ctx, ImGui.Mod_Shortcut), ImGui.IsKeyDown(ctx, ImGui.Mod_Shift)
   local p = chosen()
   if command and hit("Z") then later(function() r.Main_OnCommandEx(shift and 40030 or 40029, 0, project) end)
   elseif hit("Space") then later(function() r.Main_OnCommandEx(40044, 0, project) end)

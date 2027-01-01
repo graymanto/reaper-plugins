@@ -26,7 +26,7 @@ return function(title)
     return nil
   end
   package.path = r.ImGui_GetBuiltinPath() .. "/?.lua;" .. package.path
-  local ImGui = require "imgui" "0.9"
+  local ImGui = require "imgui" "0.9" -- here Mod_Shortcut is Cmd on a Mac and Ctrl elsewhere. Mod_Ctrl is the Ctrl key itself, also on a Mac.
   local ctx = ImGui.CreateContext(title)
   local U = { ImGui = ImGui, ctx = ctx, C = C }
 

@@ -360,7 +360,9 @@ local function moving(track, left, right)
   local mx, my = ImGui.GetMousePos(ctx)
   if not m.far then if math.abs(mx - m.x) + math.abs(my - m.y) < 6 then return end m.far = true end
   if ImGui.IsKeyPressed(ctx, ImGui.Key_Escape) then S.moving = nil return end
-  local e, copy = L.find(S.list, m.guid), ImGui.IsKeyDown(ctx, ImGui.Mod_Ctrl)
+  -- Once it copies it goes on copying, as the key is often let go just before the mouse button
+  m.copy = m.copy or ImGui.IsKeyDown(ctx, ImGui.Mod_Shortcut)
+  local e, copy = L.find(S.list, m.guid), m.copy
   if not e then S.moving = nil return end
   local best, score
   for _, g in ipairs(S.gaps) do

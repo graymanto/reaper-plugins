@@ -234,10 +234,12 @@ function V.cleared(cut, steps)
   return V.join(cut, {}, 0)
 end
 -- Moves what is in a section, or a copy of it, to another place. place gives the new time of each time.
--- o: copy, steps, ramp. What was at the new place is replaced, and a straight line stays behind.
+-- o: copy, steps, ramp, rise (how much higher, as far as it fits). What was at the new place is replaced, and a straight line stays behind.
 function V.carried(points, from, to, place, o)
   local cut, inner = V.cut(points, from, to), {}
-  for i, p in ipairs(cut.inner) do inner[i] = copy(p, place(p.t)) end
+  local low, high = V.bounds(cut.inner)
+  local rise = clamp(o.rise or 0, -low, 1 - high)
+  for i, p in ipairs(cut.inner) do inner[i] = copy(p, place(p.t), p.u + rise) end
   local a, b = place(from), place(to)
   inner[1].t, inner[#inner].t = a, b
   local list = V.join(V.cut(o.copy and points or V.cleared(cut, o.steps), a, b), inner, o.steps and 0 or o.ramp)
