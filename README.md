@@ -23,3 +23,5 @@ This repository is a growing collection of plugins designed for [REAPER](https:/
 | [Modulation Inspector](docs/ModulationInspector.md) | Lua ReaScript | Lists every parameter driven by an LFO, audio, a link, MIDI, Rack Manager, ModHub or CurveShaper across the project, and switches, edits or removes each one. Early version. |
 
 Each guide covers installation, a first setup and how the plugin works. For JSFX and ReaScripts, open **Options → Show REAPER resource path** to locate the `Effects` and `Scripts` folders. Install VST3 bundles in a VST scan path configured in REAPER.
+
+To build, test or change them, see the [development guide](docs/Development.md).

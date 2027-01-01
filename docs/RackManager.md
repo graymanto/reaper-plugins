@@ -346,6 +346,8 @@ Run on 28 December 2026 with 0.6 builds. The test signal was constant, and one c
 | Add chains from one effect, from two, and empty, on a track and in a rack | Structure, order and links correct |
 | Remove a chain | Bypassed and moved after the others |
 | REAPER undo and redo of adding and removing | Structure, links and levels correct |
+| Undo and redo in a rack of removing a chain that was blended (1 January 2027) | Levels right, no step of its own, and the redo steps stay. Before this fix, a redo added the step "Edit FX parameter" |
+| The same for a lane that switches by wet fade, stopped and while it is faded out | Correct |
 | Build rack with chains | Chains stay parallel and linked |
 | An effect moved between the chains | Rack Manager offers the repair, and it works |
 | Save and reopen, on a track and in a rack | Everything correct, and the project isn't marked as changed |

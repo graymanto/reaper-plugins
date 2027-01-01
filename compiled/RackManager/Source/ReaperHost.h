@@ -80,6 +80,7 @@ public:
     Song song(rack::Tick atLeast) const;
 
 private:
+    void putBack(const Fx&, int parameter, double value); // writes it only if it differs
     struct Api;
     Api* api = nullptr; // ReaperChain owns it
     std::unique_ptr<ReaperChain::Api> makeApi(Steinberg::FUnknown*) override;

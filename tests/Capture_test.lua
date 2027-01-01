@@ -123,4 +123,5 @@ check(took < 1 and math.abs(60 / f.beat - 124) < 1 and f.loop.bars <= 2, "three 
 
 out[#out + 1] = ("%d checks passed, %d failed"):format(passed, failed)
 CAPTURE_RESULT = table.concat(out, "\n")
+if RESULT then local f = io.open(RESULT, "w") f:write(CAPTURE_RESULT, "\nDONE\n") f:close() end
 if not reaper then print(CAPTURE_RESULT) os.exit(failed == 0 and 0 or 1) end

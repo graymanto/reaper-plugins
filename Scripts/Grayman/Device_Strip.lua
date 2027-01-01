@@ -19,7 +19,7 @@ ImGui.SetConfigVar(ctx, ImGui.ConfigVar_Flags, ImGui.ConfigFlags_DockingEnable)
 r.set_action_options(1 | 4) -- running it again closes it, and the action shows as on
 r.atexit(function() r.set_action_options(8) end)
 
-local HEAD, CELL_W, GAP, SIDE, CLOSED = 32, 64, 22, 150, 168
+local HEAD, CELL_W, GAP, SIDE, CLOSED, PAGED = 32, 64, 22, 150, 168, 242 -- PAGED leaves room for a name beside the page and wet controls
 local CELL, TIGHT = 92, 58 -- the height of a control, and the least it fits in
 local S = { change = -1, read = 0, closed = {}, knobs = {}, page = {}, active = {}, find = "" }
 local remote = { map = M.load(), read = M.reader(), hands = {} }
@@ -254,7 +254,8 @@ local function width(e, h)
     for _, c in ipairs(e.children) do w = w + width(c, h - HEAD - 8) + GAP end
     return math.max(CLOSED + 20, w + GAP - 10)
   end
-  return S.closed[e.guid] and CLOSED or math.max(CLOSED, columns(e, h) * CELL_W + 16)
+  if S.closed[e.guid] then return CLOSED end
+  return math.max(#e.knobs.pages > 1 and PAGED or CLOSED, columns(e, h) * CELL_W + 16)
 end
 
 local draw_list

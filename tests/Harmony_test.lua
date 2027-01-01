@@ -58,5 +58,5 @@ is(H.chord_name(H.on_step({ root = 0, mask = 0xab5 }, 1, true)), "Dm7", "second 
 local after = H.suggest_chords(H.read_chord("G7"), { root = 0, mask = 0xab5 }) check(after[1].chord.root == 0, "G7 goes to C") check(#after == 8, "eight ideas") check(H.suggest_chords(nil, { root = 9, mask = 0x5ad })[1].chord.root == 9, "a song starts at home") check(#H.suggest_chords(nil, { root = 0, mask = 0xfff }) > 3, "any scale gets some")
 local function first(after, root, mask, n) local out = {} for i, s in ipairs(H.suggest_chords(H.read_chord(after), { root = root, mask = mask }, n)) do out[i] = H.chord_name(s.chord) end return table.concat(out, " ") end
 is(first("Dm9", 0, 0xab5, 1), "G13", "a ninth is answered in kind") is(first("G13", 0, 0xab5, 1), "Cmaj9", "and comes home with one") is(first("Bm7b5", 9, 0x5ad, 1), "E7", "a seventh with a seventh") is(first("Bm9b5", 9, 0x5ad, 1), "E7b9", "the key decides the ninth") is(first("G7", 0, 0xab5, 1), "Cmaj7", "G7 comes home to a seventh") check(first("Dm9", 0, 0xab5, 8):find("G7alt"), "an altered one") check(not first("Dm7", 0, 0xab5, 20):find("alt"), "only among rich chords")
-print(("%d checks passed, %d failed"):format(passed, failed))
-os.exit(failed == 0 and 0 or 1)
+local result = ("%d checks passed, %d failed"):format(passed, failed)
+if RESULT then local f = io.open(RESULT, "w") f:write(result, "\nDONE\n") f:close() elseif reaper then reaper.ShowConsoleMsg(result .. "\n") else print(result) os.exit(failed == 0 and 0 or 1) end

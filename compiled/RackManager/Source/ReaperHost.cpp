@@ -96,13 +96,18 @@ bool ReaperHost::attach(rack::Lane& lane) {
     return writeLink(fx->address, parameter, lane.output, baseline, scale);
 }
 
+// REAPER counts every write as an edit, even one that changes nothing. After an undo or a redo that would add a step
+// of its own and lose the ones to redo.
+void ReaperHost::putBack(const Fx& fx, int parameter, double value) {
+    if (std::abs(api->getValue(api->track(), fx.address, parameter) - value) > 1e-4) api->setValue(api->track(), fx.address, parameter, value);
+}
 void ReaperHost::release(const rack::Lane& lane) {
     const auto* fx = find(lane.fxGuid);
     const int parameter = fx ? linkedParameter(*fx, lane.switching) : -1;
     if (!unlink(fx, parameter, lane.output)) return;
     // Both have to be put back by hand.
-    if (lane.switching == rack::Switching::wetFade) api->setValue(api->track(), fx->address, parameter, lane.restingWet);
-    api->setEnabled(api->track(), fx->address, !lane.restingOff);
+    if (lane.switching == rack::Switching::wetFade) putBack(*fx, parameter, lane.restingWet);
+    if (api->getEnabled(api->track(), fx->address) == lane.restingOff) api->setEnabled(api->track(), fx->address, !lane.restingOff);
 }
 ReaperHost::Link ReaperHost::linkOf(const rack::Lane& lane) const {
     const auto* fx = find(lane.fxGuid);
@@ -242,7 +247,7 @@ void ReaperHost::release(const rack::Chain& chain) {
     const auto* fx = find(chain.fxGuid);
     const int parameter = fx ? linkedParameter(*fx, rack::Switching::wetFade) : -1;
     const double level = parameter < 0 ? 0 : api->getValue(api->track(), fx->address, parameter);
-    if (unlink(fx, parameter, rack::firstChainParameter + chain.number)) api->setValue(api->track(), fx->address, parameter, level);
+    if (unlink(fx, parameter, rack::firstChainParameter + chain.number)) putBack(*fx, parameter, level);
 }
 ReaperHost::Link ReaperHost::linkOf(const rack::Chain& chain) const {
     const auto* fx = find(chain.fxGuid);

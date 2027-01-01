@@ -1,0 +1,115 @@
+# Development guide
+
+How the suite is put together, and what we learned the hard way. Add to it when REAPER surprises you. Facts were measured on REAPER 7.86 for Apple silicon, unless noted.
+
+## Where things are
+
+| Path | What's there |
+| --- | --- |
+| `compiled/<Name>/Core` | The logic: plain C++ headers, without JUCE or REAPER |
+| `compiled/<Name>/Source` | The plugin and its editor |
+| `compiled/<Name>/Tests` | `CoreTests.cpp` for the logic, and a smoke test that loads the plugin, drives the editor and saves pictures of it |
+| `compiled/Shared` | The look, controls and everything that talks to REAPER. See [its guide](../compiled/Shared/README.md) |
+| `Scripts/Grayman/X.lua` | A window |
+| `Scripts/Grayman/X_lib.lua` | Its logic, without a window, so it can be tested |
+| `Scripts/Grayman/Suite_ui.lua` | The look shared by the windows |
+| `tests/X_test.lua` | Tests for the logic |
+| `tests/tools` | Tools for building, installing and testing in REAPER |
+
+`DynEQ.jsfx`, `ModHub_Hub.jsfx` and their managers are the old versions, kept for projects that use them.
+
+Good models to start from: **Envelope Follower** for a plugin that moves parameters, **Note FX** for MIDI, **Chord Pads** for one that writes MIDI, and **Envelope Editor** or **Chords and Scales** for a window.
+
+## The look
+
+The colours come from our CurveSuite Dark REAPER theme. `compiled/Shared/Theme.h` and `Suite_ui.lua` both hold them, so change them together.
+
+- Text is Funnel Sans, with SemiBold for bold. Both fall back to another font where it isn't installed.
+- Teal is for what is active or chosen, and only that. Amber is for warnings and solo, red for errors, orange for mute. Muted greys carry the rest.
+- A header with a small icon, the name in capitals and one line of status. Panels with rounded corners and thin borders.
+- Draw controls with the shared helpers. If a new kind is useful twice, add it there.
+- Look at pictures, not only at code. Most layout faults were found that way: cut-off labels, a name with no room, overlapping tags, an empty bar row.
+
+## Testing
+
+`tests/tools` is for macOS. It works from any folder, and keeps its files in `$TMPDIR/grayman-tests`.
+
+- `test.sh` runs each Lua test by itself where it can, then in REAPER in a project tab of its own, which it closes.
+- `run.sh` runs any Lua in REAPER. Use it to probe how REAPER behaves. Without `--tab`, it acts on the project that is open.
+- `window.sh` opens a test copy of a ReaImGui window and clicks, drags and types in it. The list of what it can do is at the top of `window.lua`. The window uses the same saved settings as the real one, so put back what you change.
+- `build.sh` also leaves the smoke test's pictures in `compiled/<Name>/build`. Float comparison, sign and shadow warnings in `Curve.h`, `RangeList.cpp` and a few tests are old and harmless. New ones aren't welcome.
+
+What to know:
+
+- **ReaImGui reads the real mouse**, so clicks sent to a window in the background never arrive. That is why `window.sh` exists. JUCE windows do take background clicks, but some get lost or arrive twice. Press buttons by their accessibility element where you can. Menus open as separate windows called "menu". Test drags in the smoke test, with synthetic `MouseEvent`s.
+- **A covered window isn't repainted**, so a picture of it can be old. `shot()` renames the window, which forces a new one.
+- **An open dialog blocks every later script.** If nothing answers, look for "ReaScript Error" or "Render Warning". Delete old render files before rendering.
+- **A plain script adds the undo step "ReaScript: Run"** to the open project, unless it calls `defer`. `run.sh` does.
+- **Start the audio** before judging anything that follows the song. Links on an idle track may not move until playback has run once.
+- **Don't measure timing from a script.** REAPER processes effects ahead of what you hear. Render, or measure in a JSFX.
+- **What a MIDI plugin puts out:** action 40436 applies the track's effects as a new take, and shows each note.
+- Don't keep track pointers after an undo. Get them again.
+- Stop SWS previews before closing their project tab. REAPER crashed once after a broken test left one playing.
+- Your local `lua` may be newer than REAPER's 5.4. In 5.5, loop variables are constant.
+- `compiled/CurveShaper/build` holds the JUCE checkout that every build uses. Don't delete it.
+
+## Undo in REAPER
+
+Most of the hard faults were here. Test undo and redo of every action, on a track and in a container, stopped and playing, and check that the redo steps are still there.
+
+- REAPER reads a VST3's state for undo only after the plugin calls `updateHostDisplay` with `withNonParameterStateChanged(true)`. Do it inside the undo block. `ReaperLink` has this as `tellHost`.
+- On a track, undo restores a plugin's state and its parameter links. **Inside a container it restores only the state.** The plugin has to notice, and repair its links.
+- Writing any parameter after an undo adds the step "Edit FX parameter" and throws away the redo steps, **even if the value is the same**. An undo block doesn't prevent it. Let the link that is still active carry the parameter to where it should be, then release it, as `LinkSet.h` does. Otherwise compare first, and write only when it differs.
+- Loading a state quietly, with `setValue`, doesn't tell JUCE's parameter attachments. Call `sendInitialUpdate()` on them from the editor's timer, or switches show the wrong position after an undo.
+- Project ext state isn't part of undo. Groove Pool keeps its own history of shared edits for that reason.
+- Adding an effect and opening its window should be one step.
+- Moving a parameter on **another** track always adds a step about half a second after it stops. We found no way round it.
+
+## Moving other effects' parameters
+
+A plugin has read-only output parameters (the `outputMeter` category), and REAPER's own parameter links connect them to the targets. REAPER saves the links, renders them offline, never records them as automation, and keeps them through reordering and copying. `ReaperChain`, `ReaperLink` and `LinkSet` do all this.
+
+- Links reach only effects in the same chain, or the same container. `plink.effect` is the index within it.
+- A plugin placed after its target moves it one block late.
+- `mod.baseline` is in the parameter's own units, but the link's value is added in 0 to 1. So use the parameter's minimum as the baseline and a scale of 1, and work out ranges and curves yourself.
+- If a parameter is moved while its modulation is switched off, REAPER forgets the modulation. Modulation Inspector keeps a copy.
+- A wet link's baseline can change when an effect moves into a container during playback. Restore your own.
+- Parameters don't follow while REAPER is paused.
+- An instance finds itself through a unique tag, shown as the text of its "Instance" parameter.
+- Inside a container, `getReaperParent(1)` gives no track. Search the open projects for the tag.
+- Start loud parameters by going down. A first mapping once swept a volume to +150 dB.
+
+## Containers, pins and sidechains
+
+- A new container has two channels. Set `container_nch`, `_in` and `_out` to match the track.
+- Chains in parallel add up. A Wet of 0 is silent, and so is a bypassed chain.
+- Keep a plugin's main input stereo only. Otherwise REAPER widens it with the track, and the sidechain moves to other pins.
+- Remove a send only if the plugin made it, and nothing else uses it.
+- ReaComp and ReaGate choose their detector with the parameter "SignIn": 2/1084.4 is the sidechain.
+
+## MIDI and the song
+
+- The song's chords and scales are empty items on two tracks, marked with `P_EXT:GraymanSong`. The first line of an item's text is the name. Where there's no scale, the project's key counts: ext state `GraymanProjectKey`, `key`, as "root mask". Start MIDI plugins from `ProjectSong`, and scripts from `Song_lib.lua`.
+- Ext state names come back in capitals.
+- Make what a step plays depend only on the position in the song, with a hash for chance. Then a render matches from any bar and with any block size. Test several block sizes and tempos.
+- Notes of a played chord arrive up to 50 ms apart. Never rely on them being on the same sample.
+- REAPER keeps recent MIDI by itself. Only actions reach it: 40686 inserts the recent notes on armed tracks. Never run 42378 on a user's REAPER, which clears them.
+
+## Plugin code
+
+- Nothing locks, allocates or calls REAPER on the audio thread. Hand over new data with a pointer swap or a try-lock.
+- The order of parameters is saved in projects. Add only at the end. The same goes for lists saved by number, such as the scales. CurveShaper keeps its own company name and codes.
+- `getSampleRate()` is 0 when a test calls `prepareToPlay` directly, so store the rate.
+- `String(v, 0)` prints every decimal. Use `roundToInt`. `Path::isEmpty()` is true after only `startNewSubPath`.
+- REAPER takes Escape for itself in plugin windows, so don't offer it there.
+
+## Window code
+
+- We use ReaImGui's 0.9 interface. `Mod_Shortcut` is Cmd on a Mac and Ctrl elsewhere. `Mod_Ctrl` is the Ctrl key itself, also on a Mac, so don't use it.
+- Decide whether a drag copies while it moves, and keep that decision if the key is let go before the mouse button.
+- Change the project after the window is drawn (`later`), because a change makes its lists out of date.
+- `InvisibleButton` needs a real size. A width of 0 stops the script, and a negative one covers its neighbours. `window.sh` reports both as "NO SIZE".
+- A script run again closes its first copy: `set_action_options(1 | 4)`, and 8 at exit to clear the toggle.
+- `%d` with a fraction is an error in Lua. Use `%.0f`.
+- To open a macOS folder chooser, run `osascript` from a file. `ExecProcess` loses quotes.
+- Files in iCloud may not be on the disk. List them by name, and download only what the user clicks.
