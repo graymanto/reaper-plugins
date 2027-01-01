@@ -14,6 +14,26 @@ local point = V.point
 local function copy(p, t, u) return { t = t or p.t, u = u or p.u, shape = p.shape, tension = p.tension, selected = p.selected } end
 function V.copy(points) local list = {} for i, p in ipairs(points) do list[i] = copy(p) end return list end
 
+-- Where the two handles of a bezier are, as shares of its time and height. REAPER has one number for both.
+function V.handles(tension)
+  local s = math.abs(tension)
+  if tension >= 0 then return .25 + .75 * s, .125 * (1 - s), .75 + .25 * s, .875 * (1 - s) end -- measured from REAPER
+  return .25 * (1 - s), .125 + .875 * s, .75 * (1 - s), .875 + .125 * s
+end
+-- The tension that brings handle 1 or 2 nearest to a place. w and h: the size of the line on screen, for what near means.
+function V.tension_at(which, x, y, w, h)
+  local best, least = 0, math.huge
+  local function try(tension)
+    local x1, y1, x2, y2 = V.handles(tension)
+    if which == 2 then x1, y1 = x2, y2 end
+    local off = ((x1 - x) * w) ^ 2 + ((y1 - y) * h) ^ 2
+    if off < least - 1e-12 then best, least = tension, off end
+  end
+  for i = -40, 40 do try(i / 40) end
+  for _, step in ipairs { .01, .002 } do local from = best for i = -4, 4 do try(clamp(from + i * step, -1, 1)) end end
+  return best
+end
+
 -- How far along the height a line is, from 0 to 1, when it is x of the way through its time
 function V.ease(shape, tension, x)
   if x <= 0 then return 0 elseif x >= 1 then return 1 end
@@ -22,9 +42,7 @@ function V.ease(shape, tension, x)
   if shape == 3 then return 1 - (1 - x) ^ 3 end
   if shape == 4 then return x ^ 3 end
   if shape ~= 5 then return x end
-  local x1, y1, x2, y2, s = .25, .125, .75, .875, math.abs(tension) -- measured from REAPER
-  if tension >= 0 then x1, y1, x2, y2 = .25 + .75 * s, .125 * (1 - s), .75 + .25 * s, .875 * (1 - s)
-  else x1, y1, x2, y2 = .25 * (1 - s), .125 + .875 * s, .75 * (1 - s), .875 + .125 * s end
+  local x1, y1, x2, y2 = V.handles(tension)
   local low, high, m = 0, 1, .5
   for _ = 1, 26 do
     m = (low + high) / 2
@@ -206,6 +224,35 @@ function V.tidy(points)
   return list
 end
 
+-- A section without its points: a straight line across, or what it was before for an envelope that is only on or off
+function V.cleared(cut, steps)
+  if steps and #cut.points > 0 then
+    local i = V.before(cut.points, cut.from)
+    while i > 1 and cut.points[i].t >= cut.from - EPS do i = i - 1 end
+    return V.stepped(V.join(cut, V.stepped(V.level(cut, cut.points[math.max(1, i)].u)), 0))
+  end
+  return V.join(cut, {}, 0)
+end
+-- Moves what is in a section, or a copy of it, to another place. place gives the new time of each time.
+-- o: copy, steps, ramp. What was at the new place is replaced, and a straight line stays behind.
+function V.carried(points, from, to, place, o)
+  local cut, inner = V.cut(points, from, to), {}
+  for i, p in ipairs(cut.inner) do inner[i] = copy(p, place(p.t)) end
+  local a, b = place(from), place(to)
+  inner[1].t, inner[#inner].t = a, b
+  local list = V.join(V.cut(o.copy and points or V.cleared(cut, o.steps), a, b), inner, o.steps and 0 or o.ramp)
+  if o.steps then return V.stepped(list) end
+  -- The ends of both places need no point where the line goes straight on
+  local function own(t) for _, p in ipairs(points) do if math.abs(p.t - t) < EPS then return true end end end
+  for _, t in ipairs { from, to, a, b } do
+    for i = 2, #list - 1 do
+      local p, q, s = list[i - 1], list[i], list[i + 1]
+      if math.abs(q.t - t) < EPS and not own(t) and p.shape == 0 and q.shape == 0 and q.t - p.t > EPS and s.t - q.t > EPS and math.abs(q.u - p.u - (s.u - p.u) * (q.t - p.t) / (s.t - p.t)) < 1e-6 then table.remove(list, i) break end
+    end
+  end
+  return list
+end
+
 -- ------------------------------------------------------------- a section's own changes ---
 
 function V.level(cut, u) return { point(cut.from, u), point(cut.to, u) } end
@@ -357,6 +404,20 @@ end
 
 -- ------------------------------------------------------------------------- single points ---
 
+-- Selects the points in a box, and with add also keeps what was selected
+function V.boxed(points, t1, t2, u1, u2, add)
+  if t1 > t2 then t1, t2 = t2, t1 end
+  if u1 > u2 then u1, u2 = u2, u1 end
+  local list = V.copy(points)
+  for _, p in ipairs(list) do p.selected = p.t >= t1 and p.t <= t2 and p.u >= u1 and p.u <= u2 or add and p.selected or nil end
+  return list
+end
+-- Which lines follow the selected points: { [shape] = how many }, and how many in all. The last point has none.
+function V.lines_after(points)
+  local counts, all = {}, 0
+  for i = 1, #points - 1 do local p = points[i] if p.selected then counts[p.shape], all = (counts[p.shape] or 0) + 1, all + 1 end end
+  return counts, all
+end
 -- Moves the selected points together, but not past the ones that stay, or below or above the limits
 function V.moved(points, dt, du)
   local list, low, high = V.copy(points), -math.huge, math.huge

@@ -191,6 +191,7 @@ return function(V)
     r.Undo_BeginBlock2(0)
     r.SetOnlyTrackSelected(track)
     r.Main_OnCommand(kind[2], 0)
+    r.SetTrackSelected(track, false)
     for _, t in ipairs(selected) do r.SetTrackSelected(t, true) end
     r.Undo_EndBlock2(0, "Envelope Editor: Add " .. kind[1]:lower() .. " envelope", 1)
     r.PreventUIRefresh(-1)
@@ -278,6 +279,18 @@ return function(V)
   function L.rounds(from, length)
     local first = r.TimeMap2_timeToQN(0, from)
     return function(n) return r.TimeMap2_QNToTime(0, first + n * length) end
+  end
+  -- Moves times by as many quarter notes as there are between two others, so that it keeps its rhythm where the tempo differs
+  function L.shifted(quarters) return function(t) return quarters == 0 and t or r.TimeMap2_QNToTime(0, r.TimeMap2_timeToQN(0, t) + quarters) end end
+  -- The master and every track: { { track, guid, name, list } }, with those that have an envelope, and the one given
+  function L.tracks(also)
+    local out = {}
+    for i = -1, r.CountTracks(0) - 1 do
+      local track = i < 0 and r.GetMasterTrack(0) or r.GetTrack(0, i)
+      local list = L.list(track)
+      if #list > 0 or track == also then out[#out + 1] = { track = track, guid = r.GetTrackGUID(track), name = i < 0 and "Master" or select(2, r.GetTrackName(track)), list = list } end
+    end
+    return out
   end
   function L.quarters(from, to) return r.TimeMap2_timeToQN(0, to) - r.TimeMap2_timeToQN(0, from) end
   function L.regions()

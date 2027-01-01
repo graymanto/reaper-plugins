@@ -95,6 +95,30 @@ local moved = V.moved(four, 5, .3) check(near(moved[3].t, 3) and near(moved[2].t
 check(#V.without_selected(four) == 2 and #V.added(four, 1.5, 2) == 5 and near(V.added(four, 1.5, 2)[3].u, 1), "added and removed") check(four[2].t == 1 and #four == 4, "the list given stays as it was")
 local s = {} local x, y = 0, .5 for i = 1, 300 do local nx, ny = x + (random() - .4) * .1, random() s = V.stroke(s, x, y, nx, ny) check(in_order(s) and near(V.at(s, nx, true), ny, 1e-6) or nx == x, "stroke") x, y = nx, ny end
 
+-- Handles: dragging one to where it can be gives the same bend back, and the nearest one otherwise
+for i = -20, 20 do local x1, y1, x2, y2 = V.handles(i / 20) check(near(V.tension_at(1, x1, y1, 200, 90), i / 20, .003) and near(V.tension_at(2, x2, y2, 200, 90), i / 20, .003), "handle at " .. i / 20) end
+check(near(V.tension_at(1, 3, -2, 100, 100), 1, .01) and near(V.tension_at(1, -1, 4, 100, 100), -1, .01), "a handle stops at its ends")
+-- Boxes
+local grid = curve({ 0, .1 }, { 1, .5, 5 }, { 2, .9, 1 }, { 3, .5 }) local boxed = V.boxed(grid, 2.5, .5, .95, .4)
+check(not boxed[1].selected and boxed[2].selected and boxed[3].selected and not boxed[4].selected and not grid[2].selected, "a box, from any corner") check(V.boxed(boxed, -1, .5, 0, 1, true)[3].selected and V.boxed(boxed, -1, .5, 0, 1, true)[1].selected and not V.boxed(boxed, -1, .5, 0, 1)[3].selected, "and adding to it")
+do local counts, all = V.lines_after(V.boxed(grid, 0, 9, 0, 1)) check(all == 3 and counts[0] == 1 and counts[5] == 1 and counts[1] == 1, "the lines after") end
+-- Moving a section
+local bump = curve({ 0, .5 }, { 4, .5 }, { 5, 1, 5, .3 }, { 6, .5 }, { 20, .5 })
+local function by(d) return function(t) return t + d end end
+local went = V.carried(bump, 4, 6, by(6), { ramp = .01 }) check(near(V.at(went, 5), .5) and near(V.at(went, 11), 1) and near(V.at(went, 11.4), V.at(bump, 5.4), 1e-6) and near(V.at(went, 15), .5), "moved")
+local twice_ = V.carried(bump, 4, 6, by(6), { ramp = .01, copy = true }) check(near(V.at(twice_, 5), 1) and near(V.at(twice_, 11), 1), "copied") check(near(V.at(V.carried(bump, 4, 6, by(.5), { ramp = .01 }), 5.5), 1) and near(V.at(V.carried(bump, 4, 6, by(-4), { ramp = .01 }), 1), 1), "over itself, and to the start")
+check(#V.carried(bump, 3, 7, by(0), { ramp = .01 }) == #bump, "nothing added where it goes straight on: " .. #V.carried(bump, 3, 7, by(0), { ramp = .01 }))
+local gate = V.stepped(curve({ 0, 1, 1 }, { 2, 0, 1 }, { 3, 1, 1 }, { 9, 1, 1 })) local later_ = V.carried(gate, 2, 3, by(3), { steps = true }) check(near(V.at(later_, 2.5), 1) and near(V.at(later_, 5.5), 0) and near(V.at(later_, 6.5), 1) and near(V.at(later_, 4.9), 1), "a mute moves as a step")
+for i = 1, 300 do
+  local points = any(2 + math.floor(random() * 12)) local span = points[#points].t + 1
+  local from = random() * span local to = from + .05 + random() * span local d = (random() - .3) * span d = math.max(d, -from)
+  local copied = random() < .5 local list = V.carried(points, from, to, by(d), { ramp = 0, copy = copied })
+  local worst = furthest(V.carried(points, from, to, by(d), { ramp = 0, copy = true }), list, from + d + 1e-4, to + d - 1e-4)
+  for k = 1, 60 do local t = from + (to - from) * (k - .5) / 60 worst = math.max(worst, math.abs(V.at(list, t + d) - V.at(points, t))) end
+  check(in_order(list) and worst < .005, ("carried anywhere (%.4f)"):format(worst))
+  if copied and d > to - from then check(furthest(points, list, 0, from + d - 1e-4) < .005, "a copy leaves the rest") end
+end
+
 if reaper and ENVELOPE_LIVE ~= false then dofile(here .. "Envelope_live.lua")(check, near, out, V) end
 out[#out + 1] = ("%d checks passed, %d failed"):format(passed, failed)
 if RESULT then local f = io.open(RESULT, "w") f:write(table.concat(out, "\n"), "\nDONE\n") f:close() elseif reaper then reaper.ShowConsoleMsg(table.concat(out, "\n") .. "\n") else print(table.concat(out, "\n")) os.exit(failed == 0) end

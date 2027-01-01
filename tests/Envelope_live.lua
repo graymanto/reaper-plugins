@@ -19,6 +19,11 @@ return function(check, near, out, V)
     check(volume and pan and mute and freq and wet and bypass and freq.place == "ReaEQ" and bypass.steps and mute.steps and wet.high == 2, "listed")
     check(L.text(volume, volume.rest):find("0.00") and L.text(pan, pan.rest):lower():find("cent") and L.text(volume, 0):lower():find("inf"), "named")
 
+    -- Every track, and adding to one that isn't selected
+    local second = r.GetTrack(0, 1) check(L.add(second, L.missing({})[2]) and r.GetSelectedTrack(0, 0) == t and r.CountSelectedTracks(0) == 1, "add to another track, and the selection stays")
+    local every = L.tracks() check(#every == 2 and every[1].track == t and every[2].track == second and #every[2].list == 1, "the tracks with envelopes") check(#L.tracks(r.GetMasterTrack(0)) == 3, "and the selected one")
+    check(near(L.shifted(4)(1), 3) and L.shifted(0)(1.2345) == 1.2345, "moved by a bar")
+
     -- Typed values say what was typed
     for _, x in ipairs { { volume, "-6", "%-6.0" }, { volume, "+3.5 dB", "3.5" }, { freq, "1k", "1000" }, { freq, "440 Hz", "440" }, { wet, "-12", "%-12.0" }, { pan, "30L", "30%%L" }, { pan, "50%R", "50%%R" } } do
       local u = L.parse(x[1], x[2]) check(u and L.text(x[1], u):find(x[3]), ("typed %s, got %s"):format(x[2], u and L.text(x[1], u) or "nothing"))

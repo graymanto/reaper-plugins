@@ -39,8 +39,8 @@ In this order.
 
 Not in a fixed order yet. "Also" marks suggestions added while writing these down.
 
-- [x] **Envelope editor**. One window for drawing any envelope of the selected track, over its notes or sound: points, curves, freehand, shapes that follow the tempo, changes to a whole section, saved shapes, and automation items. Version 0.1. See the [guide](docs/EnvelopeEditor.md).
-  - [ ] To come back to: a few improvements to the editor that Graham has in mind after trying 0.1. Ask for the list before starting.
+- [x] **Envelope editor**. One window for drawing any envelope of any track, over its notes or sound: points, bezier handles, freehand, shapes that follow the tempo, moving, copying and changing a whole section, saved shapes, and automation items. Version 0.2. See the [guide](docs/EnvelopeEditor.md).
+  - [x] Improvements after trying 0.1: every track in the list, box select, moving and copying sections, a rate slider, bezier handles, and showing each line's shape.
 - [x] **Plugin browser and chain editor**. Fuzzy search over plugins and saved chains, with favourites, tags, newest and most used. The chain as connected nodes with its parallel paths, quick controls, trying a plugin before keeping it, replacing in place, and levels between steps. Version 0.1. See the [guide](docs/ChainEditor.md).
 - [x] **MIDI library**. Search by name, tag, key or chords. Plays in the project's tempo and key, drags into the song, tags several files at a time, saves the selected MIDI, splits files into parts, and lists the same part in other keys once. Comes with a starter library of 304 files. Version 0.1. See the [guide](docs/MIDILibrary.md).
 - [x] **Chord pads**. One VST3: a chord on any key, with 50 kinds, voicings and bass notes, or learned by playing it. Suggests what could come next, keeps the hands still between chords, holds eight sets for each song, and writes the chords into the item. Shares the project's key with Note FX. Version 0.3. See the [guide](compiled/ChordPads/README.md).
@@ -56,4 +56,4 @@ Chord pads, Rhythm patterns and Scales over time belong together: chords, then s
 - Bitwig Grid-style modular.
 - Polyphonic per-voice modulation.
 
-Next: the improvements to the Envelope editor.
+Everything planned here is built. New ideas go at the end of the list.
