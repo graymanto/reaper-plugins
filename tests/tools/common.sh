@@ -10,10 +10,14 @@ printf '<REAPER_PROJECT 0.1 "7.0" 0\n>\n' > "$OUT/blank.RPP"
 running() { pgrep -x REAPER >/dev/null; }
 
 # in_reaper <wrapper> <seconds>: runs a Lua file in REAPER and waits for the line DONE in result.txt
+# REAPER can lose a script that arrives while it is busy. So the file removes "waiting" when it starts, and is sent again if it hasn't.
 in_reaper() {
   rm -f "$OUT/result.txt"
   running || { open -a REAPER; sleep 7; }
-  "$REAPER" -nonewinst "$1" >/dev/null 2>&1 &
+  { echo 'if not os.remove([['"$OUT"'/waiting]]) then return end'; cat "$1"; } > "$OUT/sent.lua"; : > "$OUT/waiting"
+  "$REAPER" -nonewinst "$OUT/sent.lua" >/dev/null 2>&1 &
+  for _ in $(seq 30); do [ -f "$OUT/waiting" ] || break; sleep .2; done
+  [ -f "$OUT/waiting" ] && { "$REAPER" -nonewinst "$OUT/sent.lua" >/dev/null 2>&1 & }
   await "$2"
 }
 await() {

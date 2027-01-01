@@ -5,6 +5,7 @@ What the compiled plugins have in common. Each plugin adds the `.cpp` files it n
 | File | What it's for |
 | --- | --- |
 | `Theme.h`, `Controls.h` | The look, and the sliders, switches and buttons |
+| `Spectrum.h` | How loud each frequency of a sound is, from the audio thread to a picture |
 | `Picker` | The searchable list of effects and parameters |
 | `RangeList` | The list of parameters a plugin moves, each with a range and curve |
 | `Range.h`, `Blocks.h` | The maths behind ranges, curves and blocks. No JUCE or REAPER |

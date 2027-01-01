@@ -337,7 +337,7 @@ function B.loader()
       local ok, name, ident = r.EnumInstalledFX(at)
       at = at + 1
       if not ok then local items = B.group(raw, details()) B.index(items, raw) return items end
-      if not ident:find("Grayman/Level_Tap", 1, true) then raw[#raw + 1] = { name ~= "" and name or ident, ident } end -- the Chain Editor's own meter
+      if not ident:find("Grayman/Level_Tap", 1, true) and not ident:find("Grayman/Band_Joiner", 1, true) and not name:find(": Band Splitter (Grayman)", 1, true) then raw[#raw + 1] = { name ~= "" and name or ident, ident } end -- parts the Chain Editor adds itself
     until r.time_precise() - start > .01
     return nil, #raw
   end

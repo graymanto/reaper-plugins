@@ -1,6 +1,6 @@
 -- @description Chain Editor: a plugin browser, and the selected track's effects as connected nodes
 -- @author Graham
--- @version 0.1
+-- @version 0.2
 -- @about
 --   Requires ReaImGui 0.9 or newer (ReaPack: ReaTeam Extensions > ReaImGui).
 --   Finds plugins and saved chains quickly, and shows the track's chain with its parallel paths. Drag to add, reorder, route and replace.
@@ -27,7 +27,11 @@ local SIDE, QUICK, ROW, HEADING = 312, 142, 40, 30
 local NODE_W, NODE_H, GAP_X, GAP_Y, PAD, TOP = 152, 52, 46, 14, 16, 28 -- the graph, before zooming
 local KINDS = { { "all", "All" }, { "instrument", "Instruments" }, { "effect", "Effects" }, { "chain", "Chains" } }
 local S = { search = "", kind = "all", change = -1, read = 0, picked = {}, page = {}, pan_x = 0, pan_y = 0, zoom = 1, auto = true, held = {}, rows = {}, at = 1 }
-local G, nodes, gaps, wires = {}, {}, {}, {}
+local G, nodes, gaps, wires, multis = {}, {}, {}, {}, {}
+local LANE = { 0x6AC8B2FF, 0xD9A26DFF, 0x82A9DEFF, 0xB39CDBFF } -- a colour for each band, as in the splitter's own window
+local COLUMN_GAP, ENDS = 44, 56 -- running down: between columns, and room for In and Out
+local SETTINGS = "GraymanChainEditor"
+S.down = r.GetExtState(SETTINGS, "down") == "1"
 
 local function say(text, problem) S.message, S.problem, S.said = text, problem, r.time_precise() end
 local function later(job) S.later = job end
@@ -38,8 +42,9 @@ local function keep() if not B.save_mine(S.mine) then say("Favourites and tags c
 
 local function load_chains() -- plugins stay as they are
   local list = {}
-  for _, i in ipairs(S.items) do if i.kind ~= "chain" then list[#list + 1] = i end end
+  for _, i in ipairs(S.items) do if i.kind ~= "chain" and not i.builtin then list[#list + 1] = i end end
   for _, i in ipairs(B.read_chains()) do list[#list + 1] = i end
+  list[#list + 1] = { key = "builtin|multiband", name = "Multiband", maker = "Different effects for low and high", kind = "effect", types = { "Tools" }, date = 0, inside = { "Band splitter", "Crossover" }, formats = { { format = "Chain Editor", add = K.MULTIBAND } }, builtin = true }
   list.by_ident = S.items.by_ident
   S.items, S.stale = list, true
 end
@@ -87,7 +92,7 @@ local function used(item) local m = mine(item) m.count, m.last = (m.count or 0) 
 local function pick(guid) S.picked, S.main, S.quick = guid and { [guid] = true } or {}, guid, nil end
 local function added(new, item)
   S.force = true
-  if not new then say(item.name .. " couldn't be added", true) return end
+  if not new then say(K.problem or item.name .. " couldn't be added", true) return end
   pick(new[#new])
   return true
 end
@@ -95,6 +100,7 @@ end
 local function next_place()
   local e = find(S.main)
   if not e then return { step = 1e6 } end
+  if K.part(e) == "band" then return { holder = e.guid, step = 1e6 } end
   local list = real(e.list)
   for n, step in ipairs(K.steps(list)) do for _, x in ipairs(step) do if x == e then return { holder = e.list.holder and e.list.holder.entry.guid, step = n } end end end
 end
@@ -163,6 +169,7 @@ end
 local function picked() local list = {} if S.list then D.each(S.list, function(e) if S.picked[e.guid] then list[#list + 1] = e end end) end return list end
 local function remove_picked()
   local list = picked()
+  if #list == 1 and K.part(list[1]) then say("A band can't be removed. Use fewer bands, or right-click it to empty it.", true) return end
   if #list == 0 then return end
   K.change(S.track, #list == 1 and "Remove " .. D.short_name(list[1].name) or "Remove " .. #list .. " effects", function()
     for _, e in ipairs(list) do local now = D.find(D.read(S.track), e.guid) if now then K.remove(S.track, now) end end
@@ -252,6 +259,9 @@ local function build_rows()
   if S.favourites and S.kind ~= "all" then local some = {} for _, i in ipairs(all) do if i.kind == S.kind then some[#some + 1] = i end end all = some end
   if key == "\nall\nall\n\n\n" then
     section("Favourites", B.find(S.items, { kind = "favourites" }, S.mine))
+    local routing = {}
+    for _, i in ipairs(all) do if i.builtin or i.name == "Container" and i.maker == "" then routing[#routing + 1] = i end end
+    section("Routing", routing)
     section("New", B.top(all, 8, function(i) return i.kind ~= "chain" and i.date end))
     section("Used lately", B.top(all, 8, function(i) return (S.mine[i.key] and S.mine[i.key].last or 0) > 0 and S.mine[i.key].last or (i.recent or 0) end))
     section("Used most", B.top(all, 8, function(i) local n = S.mine[i.key] and S.mine[i.key].count or 0 return n > 1 and n end))
@@ -383,45 +393,183 @@ local function browser(x, y, h)
 end
 
 -- ------------------------------------------------------------------- graph ---
+-- The sound runs across or down. "Along" is the way it runs, and parallel paths are side by side the other way.
+
+local function gap() return S.down and 26 or GAP_X end
+local function beside() return S.down and 16 or GAP_Y end
+-- A multiband, the bands to draw, and how it is set
+local function read_multi(e)
+  local m = K.multi(e)
+  if not m then return nil end
+  local fx, track = m.splitter.fx, S.track
+  local function value(p) return (r.TrackFX_GetParam(track, fx, p)) end
+  m.count = K.band_count(track, m)
+  m.splits = {}
+  for i = 1, 3 do m.splits[i] = 20 * 1000 ^ r.TrackFX_GetParamNormalized(track, fx, K.PARAM.split(i)) end
+  m.splits = K.tidy(m.splits, m.count)
+  m.state, m.lanes = {}, {}
+  local any = false
+  for b = 1, m.count do any = any or value(K.PARAM.solo(b)) > .5 end
+  for b = 1, K.BANDS do
+    local s = { used = b <= m.count, mute = value(K.PARAM.mute(b)) > .5, solo = value(K.PARAM.solo(b)) > .5, name = b <= m.count and K.band_name(b, m.count) or "Band " .. b }
+    s.heard = s.used and not s.mute and (s.solo or not any)
+    m.state[b] = s
+    if s.used or #m.bands[b].children > 0 then m.lanes[#m.lanes + 1] = b end -- effects in a band that isn't used are still there
+  end
+  return m
+end
+local function hertz(v) return v >= 10000 and ("%.1f kHz"):format(v / 1000) or v >= 1000 and ("%.2f kHz"):format(v / 1000) or v < 100 and ("%.1f Hz"):format(v) or ("%.0f Hz"):format(v) end
+local function multi_of(e)
+  local m = multis[e.guid]
+  if m == nil then m = e.children and read_multi(e) or false multis[e.guid] = m end
+  return m
+end
 
 local size
-local function size_of(list)
-  local w, h = 0, NODE_H
-  for n, step in ipairs(K.steps(real(list))) do
-    local sw, sh = 0, 0
-    for i, e in ipairs(step) do local ew, eh = size(e) sw, sh = math.max(sw, ew), sh + eh + (i > 1 and GAP_Y or 0) end
-    w, h = w + sw + (n > 1 and GAP_X or 0), math.max(h, sh)
+local function step_size(step)
+  local along, across = 0, 0
+  for i, e in ipairs(step) do
+    local w, h = size(e)
+    along, across = math.max(along, S.down and h or w), across + (S.down and w or h) + (i > 1 and beside() or 0)
   end
-  return math.max(w, list.holder and 90 or 0), h
+  return along, across
+end
+local function size_of(list)
+  local along, across = 0, 0
+  for n, step in ipairs(K.steps(real(list))) do
+    local a, c = step_size(step)
+    along, across = along + a + (n > 1 and gap() or 0), math.max(across, c)
+  end
+  if S.down then return math.max(across, NODE_W), math.max(along, list.holder and NODE_H or 0) end
+  return math.max(along, list.holder and 90 or 0), math.max(across, NODE_H)
+end
+local LANE_HEAD, LANE_GAP, LANE_PAD, SPLIT_W, SPLIT_H, JOIN_W, JOIN_H, LINK = 30, 8, 14, 134, NODE_H, 76, 34, 16
+local function lane_size(m, b)
+  local w, h = size_of(m.bands[b].children)
+  if S.down then return w + 20, h + LANE_HEAD + LANE_PAD * 2 end
+  return math.max(w, NODE_W) + 48, h + LANE_HEAD + 12
 end
 function size(e)
   if not e.children then return NODE_W, NODE_H end
+  local m = multi_of(e)
+  if m then
+    local along, across = 0, -LANE_GAP
+    for _, b in ipairs(m.lanes) do local w, h = lane_size(m, b) along, across = math.max(along, S.down and h or w), across + LANE_GAP + (S.down and w or h) end
+    if S.down then return across, along + SPLIT_H + JOIN_H + LINK * 2 end
+    return along + SPLIT_W + JOIN_W + LINK * 2, across
+  end
   local w, h = size_of(e.children)
+  if S.down then return w + PAD * 2, h + TOP + PAD * 2 + 12 end
   return w + PAD * 2 + 28, h + TOP + PAD + 6
 end
--- Places a list and everything in it. from: where its sound comes in, to: where it leaves.
-local function lay(list, x, y, h, from, to)
-  local holder = list.holder and list.holder.entry.guid
-  local mid, last = y + h / 2, { from }
-  local steps = K.steps(real(list))
+
+local function join(a, b, colour, dim) wires[#wires + 1] = { a[1], a[2], b[1], b[2], colour = colour, dim = dim } end
+local lay
+local function lay_multi(e, m, x, y, w, h, several)
+  local off = S.down and { 0, SPLIT_H + LINK } or { SPLIT_W + LINK, 0 }
+  nodes[#nodes + 1] = { e = e, kind = "box", x = x, y = y, w = w, h = h, several = several, multi = m }
+  nodes[#nodes + 1] = { e = e, kind = "split", x = x, y = y, w = S.down and w or SPLIT_W, h = S.down and SPLIT_H or h, multi = m }
+  nodes[#nodes + 1] = { e = e, kind = "join", x = S.down and x or x + w - JOIN_W, y = S.down and y + h - JOIN_H or y, w = S.down and w or JOIN_W, h = S.down and JOIN_H or h, multi = m }
+  local lx, ly = x + off[1], y + off[2]
+  for _, b in ipairs(m.lanes) do
+    local band, state = m.bands[b], m.state[b]
+    local lw, lh = lane_size(m, b)
+    if S.down then lh = h - SPLIT_H - JOIN_H - LINK * 2 else lw = w - SPLIT_W - JOIN_W - LINK * 2 end
+    nodes[#nodes + 1] = { e = band, kind = "band", x = lx, y = ly, w = lw, h = lh, multi = m, band = b }
+    local colour, dim = LANE[b], not state.heard
+    if S.down then
+      local mid = lx + lw / 2
+      join({ mid, ly - LINK }, { mid, ly }, colour, dim) join({ mid, ly + lh }, { mid, ly + lh + LINK }, colour, dim)
+      lay(band.children, lx + 10, ly + LANE_HEAD + LANE_PAD, lw - 20, lh - LANE_HEAD - LANE_PAD * 2, { mid, ly + LANE_HEAD }, { mid, ly + lh }, colour, dim)
+      lx = lx + lw + LANE_GAP
+    else
+      local mid = ly + LANE_HEAD + (lh - LANE_HEAD - 12) / 2
+      join({ lx - LINK, mid }, { lx, mid }, colour, dim) join({ lx + lw, mid }, { lx + lw + LINK, mid }, colour, dim)
+      lay(band.children, lx + 24, ly + LANE_HEAD, lw - 48, lh - LANE_HEAD - 12, { lx, mid }, { lx + lw, mid }, colour, dim)
+      ly = ly + lh + LANE_GAP
+    end
+  end
+end
+-- Places a list and everything in it, in a box. from: where its sound comes in, to: where it leaves.
+-- columns: for the whole chain running down, the steps each column begins with and how wide it is.
+function lay(list, x, y, w, h, from, to, colour, dim, columns)
+  local down, holder = S.down, list.holder and list.holder.entry.guid
+  local steps, last, column = K.steps(real(list)), { from }, 1
+  local wide, mid, at
+  local function start(width) wide = width mid = down and x + wide / 2 or y + h / 2 end
+  start(columns and columns[1].w or w)
+  local along = 0
+  for n, step in ipairs(steps) do along = along + step_size(step) + (n > 1 and gap() or 0) end
+  -- a short path sits in the middle of its lane
+  at = columns and y or down and y + math.max(0, (h - along) / 2) or x + math.max(0, (w - along) / 2)
+  if columns then from = { mid, from[2] } last = { from } end
+  local function add_gap(n, along_at, again)
+    gaps[#gaps + 1] = { place = { holder = holder, step = n }, x = down and mid or along_at, y = down and along_at or mid, reach = down and wide or h, list = list, again = again }
+  end
+  local before = down and from[2] or from[1]
   for n, step in ipairs(steps) do
-    local sw, sh = 0, 0
-    for i, e in ipairs(step) do local ew, eh = size(e) sw, sh = math.max(sw, ew), sh + eh + (i > 1 and GAP_Y or 0) end
-    gaps[#gaps + 1] = { place = { holder = holder, step = n - 1 }, x = n == 1 and (from[1] + x) / 2 or x - GAP_X / 2, mid = mid, y = y, h = h, list = list }
-    local ey, ends = mid - sh / 2, {}
+    local sa, sc = step_size(step)
+    local via
+    if columns and columns[column + 1] and columns[column + 1].first == n then
+      add_gap(n - 1, at - gap() / 2)
+      x = x + wide + COLUMN_GAP column = column + 1
+      via = x - COLUMN_GAP / 2
+      start(columns[column].w) at = y
+      add_gap(n - 1, at - gap() / 2, true)
+    else add_gap(n - 1, n == 1 and (before + at) / 2 or at - gap() / 2) end
+    local c, ends = mid - sc / 2, {}
     for i, e in ipairs(step) do
       local ew, eh = size(e)
-      local ex = x + (sw - ew) / 2
-      nodes[#nodes + 1] = { e = e, x = ex, y = ey, w = ew, h = eh, several = #step > 1 }
-      for _, p in ipairs(last) do wires[#wires + 1] = { p[1], p[2], ex, ey + eh / 2 } end
-      ends[i] = { ex + ew, ey + eh / 2 }
-      if e.children then lay(e.children, ex + PAD + 14, ey + TOP, eh - TOP - PAD + 6, { ex + 6, ey + eh / 2 }, { ex + ew - 6, ey + eh / 2 }) end
-      ey = ey + eh + GAP_Y
+      local ex, ey = at + (sa - ew) / 2, c
+      if down then ex, ey = c, at + (sa - eh) / 2 end
+      local into, out = { ex, ey + eh / 2 }, { ex + ew, ey + eh / 2 }
+      if down then into, out = { ex + ew / 2, ey }, { ex + ew / 2, ey + eh } end
+      for _, p in ipairs(last) do join(p, into, colour, dim) wires[#wires].via = via end
+      ends[i] = out
+      local m = multi_of(e)
+      if m then lay_multi(e, m, ex, ey, ew, eh, #step > 1)
+      else
+        nodes[#nodes + 1] = { e = e, x = ex, y = ey, w = ew, h = eh, several = #step > 1 }
+        if e.children and down then lay(e.children, ex + PAD, ey + TOP + PAD, ew - PAD * 2, eh - TOP - PAD * 2 - 12, { into[1], ey + TOP }, { into[1], out[2] - 6 })
+        elseif e.children then lay(e.children, ex + PAD + 14, ey + TOP, ew - PAD * 2 - 28, eh - TOP - PAD - 6, { ex + 6, into[2] }, { ex + ew - 6, into[2] }) end
+      end
+      c = c + (down and ew or eh) + beside()
     end
-    last, x = ends, x + sw + GAP_X
+    last, at = ends, at + sa + gap()
   end
-  gaps[#gaps + 1] = { place = { holder = holder, step = #steps }, x = #steps == 0 and (from[1] + to[1]) / 2 or (x - GAP_X + to[1]) / 2, mid = mid, y = y, h = h, list = list, last = true }
-  for _, p in ipairs(last) do wires[#wires + 1] = { p[1], p[2], to[1], to[2] } end
+  if columns then to = { mid, (#steps == 0 and y + h or at - gap()) + 28 } end
+  local after = down and to[2] or to[1]
+  add_gap(#steps, #steps == 0 and (before + after) / 2 or (at - gap() + after) / 2)
+  for _, p in ipairs(last) do join(p, to, colour, dim) end
+  return from, to
+end
+
+-- How to divide a chain that runs down into columns, so it can be read as large as possible
+local function plan(list, w, h, count)
+  local steps = K.steps(real(list))
+  local sizes = {}
+  for n, step in ipairs(steps) do local a, c = step_size(step) sizes[n] = { a, math.max(c, NODE_W) } end
+  local function fill(limit)
+    local out, high, used = {}, 0, 0
+    for n, s in ipairs(sizes) do
+      if n == 1 or used + gap() + s[1] > limit then out[#out + 1] = { first = n, w = s[2] } used = s[1]
+      else used = used + gap() + s[1] out[#out].w = math.max(out[#out].w, s[2]) end
+      high = math.max(high, used)
+    end
+    return out, high
+  end
+  local best
+  for wanted = count or 1, count or math.min(#steps, 9) do
+    local low, top = 0, 0
+    for _, s in ipairs(sizes) do low, top = math.max(low, s[1]), top + s[1] + gap() end
+    for _ = 1, 18 do local middle = (low + top) / 2 if #(fill(middle)) <= wanted then top = middle else low = middle end end
+    local out, high = fill(top)
+    local wide = (#out - 1) * COLUMN_GAP
+    for _, c in ipairs(out) do wide = wide + c.w end
+    local zoom = math.min(1, (w - 36) / wide, (h - 20) / (high + 2 * ENDS))
+    if not best or zoom > best.zoom * 1.1 then best = { columns = out, w = wide, h = high, zoom = zoom } end
+  end
+  return best or { columns = { { first = 1, w = 220 } }, w = 220, h = 40, zoom = 1 }
 end
 
 local function sx(x) return G.x + (x - S.pan_x) * S.zoom end
@@ -429,19 +577,82 @@ local function sy(y) return G.y + (y - S.pan_y) * S.zoom end
 local function text(x, y, words, f, size_, colour, width, align) -- like label(), with the zoom
   local z = S.zoom
   if size_ * z < 6 then return end
-  words = U.fitted(words, f, width)
-  if align == "centre" then x = x + (width - U.measure(words, f)) / 2 end
+  words = U.fitted(words, f, width * (f == F.small and 12 or 14) / size_)
+  if align == "centre" then x = x + (width - U.measure(words, f) * size_ / (f == F.small and 12 or 14)) / 2 end
   local px, py = U.screen(sx(x), sy(y))
   ImGui.DrawList_AddTextEx(G.draw, f, size_ * z, px, py, colour, words)
 end
 local function wire(w, colour, thickness)
   local x1, y1 = U.screen(sx(w[1]), sy(w[2]))
   local x2, y2 = U.screen(sx(w[3]), sy(w[4]))
-  local bend = math.max(6, math.min(60, (x2 - x1) * .5))
-  ImGui.DrawList_AddBezierCubic(G.draw, x1, y1, x1 + bend, y1, x2 - bend, y2, x2, y2, colour, thickness)
+  if w.via then -- from the end of a column up to the start of the next
+    local xm, out, round = U.screen(sx(w.via), 0), 13 * S.zoom, 8 * S.zoom
+    ImGui.DrawList_PathClear(G.draw)
+    ImGui.DrawList_PathLineTo(G.draw, x1, y1)
+    local function corner(x, y, nx, ny) ImGui.DrawList_PathBezierQuadraticCurveTo(G.draw, x, y, nx, ny) end
+    ImGui.DrawList_PathLineTo(G.draw, x1, y1 + out - round) corner(x1, y1 + out, x1 + round, y1 + out)
+    ImGui.DrawList_PathLineTo(G.draw, xm - round, y1 + out) corner(xm, y1 + out, xm, y1 + out - round)
+    ImGui.DrawList_PathLineTo(G.draw, xm, y2 - out + round) corner(xm, y2 - out, xm + round, y2 - out)
+    ImGui.DrawList_PathLineTo(G.draw, x2 - round, y2 - out) corner(x2, y2 - out, x2, y2 - out + round)
+    ImGui.DrawList_PathLineTo(G.draw, x2, y2)
+    ImGui.DrawList_PathStroke(G.draw, colour, 0, thickness)
+  elseif S.down then
+    local bend = math.max(5 * S.zoom, math.min(60, (y2 - y1) * .6))
+    ImGui.DrawList_AddBezierCubic(G.draw, x1, y1, x1, y1 + bend, x2, y2 - bend, x2, y2, colour, thickness)
+  else
+    local bend = math.max(6, math.min(60, (x2 - x1) * .5))
+    ImGui.DrawList_AddBezierCubic(G.draw, x1, y1, x1 + bend, y1, x2 - bend, y2, x2, y2, colour, thickness)
+  end
+end
+
+local function power_dot(x, y, live)
+  local px, py, z = sx(x), sy(y), S.zoom
+  if live then dot(px, py, 7 * z, alpha(C.accent, .2)) dot(px, py, 4.3 * z, C.accent) else U.arc(px, py, 4 * z, 0, math.pi * 2, C.dim, 1.4) end
+end
+-- Words on top of a line, in the middle of it
+local function hint(x, y, words, size_, back)
+  local wide = U.measure(words, F.small) * size_ / 12 + 14
+  box(sx(x - wide / 2), sy(y - 10), wide * S.zoom, 20 * S.zoom, back, nil, 5)
+  text(x - wide / 2, y - size_ * .6, words, F.small, size_, C.dim, wide + 2, "centre")
+end
+-- Where a band's mute and solo are
+local function pill_at(n, which) return n.x + n.w - 52 + which * 24, n.y + 6, 21, 18 end
+local function multi_node(n, live)
+  local e, z, m = n.e, S.zoom, n.multi
+  live = live and r.TrackFX_GetEnabled(S.track, m.box.fx) and not r.TrackFX_GetOffline(S.track, m.box.fx)
+  local x, y, w, h = sx(n.x), sy(n.y), n.w * z, n.h * z
+  local chosen, trying = S.picked[e.guid], S.trial and S.trial.guid == e.guid
+  if n.kind == "box" then return end
+  if n.kind == "band" then
+    local s, colour = m.state[n.band], LANE[n.band]
+    local heard = live and s.heard
+    box(x, y, w, h, alpha(heard and colour or C.dim, chosen and .13 or .055), chosen and colour or alpha(heard and colour or C.dim, S.hot == n and .6 or .35), 8)
+    box(sx(n.x + 10), sy(n.y + 9), 3 * z, 13 * z, heard and colour or C.dim, nil, 1.5)
+    text(n.x + 19, n.y + 7, s.used and s.name or s.name .. "  -  not in use", F.bold, 13, heard and C.text or C.dim, n.w - (s.used and 78 or 26))
+    if s.used then
+      for i, one in ipairs { { "M", s.mute, C.mute, C.mute_dark }, { "S", s.solo, C.warning, C.warning_dark } } do
+        local bx, by, bw, bh = pill_at(n, i - 1)
+        box(sx(bx), sy(by), bw * z, bh * z, one[2] and one[4] or C.control, one[2] and one[3] or C.border, 4)
+        text(bx, by + 2.5, one[1], F.small, 11, one[2] and one[3] or C.muted, bw, "centre")
+      end
+    end
+    return
+  end
+  box(x, y, w, h, chosen and C.accent_dark or C.panel, trying and C.warning or chosen and C.accent or S.hot == n and C.dim or C.border, 7)
+  if n.kind == "split" then
+    local top = S.down and n.y or n.y + n.h / 2 - 26
+    power_dot(n.x + 16, top + 18, live)
+    local name = D.short_name(e.name)
+    text(n.x + 30, top + 9, name == "Multiband" and "Band splitter" or name, F.bold, 14, live and C.text or C.dim, n.w - 38)
+    local list = {}
+    for i = 1, m.count - 1 do list[i] = hertz(m.splits[i]) end
+    local state = r.TrackFX_GetOffline(S.track, e.fx) and "Offline" or not r.TrackFX_GetEnabled(S.track, e.fx) and "Bypassed"
+    text(n.x + 30, top + 28, state or (S.down or m.count == 2) and table.concat(list, ", ") or m.count .. " bands", F.small, 12, state and C.warning or C.dim, n.w - 38)
+  else text(n.x, S.down and n.y + 8 or n.y + n.h / 2 - 9, S.down and "Band joiner" or "Joiner", F.bold, 13, live and C.text or C.dim, n.w, "centre") end
 end
 
 local function node(n, live)
+  if n.kind then return multi_node(n, live) end
   local e, z = n.e, S.zoom
   local x, y, w, h = sx(n.x), sy(n.y), n.w * z, n.h * z
   local on = r.TrackFX_GetEnabled(S.track, e.fx) and not r.TrackFX_GetOffline(S.track, e.fx)
@@ -451,7 +662,6 @@ local function node(n, live)
   if e.children then
     box(x, y, w, h, alpha(C.accent, live and .05 or .02), chosen and C.accent or trying and C.warning or alpha(C.accent, live and .4 or .18), 8)
     text(n.x + 30, n.y + 7, D.short_name(e.name), F.bold, 14, live and C.text or C.dim, n.w - 44)
-    if #real(e.children) == 0 then text(n.x + 6, n.y + n.h / 2 + 4, "Drop effects here", F.small, 12, C.dim, n.w - 12, "centre") end
   else
     box(x, y, w, h, chosen and C.accent_dark or C.panel, edge, 7)
     text(n.x + 30, n.y + 9, D.short_name(e.name), F.bold, 14, live and C.text or C.dim, n.w - 40)
@@ -461,33 +671,53 @@ local function node(n, live)
     local _, maker = B.parse(e.plugin)
     text(n.x + 30, n.y + 28, kind or share < .995 and ("%.0f%% wet"):format(share * 100) or D.short_name(e.name) ~= D.short_name(e.plugin) and D.short_name(e.plugin) or maker, F.small, 12, kind and C.warning or C.dim, n.w - 40)
   end
-  local px, py = sx(n.x + 16), sy(n.y + (e.children and 15 or 18))
-  if live then dot(px, py, 7 * z, alpha(C.accent, .2)) dot(px, py, 4.3 * z, C.accent) else U.arc(px, py, 4 * z, 0, math.pi * 2, C.dim, 1.4) end
+  power_dot(n.x + 16, n.y + (e.children and 15 or 18), live)
 end
 
 -- Where something dragged would go: { place }, { replace = guid } and how to show it
 local function target(mx, my)
   local gx, gy = (mx - G.x) / S.zoom + S.pan_x, (my - G.y) / S.zoom + S.pan_y
   if mx < G.x or my < G.y or mx > G.x + G.w or my > G.y + G.h then return nil end
-  local moving = S.drag.guid
+  local moving, down = S.drag.guid, S.down
   local function forbidden(e) -- a container can't go into itself
     while e do if e.guid == moving then return true end e = e.list.holder and e.list.holder.entry end
     return false
   end
   local hit
-  for _, n in ipairs(nodes) do if gx >= n.x and gx <= n.x + n.w and gy >= n.y - 12 and gy <= n.y + n.h + 12 and not forbidden(n.e) then hit = n end end -- the innermost comes last
-  if hit and not hit.e.children then
-    local part = (gy - hit.y) / hit.h
-    if S.drag.item and part > .28 and part < .72 then return { replace = hit.e.guid, node = hit } end
-    return { place = { beside = hit.e.guid }, node = hit, above = false }
+  for _, n in ipairs(nodes) do
+    local side = (not n.kind or n.kind == "box") and 12 or 0
+    local sx_, sy_ = down and math.min(side, 7) or 0, down and 0 or side
+    if gx >= n.x - sx_ and gx <= n.x + n.w + sx_ and gy >= n.y - sy_ and gy <= n.y + n.h + sy_ and not forbidden(n.e) then hit = n end -- the innermost comes last
   end
-  if hit and (gy < hit.y + 4 or gy > hit.y + hit.h - 6) then return { place = { beside = hit.e.guid }, node = hit } end
-  local list = hit and hit.e.children or S.list
-  local best, off
-  for _, g in ipairs(gaps) do
-    if (g.list == list) then local d = math.abs(gx - g.x) if not off or d < off then best, off = g, d end end
+  local function nearest(fits)
+    local best, off
+    for _, g in ipairs(gaps) do
+      if fits(g) then
+        local d = down and math.abs(gy - g.y) + 4 * math.max(0, math.abs(gx - g.x) - g.reach / 2) or math.abs(gx - g.x)
+        if not off or d < off then best, off = g, d end
+      end
+    end
+    return best and { place = best.place, gap = best }
   end
-  return best and { place = best.place, gap = best }
+  local across = hit and (down and (gx - hit.x) / hit.w or (gy - hit.y) / hit.h)
+  local along = hit and (down and gy - hit.y or gx - hit.x)
+  local list = hit and hit.e.list or S.list
+  if hit and (hit.kind == "split" or hit.kind == "join") then -- before or after all of it
+    local step for n, one in ipairs(K.steps(real(list))) do for _, e in ipairs(one) do if e == hit.e then step = hit.kind == "split" and n - 1 or n end end end
+    return nearest(function(g) return g.list == list and g.place.step == step end)
+  end
+  local edge = hit and (not hit.kind or hit.kind == "box") and (hit.e.children ~= nil)
+  if edge then
+    local depth = (down and hit.w or hit.h) * across
+    if depth < 5 or depth > (down and hit.w or hit.h) - 6 then return { place = { beside = hit.e.guid }, node = hit } end
+    if hit.kind == "box" then return nearest(function(g) return g.list.holder and g.list.holder.entry.list == hit.e.children end) end
+    list = hit.e.children
+  elseif hit and hit.kind == "band" then list = hit.e.children
+  elseif hit and not (down and (along < 9 or along > hit.h - 9)) then
+    if S.drag.item and across > .28 and across < .72 then return { replace = hit.e.guid, node = hit } end
+    return { place = { beside = hit.e.guid }, node = hit }
+  end
+  return nearest(function(one) return one.list == list end)
 end
 
 local function drop(t)
@@ -500,12 +730,35 @@ local function drop(t)
   end
 end
 
+local function set_switch(m, p, on, name) D.edit(S.track, name, function() r.TrackFX_SetParam(S.track, m.splitter.fx, p, on and 1 or 0) end) end
+local function mute_band(m, b) set_switch(m, K.PARAM.mute(b), not m.state[b].mute, (m.state[b].mute and "Unmute the " or "Mute the ") .. m.state[b].name:lower() .. " band") end
+local function solo_band(m, b) set_switch(m, K.PARAM.solo(b), not m.state[b].solo, (m.state[b].solo and "Unsolo the " or "Solo the ") .. m.state[b].name:lower() .. " band") end
+local function set_bands(m, count) D.edit(S.track, "Use " .. count .. " bands", function() r.TrackFX_SetParamNormalized(S.track, m.splitter.fx, K.PARAM.count, (count - 2) / 2) end) end
+local function toggle_window(fx) r.TrackFX_Show(S.track, fx, r.TrackFX_GetFloatingWindow(S.track, fx) and 2 or 3) end
+local function band_menu(e, b, m)
+  local s = m.state[b]
+  ImGui.TextDisabled(ctx, s.used and s.name .. " band" or s.name .. ", not in use")
+  item("Mute", function() mute_band(m, b) end, s.mute, s.used)
+  item("Solo", function() solo_band(m, b) end, s.solo, s.used)
+  local chosen = current()
+  item("Add " .. (chosen and chosen.name or "..."), function() add(chosen, { holder = e.guid, step = 1e6 }) end, false, chosen ~= nil)
+  ImGui.Separator(ctx)
+  item("Empty this band", function() K.clear_band(S.track, e) end, false, #e.children > 0)
+end
 local function node_menu()
   local e = find(S.main)
   if not e then ImGui.CloseCurrentPopup(ctx) return end
+  local part, band = K.part(e)
+  if part == "band" then return band_menu(e, band, multi_of(e.list.holder.entry)) end
+  local m = multi_of(e)
   local track, list = S.track, picked()
   ImGui.TextDisabled(ctx, #list > 1 and #list .. " effects" or D.short_name(e.name))
-  item(r.TrackFX_GetFloatingWindow(track, e.fx) and "Close window" or "Open window", function() r.TrackFX_Show(track, e.fx, r.TrackFX_GetFloatingWindow(track, e.fx) and 2 or 3) end)
+  local main = m and m.splitter.fx or e.fx
+  item(r.TrackFX_GetFloatingWindow(track, main) and "Close window" or "Open window", function() toggle_window(main) end)
+  if m and ImGui.BeginMenu(ctx, "Bands") then
+    for n = 2, K.BANDS do item(n .. " bands", function() set_bands(m, n) end, n == m.count) end
+    ImGui.EndMenu(ctx)
+  end
   local on, offline = r.TrackFX_GetEnabled(track, e.fx), r.TrackFX_GetOffline(track, e.fx)
   item("On", function() D.edit(track, (on and "Bypass " or "Enable ") .. D.short_name(e.name), function() for _, x in ipairs(list) do r.TrackFX_SetEnabled(track, x.fx, not on) end end) end, on)
   item("Offline", function() D.edit(track, "Offline " .. D.short_name(e.name), function() for _, x in ipairs(list) do r.TrackFX_SetOffline(track, x.fx, not offline) end end) end, offline)
@@ -524,6 +777,11 @@ local function node_menu()
     if x then r.TrackFX_SetNamedConfigParm(track, x.fx, "renamed_name", "Clean path") end
   end)
   item(#list > 1 and "Put them in a container" or "Put it in a container", function() wrap(list) end)
+  if m then item("Take the bands away, keep the effects", function() K.unsplit(track, e) pick(nil) end)
+  else
+    item("Split it into bands", function() local g = K.split_up(track, e) if g then pick(g) else say(K.problem or "It couldn't be split", true) end end, false, #list == 1)
+    if e.list.holder and K.part(e.list.holder.entry) then item("Copy it to the other bands", function() K.copy_to_bands(track, e) end, false, #list == 1) end
+  end
   item("Duplicate", function() local g = K.duplicate(track, e) if g then pick(g) end end)
   local chosen = current()
   item("Replace with " .. (chosen and chosen.name or "..."), function() replace(chosen, e.guid) end, false, chosen ~= nil and #list == 1)
@@ -545,6 +803,7 @@ local function level_pill(x, y, n)
   local words = db and ("%.1f"):format(db):gsub("^%-0%.0$", "0.0") or "-inf"
   local w, z = 40, math.max(.8, S.zoom)
   local px, py = sx(x) - w / 2 * z, sy(y) + 6 * z
+  if S.down then px, py = sx(x) + 9 * z, sy(y) - 11 * z end
   box(px, py, w * z, 22 * z, C.workspace, alpha(ink, .6), 5)
   local bar = h.v > 1e-4 and math.max(0, math.min(1, (20 * math.log(h.v, 10) + 60) / 66)) or 0
   if bar > 0 then box(px + 3, py + 17 * z, (w * z - 6) * bar, 2.5, ink, nil, 1) end
@@ -554,6 +813,8 @@ local function level_pill(x, y, n)
   ImGui.DrawList_AddTextEx(G.draw, F.small, size_, tx, ty, ink, words)
 end
 
+local function set_down(down) S.down, S.auto, S.look, S.look_y = down, true, nil, nil r.SetExtState(SETTINGS, "down", down and "1" or "0", true) end
+
 local function graph(x, y, w, h)
   G.x, G.y, G.w, G.h, G.draw = x, y, w, h, ImGui.GetWindowDrawList(ctx)
   box(x, y, w, h, C.well, C.border)
@@ -562,30 +823,39 @@ local function graph(x, y, w, h)
     label(x, y + h / 2 + 8, "Its effects show here, connected the way the sound runs.", F.body, C.dim, w, "centre")
     return
   end
-  nodes, gaps, wires = {}, {}, {}
-  local tw, th = size_of(S.list)
+  nodes, gaps, wires, multis = {}, {}, {}, {}
   local empty = #real(S.list) == 0
-  if empty then tw = 220 end
-  local total_w, total_h = tw + 180, th
-  if S.auto then
-    S.zoom = math.max(.66, math.min(1, (w - 40) / total_w, (h - 60) / total_h))
-    S.pan_x, S.pan_y = -90 - (w / S.zoom - total_w) / 2, -(h / S.zoom - total_h) / 2
-    if total_w * S.zoom > w - 40 then -- too long to read whole, so it keeps the chosen effect in view
-      local left, right = -90 - 12 / S.zoom, tw + 90 + 12 / S.zoom - w / S.zoom
-      local want = S.look or left
-      S.pan_x = math.max(left, math.min(right, want))
-      S.look = S.pan_x
-    end
+  local enter, leave, tw, th, left, top, total_w, total_h
+  if S.down then
+    local p = plan(S.list, w, h, not S.auto and S.columns or nil)
+    S.columns = #p.columns
+    tw, th = p.w, p.h
+    enter, leave = lay(S.list, 0, 0, tw, th, { 0, -28 }, nil, nil, nil, p.columns)
+    left, top, total_w, total_h = -18, -ENDS, tw + 36, th + ENDS * 2
+  else
+    tw, th = size_of(S.list)
+    if empty then tw = 220 end
+    enter, leave = lay(S.list, 0, 0, tw, th, { -58, th / 2 }, { tw + 58, th / 2 })
+    left, top, total_w, total_h = -110, -16, tw + 220, th + 32
   end
-  local enter, leave = { -58, th / 2 }, { tw + 58, th / 2 }
-  lay(S.list, 0, 0, th, enter, leave)
-
-  if S.auto and S.main and S.main ~= S.seen then
-    for _, n in ipairs(nodes) do
-      if n.e.guid == S.main and S.look then
-        if n.x - 60 < S.pan_x then S.look = n.x - 60 elseif n.x + n.w + 60 > S.pan_x + w / S.zoom then S.look = n.x + n.w + 60 - w / S.zoom end
+  if S.auto then
+    S.zoom = math.max(S.down and .6 or .66, math.min(1, w / total_w, h / total_h))
+    local function fit(from, total, room, look) -- too long to read whole, so it keeps the chosen effect in view
+      room = room / S.zoom
+      if total <= room + .5 then return from - (room - total) / 2, nil end
+      local at = math.max(from, math.min(from + total - room, look or from))
+      return at, at
+    end
+    if S.main and S.main ~= S.seen then
+      for _, n in ipairs(nodes) do
+        if n.e.guid == S.main and (not n.kind or n.kind == "split" or n.kind == "band") then
+          if S.look then if n.x - 60 < S.look then S.look = n.x - 60 elseif n.x + n.w + 60 > S.look + w / S.zoom then S.look = n.x + n.w + 60 - w / S.zoom end end
+          if S.look_y then if n.y - 40 < S.look_y then S.look_y = n.y - 40 elseif n.y + n.h + 40 > S.look_y + h / S.zoom then S.look_y = n.y + n.h + 40 - h / S.zoom end end
+        end
       end
     end
+    S.pan_x, S.look = fit(left, total_w, w, S.look)
+    S.pan_y, S.look_y = fit(top, total_h, h, S.look_y)
   end
   S.seen = S.main
   area("graph", x, y, w, h)
@@ -596,7 +866,7 @@ local function graph(x, y, w, h)
   local gx, gy = (mx - x) / S.zoom + S.pan_x, (my - y) / S.zoom + S.pan_y
   S.hot = nil
   if hover then
-    for _, n in ipairs(nodes) do if gx >= n.x and gx <= n.x + n.w and gy >= n.y and gy <= n.y + n.h then S.hot = n end end
+    for _, n in ipairs(nodes) do if gx >= n.x and gx <= n.x + n.w and gy >= n.y and gy <= n.y + n.h and n.kind ~= "box" then S.hot = n end end
     local wheel, sideways = ImGui.GetMouseWheel(ctx)
     if wheel ~= 0 or sideways ~= 0 then
       S.auto = false
@@ -611,12 +881,16 @@ local function graph(x, y, w, h)
       if n then if not S.picked[n.e.guid] then pick(n.e.guid) else S.main, S.quick = n.e.guid, nil end ImGui.OpenPopup(ctx, "nodemenu") else ImGui.OpenPopup(ctx, "graphmenu") end
     elseif n and ImGui.IsMouseDoubleClicked(ctx, 0) then
       S.drag = nil
-      later(function() r.TrackFX_Show(S.track, n.e.fx, 3) end)
+      if n.kind ~= "band" then later(function() r.TrackFX_Show(S.track, n.multi and n.multi.splitter.fx or n.e.fx, 3) end) end
     elseif ImGui.IsMouseClicked(ctx, 0) and not S.drag then
-      if n and gx < n.x + 28 and gy < n.y + 32 then
+      local top = n and (n.kind == "split" and not S.down and n.y + n.h / 2 - 26 or n.y)
+      local pill if n and n.kind == "band" and n.multi.state[n.band].used then for i = 0, 1 do local bx, by, bw, bh = pill_at(n, i) if gx >= bx - 1 and gx <= bx + bw + 1 and gy >= by - 3 and gy <= by + bh + 3 then pill = i end end end
+      if pill then later(function() (pill == 0 and mute_band or solo_band)(n.multi, n.band) end)
+      elseif n and n.kind ~= "band" and n.kind ~= "join" and gx < n.x + 28 and gy >= top and gy < top + 32 then
         later(function() local on = r.TrackFX_GetEnabled(S.track, n.e.fx) D.edit(S.track, (on and "Bypass " or "Enable ") .. D.short_name(n.e.name), function() r.TrackFX_SetEnabled(S.track, n.e.fx, not on) end) end)
       elseif n then
-        if ImGui.IsKeyDown(ctx, ImGui.Mod_Shortcut) then S.picked[n.e.guid], S.main, S.quick = not S.picked[n.e.guid] or nil, n.e.guid, nil
+        if n.kind == "band" then pick(n.e.guid)
+        elseif ImGui.IsKeyDown(ctx, ImGui.Mod_Shortcut) then S.picked[n.e.guid], S.main, S.quick = not S.picked[n.e.guid] or nil, n.e.guid, nil
         else pick(n.e.guid) S.drag = { guid = n.e.guid, x = mx + ox, y = my + oy } end
       else S.panning = { mx, my, S.pan_x, S.pan_y } end
     end
@@ -636,17 +910,23 @@ local function graph(x, y, w, h)
   local live = r.GetMediaTrackInfo_Value(S.track, "I_FXEN") > 0
   local ink, thick = alpha(live and C.accent or C.dim, .55), math.max(1.2, 2 * S.zoom)
   for _, n in ipairs(nodes) do if n.e.children then node(n, live) end end
-  for _, one in ipairs(wires) do wire(one, ink, thick) end
+  for _, one in ipairs(wires) do wire(one, one.colour and alpha(live and not one.dim and one.colour or C.dim, .6) or ink, thick) end
   for _, n in ipairs(nodes) do if not n.e.children then node(n, live) end end
-  for _, one in ipairs(wires) do dot(sx(one[1]), sy(one[2]), 3 * S.zoom, live and C.accent or C.dim) dot(sx(one[3]), sy(one[4]), 3 * S.zoom, live and C.accent or C.dim) end
-  for i, p in ipairs { { enter[1] - 34, enter[2], "In" }, { leave[1] - 6, leave[2], "Out" } } do
-    box(sx(p[1]), sy(p[2] - 13), 40 * S.zoom, 26 * S.zoom, C.control, C.border, 13)
-    text(p[1], p[2] - 8, p[3], F.small, 12, C.muted, 40, "centre")
+  for _, one in ipairs(wires) do
+    local colour = live and not one.dim and (one.colour or C.accent) or C.dim
+    dot(sx(one[1]), sy(one[2]), 3 * S.zoom, colour) dot(sx(one[3]), sy(one[4]), 3 * S.zoom, colour)
   end
-  if empty then text(-20, th / 2 - 36, "Drag a plugin here, or double-click one", F.body, 14, C.muted, tw + 40, "centre") end
+  for _, g in ipairs(gaps) do
+    if g.list.holder and #g.list == 0 then hint(g.x, g.y, "Drop effects here", 12, K.part(g.list.holder.entry) and C.panel or C.well) end
+  end
+  for i, p in ipairs { S.down and { enter[1] - 20, enter[2] - 26, "In" } or { enter[1] - 34, enter[2] - 13, "In" }, S.down and { leave[1] - 20, leave[2], "Out" } or { leave[1] - 6, leave[2] - 13, "Out" } } do
+    box(sx(p[1]), sy(p[2]), 40 * S.zoom, 26 * S.zoom, C.control, C.border, 13)
+    text(p[1], p[2] + 5, p[3], F.small, 12, C.muted, 40, "centre")
+  end
+  if empty then hint((enter[1] + leave[1]) / 2, S.down and (enter[2] + leave[2]) / 2 or th / 2 - 28, "Drag a plugin here, or double-click one", 14, C.well) end
   if S.levels then
     local n = 0
-    for _, g in ipairs(gaps) do if g.list == S.list then level_pill(g.x, g.mid, n) n = n + 1 end end
+    for _, g in ipairs(gaps) do if g.list == S.list and not g.again then level_pill(g.x, g.y, n) n = n + 1 end end
   end
 
   if S.drag then
@@ -659,8 +939,16 @@ local function graph(x, y, w, h)
       if t and t.replace then box(sx(t.node.x) - 2, sy(t.node.y) - 2, t.node.w * S.zoom + 4, t.node.h * S.zoom + 4, alpha(C.warning, .12), C.warning, 8) words = words .. "  instead of " .. D.short_name(t.node.e.name)
       elseif t and t.node then
         local n = t.node
-        box(sx(n.x), sy(n.y + n.h + 3), n.w * S.zoom, math.max(3, 5 * S.zoom), C.accent, nil, 2) words = words .. "  beside " .. D.short_name(n.e.name)
-      elseif t then local g = t.gap local reach = math.min(g.h, 80) / 2 box(sx(g.x) - 1.5, sy(g.mid - reach), 3, reach * 2 * S.zoom, C.accent, nil, 1.5) end
+        if S.down then box(sx(n.x + n.w + 3), sy(n.y), math.max(3, 5 * S.zoom), n.h * S.zoom, C.accent, nil, 2) else box(sx(n.x), sy(n.y + n.h + 3), n.w * S.zoom, math.max(3, 5 * S.zoom), C.accent, nil, 2) end
+        words = words .. "  beside " .. D.short_name(n.e.name)
+      elseif t then
+        local g = t.gap
+        local reach = math.min(g.reach, S.down and 120 or 80) / 2
+        if S.down then box(sx(g.x - reach), sy(g.y) - 1.5, reach * 2 * S.zoom, 3, C.accent, nil, 1.5) else box(sx(g.x) - 1.5, sy(g.y - reach), 3, reach * 2 * S.zoom, C.accent, nil, 1.5) end
+        local part, band = nil, nil
+        if g.list.holder then part, band = K.part(g.list.holder.entry) end
+        if part then words = words .. "  in " .. multi_of(g.list.holder.entry.list.holder.entry).state[band].name end
+      end
       local front = ImGui.GetForegroundDrawList(ctx)
       local lw = U.measure(words, F.bold) + 22
       local lx, ly = mx + ox + 14, my + oy + 10
@@ -672,7 +960,11 @@ local function graph(x, y, w, h)
   ImGui.DrawList_PopClipRect(G.draw)
   popup("nodemenu", node_menu)
   popup("graphmenu", function()
+    item("Add a multiband", function() local i for _, x in ipairs(S.items or {}) do if x.builtin then i = x end end if i then add(i) end end)
     item("Add a container", function() local new = K.add(S.track, "Container", next_place(), "a container") if new then pick(new[1]) S.force = true end end)
+    ImGui.Separator(ctx)
+    item("Across", function() set_down(false) end, not S.down)
+    item("Down", function() set_down(true) end, S.down)
     item("Fit the chain in the window", function() S.auto = true end, S.auto)
   end)
 end
@@ -697,12 +989,86 @@ end
 
 -- -------------------------------------------------------------- quick view ---
 
+-- The splits of a multiband, to drag, and a strip for each band
+local function quick_multi(x, y, w, m, chosen)
+  local track, fx, e = S.track, m.splitter.fx, m.box
+  local on = r.TrackFX_GetEnabled(track, e.fx)
+  local name = D.short_name(e.name)
+  label(x + 14, y + 12, name, F.bold, C.text, 166)
+  if button("quickon", x + 14, y + 36, 78, 24, on and "On" or "Bypassed", on and "accent" or "mute", "Switches the whole multiband on or off") then later(function() D.edit(track, (on and "Bypass " or "Enable ") .. name, function() r.TrackFX_SetEnabled(track, e.fx, not on) end) end) end
+  if button("quickopen", x + 98, y + 36, 78, 24, "Window", nil, "Opens the splitter's own window, which also shows the sound") then later(function() toggle_window(fx) end) end
+  label(x + 14, y + 74, "Bands", F.small, C.muted)
+  for n = 2, K.BANDS do
+    if button("bands" .. n, x + 14 + (n - 2) * 56, y + 92, 50, 24, tostring(n), n == m.count and "accent" or nil, "Effects in a band you take away stay there, and work again when it comes back") and n ~= m.count then later(function() set_bands(m, n) end) end
+  end
+  line(x + 190, y + 12, x + 190, y + QUICK - 12, C.hairline, 1)
+  local px, pw, top, high = x + 204, w - 218, y + 12, 46
+  local function at(hz) return px + pw * math.log(hz / 20) / math.log(1000) end
+  area("splits", px, top, pw, high)
+  local hover, ox, oy, mx = ImGui.IsItemHovered(ctx), U.screen(0, 0)
+  mx = ImGui.GetMousePos(ctx) - ox
+  local near, off
+  for i = 1, m.count - 1 do local d = math.abs(mx - at(m.splits[i])) if d < 12 and (not off or d < off) then near, off = i, d end end
+  local held = S.split
+  if hover and near and ImGui.IsMouseDoubleClicked(ctx, 0) then
+    held, S.split = nil, nil
+    local p, start = K.PARAM.split(near), ({ 150, 1500, 6000 })[near]
+    r.TrackFX_SetParamNormalized(track, fx, p, math.log(start / 20) / math.log(1000)) D.finish(track, fx, p)
+  elseif ImGui.IsItemActivated(ctx) and near then held = { n = near, last = mx, x = at(m.splits[near]), fx = fx } S.split = held
+  elseif held and held.fx == fx and ImGui.IsItemActive(ctx) then
+    if mx ~= held.last then
+      held.x, held.last, held.moved = held.x + (mx - held.last) * (ImGui.IsKeyDown(ctx, ImGui.Mod_Shift) and .2 or 1), mx, true
+      local hz = 20 * 1000 ^ ((held.x - px) / pw)
+      local low, top_ = held.n > 1 and m.splits[held.n - 1] * 1.12 or 20, held.n < m.count - 1 and m.splits[held.n + 1] / 1.12 or 20000
+      r.TrackFX_SetParamNormalized(track, fx, K.PARAM.split(held.n), math.log(math.max(low, math.min(top_, hz)) / 20) / math.log(1000))
+    end
+  elseif held then if held.moved and held.fx == fx then D.finish(track, fx, K.PARAM.split(held.n)) end held, S.split = nil, nil end
+  if hover and (near or held) then ImGui.SetMouseCursor(ctx, ImGui.MouseCursor_ResizeEW) end
+  if not held then tip("Drag a line to move where the sound is split.\nHold Shift for fine control, double-click to reset.") end
+  box(px, top, pw, high, C.well, C.border, 6)
+  for b = 1, m.count do
+    local from, to = b > 1 and at(m.splits[b - 1]) or px + 1, b < m.count and at(m.splits[b]) or px + pw - 1
+    local s = m.state[b]
+    box(from, top + 1, to - from, high - 2, alpha(s.heard and on and LANE[b] or C.dim, chosen == b and .34 or .2), nil, 0.01)
+    if to - from > 30 then label(from + 4, top + 5, s.name, F.small, s.heard and on and LANE[b] or C.dim, to - from - 8, "centre") end
+  end
+  for i = 1, m.count - 1 do
+    local lx, lit = at(m.splits[i]), held and held.n == i or not held and hover and near == i
+    box(lx - 1, top + 1, 2, high - 2, lit and C.accent or C.text, nil, 0.01)
+  end
+  for i = 1, m.count - 1 do
+    local lx, lit, words = at(m.splits[i]), held and held.n == i or not held and hover and near == i, hertz(m.splits[i])
+    local tw = U.measure(words, F.small) + 12
+    local tx = math.max(px + 2, math.min(px + pw - tw - 2, lx - tw / 2))
+    local lower = i > 1 and lx - at(m.splits[i - 1]) < 64 and i % 2 == 0 -- close ones take turns in height
+    box(tx, top + (lower and 4 or 25), tw, 18, lit and C.accent_dark or C.control, lit and C.accent or C.border, 4)
+    label(tx + 6, top + (lower and 5 or 26), words, F.small, lit and C.accent or C.text)
+  end
+  local each = (pw + 10) / m.count
+  for b = 1, m.count do
+    local s, cx, cw = m.state[b], px + (b - 1) * each, each - 10
+    box(cx, y + 71, 3, 16, s.heard and on and LANE[b] or C.dim, nil, 1.5)
+    label(cx + 9, y + 70, s.name, F.body, s.heard and C.text or C.dim, cw - 66)
+    if button("bandmute" .. b, cx + cw - 50, y + 68, 23, 21, "M", s.mute and "mute" or nil, "Mute this band") then later(function() mute_band(m, b) end) end
+    if button("bandsolo" .. b, cx + cw - 23, y + 68, 23, 21, "S", s.solo and "warning" or nil, "Hear only this band, and others with solo on") then later(function() solo_band(m, b) end) end
+    local p = K.PARAM.level(b)
+    local new, done = U.slider("bandlevel" .. b, cx, y + 98, cw, r.TrackFX_GetParamNormalized(track, fx, p), select(2, r.TrackFX_GetFormattedParamValue(track, fx, p)), .8, "How loud this band is after its effects.\nDouble-click for 0 dB, hold Shift for fine control.")
+    if new then r.TrackFX_SetParamNormalized(track, fx, p, new) end
+    if done then D.finish(track, fx, p) end
+  end
+end
+
 local function quick(x, y, w)
   box(x, y, w, QUICK, C.panel, C.border)
   local e, track = find(S.main), S.track
+  if e then
+    local part, band = K.part(e)
+    local m = part == "band" and read_multi(e.list.holder.entry) or e.children and read_multi(e)
+    if m then return quick_multi(x, y, w, m, band) end
+  end
   if not e then
     label(x, y + QUICK / 2 - 22, "Click an effect to see its main controls here. Double-click it to open its window.", F.body, C.muted, w, "centre")
-    label(x, y + QUICK / 2 + 2, "Drop a plugin between effects to run it in turn, above or below one to run it beside, or on one to replace it.", F.small, C.dim, w, "centre")
+    label(x, y + QUICK / 2 + 2, S.down and "Drop a plugin between effects to run it in turn, at the side of one to run it beside, or on one to replace it." or "Drop a plugin between effects to run it in turn, above or below one to run it beside, or on one to replace it.", F.small, C.dim, w, "centre")
     return
   end
   local q = S.quick
@@ -764,6 +1130,7 @@ local function toolbar(w)
   local there = S.track ~= nil and S.list ~= nil
   local some = there and #real(S.list) > 0
   if right("fit", 46, "Fit", "Shows the whole chain", S.auto and "accent" or nil, there) then S.auto = true end
+  if right("direction", 66, S.down and "Down" or "Across", "Which way the chain runs. Down fits more effects on the screen.", nil, there) then set_down(not S.down) end
   if right("levels", 66, "Levels", "Shows how loud it is between the steps while the song plays.\nIt puts small meters in the chain, and takes them out when you turn it off or close this window.", S.levels and "accent" or nil, there) then
     later(function()
       local on = not S.levels
@@ -802,7 +1169,7 @@ end
 local function window(w, h)
   local name = S.track and select(2, r.GetTrackName(S.track))
   local count = 0
-  if S.list then D.each(S.list, function(e) if not e.children and not K.is_tap(e) then count = count + 1 end end) end
+  if S.list then D.each(S.list, function(e) if not e.children and not K.is_tap(e) and not K.part(e) then count = count + 1 end end) end
   local note = name and name .. "  -  " .. (count == 0 and "no effects" or count == 1 and "1 effect" or count .. " effects") or "No track selected"
   if S.message then note = S.message if r.time_precise() - S.said > 5 then S.message = nil end end
   U.header(w, "CHAIN / EDITOR", note, S.message and S.problem, { 14, 20, 9, 16 })
@@ -834,7 +1201,7 @@ local function loop()
   end
   U.pop_style()
   if S.later then local job = S.later S.later = nil job() S.force = true end -- once nothing is being drawn from it any more
-  if CHAIN_PROBE then CHAIN_PROBE(S, { K = K, D = D, B = B, ctx = ctx, nodes = function() return nodes end, gaps = function() return gaps end, G = G, sx = sx, sy = sy, screen = U.screen, pick = pick }) end
+  if CHAIN_PROBE then CHAIN_PROBE(S, { set_down = set_down, wires = function() return wires end, read_multi = read_multi, K = K, D = D, B = B, ctx = ctx, nodes = function() return nodes end, gaps = function() return gaps end, G = G, sx = sx, sy = sy, screen = U.screen, pick = pick }) end
   if open then r.defer(loop) end
 end
 r.defer(loop)

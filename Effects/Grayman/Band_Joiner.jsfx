@@ -1,0 +1,29 @@
+desc:Band Joiner (used by the Chain Editor)
+//author: Grayman
+//version: 0.1
+//about: Adds the bands from a Band Splitter together again, each as loud as the splitter says. The Chain Editor adds and connects it.
+//tags: utility
+
+in_pin:band 1 left
+in_pin:band 1 right
+in_pin:band 2 left
+in_pin:band 2 right
+in_pin:band 3 left
+in_pin:band 3 right
+in_pin:band 4 left
+in_pin:band 4 right
+in_pin:band 1 level
+in_pin:band 2 level
+in_pin:band 3 level
+in_pin:band 4 level
+out_pin:left output
+out_pin:right output
+
+@sample
+// The levels arrive as (gain + 1) / 16. Next to nothing means the splitter is off (REAPER adds a trace of sound of its own), and the bands are added as they are.
+g1 = spl8 > .01 ? spl8 * 16 - 1 : 1;
+g2 = spl9 > .01 ? spl9 * 16 - 1 : 1;
+g3 = spl10 > .01 ? spl10 * 16 - 1 : 1;
+g4 = spl11 > .01 ? spl11 * 16 - 1 : 1;
+spl0 = spl0 * g1 + spl2 * g2 + spl4 * g3 + spl6 * g4;
+spl1 = spl1 * g1 + spl3 * g2 + spl5 * g3 + spl7 * g4;

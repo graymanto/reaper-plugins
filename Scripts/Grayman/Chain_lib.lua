@@ -16,6 +16,34 @@ function K.steps(list)
   end
   return out
 end
+-- A multiband is a container with a splitter, a container for each band and a joiner. All four bands are always there, so
+-- what is in a band stays when fewer are used.
+K.MULTIBAND = "@multiband" -- what to give K.add
+K.BANDS = 4
+local SPLITTER, JOINER = "Band Splitter", "Band Joiner"
+K.PARAM = { count = 0, phase = 16, connected = 17, split = function(n) return n end, level = function(b) return 1 + b * 3 end, mute = function(b) return 2 + b * 3 end, solo = function(b) return 3 + b * 3 end }
+-- { box, splitter, joiner, bands } for a multiband's container, or nil
+function K.multi(e)
+  local c = e.children
+  if not c or #c ~= K.BANDS + 2 or not c[1].plugin:find(SPLITTER, 1, true) or not c[#c].plugin:find(JOINER, 1, true) then return nil end
+  local m = { box = e, splitter = c[1], joiner = c[#c], bands = {} }
+  for b = 1, K.BANDS do m.bands[b] = c[b + 1] if not c[b + 1].children then return nil end end
+  return m
+end
+-- "splitter", "joiner" or "band" and its number, for the parts of a multiband, which have to stay where they are
+function K.part(e)
+  local m = e.list.holder and K.multi(e.list.holder.entry)
+  if not m then return nil end
+  if e == m.splitter then return "splitter" elseif e == m.joiner then return "joiner" end
+  return "band", e.pos, m
+end
+-- The frequencies it splits at, in order and with room between them, as the splitter itself does it
+function K.tidy(splits, count)
+  local out = {}
+  for i = 1, 3 do out[i] = math.max(i > 1 and out[i - 1] * 1.12 or 20, math.min(splits[i], 20000 / 1.12 ^ math.max(0, count - 1 - i))) end
+  return out
+end
+function K.band_name(b, count) return ({ { "Low", "High" }, { "Low", "Mid", "High" }, { "Low", "Low mid", "High mid", "High" } })[count - 1][b] end
 function K.is_tap(e) return e.plugin:find(TAP, 1, true) ~= nil end
 
 if not r then return function() return K end end
@@ -89,6 +117,10 @@ return function(D)
   -- Moves effects that are already on the track, by guid, to a place. Returns whether it could.
   local function put(track, guids, place, before)
     local given, moved = {}, false
+    do -- the parts of a multiband stay as they are
+      local at = D.find(D.read(track), place.beside or place.holder or "")
+      if at and (place.beside and K.part(at) or not place.beside and K.multi(at)) then return false end
+    end
     local target_step, after = false, nil
     if place.beside then
       if not before[place.beside] then return false end
@@ -124,7 +156,7 @@ return function(D)
   end
 
   function K.move(track, entry, place)
-    if place.beside == entry.guid then return false end
+    if place.beside == entry.guid or K.part(entry) then return false end
     if entry.children then -- not into itself
       local inside = false
       D.each(entry.children, function(c) inside = inside or c.guid == place.beside or c.guid == place.holder end)
@@ -132,11 +164,46 @@ return function(D)
     end
     return change(track, "Move " .. D.short_name(entry.name), function() return put(track, { entry.guid }, place, roles(track)) end)
   end
+  -- Puts a multiband at the end of the track's chain, with everything connected. Returns whether it could.
+  local function build_multiband(track)
+    local at = r.TrackFX_GetCount(track)
+    local function fail(why) while r.TrackFX_GetCount(track) > at do r.TrackFX_Delete(track, r.TrackFX_GetCount(track) - 1) end K.problem = why return false end
+    if r.TrackFX_AddByName(track, "Container", false, -1) < 0 then return fail("This needs REAPER 7 or newer") end
+    config(track, at, "container_nch", "16")
+    local box = r.TrackFX_GetFXGUID(track, at)
+    local function into(name)
+      local fx = r.TrackFX_AddByName(track, name, false, -1)
+      if fx < 0 then return false end
+      r.TrackFX_Show(track, fx, 2)
+      local all = D.read(track)
+      local list = D.find(all, box).children
+      D.drop(track, all[#all], list, #list)
+      return true
+    end
+    if not into("VST3:Band Splitter") then return fail("Band Splitter.vst3 isn't installed") end
+    for _ = 1, K.BANDS do into("Container") end
+    if not into("JS:Grayman/Band_Joiner.jsfx") then return fail("Band_Joiner.jsfx isn't installed in Effects/Grayman") end
+    local m = K.multi(D.find(D.read(track), box))
+    if not m then return fail("The multiband couldn't be put together") end
+    -- Each band has two channels of its own. Channels 9 to 12 take the levels from the splitter to the joiner.
+    for pin = 0, 11 do
+      r.TrackFX_SetPinMappings(track, m.splitter.fx, 1, pin, 1 << pin, 0)
+      r.TrackFX_SetPinMappings(track, m.joiner.fx, 0, pin, 1 << pin, 0)
+    end
+    for b, e in ipairs(m.bands) do
+      r.TrackFX_SetNamedConfigParm(track, e.fx, "renamed_name", "Band " .. b)
+      for pin = 0, 1 do for side = 0, 1 do r.TrackFX_SetPinMappings(track, e.fx, side, pin, 1 << (b * 2 - 2 + pin), 0) end end
+    end
+    r.TrackFX_SetNamedConfigParm(track, m.box.fx, "renamed_name", "Multiband")
+    r.TrackFX_SetParam(track, m.splitter.fx, K.PARAM.connected, 1)
+    return true
+  end
   -- Adds a plugin or a saved chain, by what REAPER calls it. Returns the guids of what was added.
   function K.add(track, what, place, name)
     return change(track, "Add " .. (name or what), function()
       local before, count = roles(track), r.TrackFX_GetCount(track)
-      r.TrackFX_AddByName(track, what, false, -1)
+      K.problem = nil
+      if what == K.MULTIBAND then build_multiband(track) else r.TrackFX_AddByName(track, what, false, -1) end
       local new, marks = {}, {}
       for fx = count, r.TrackFX_GetCount(track) - 1 do
         r.TrackFX_Show(track, fx, 2) -- REAPER may open its window
@@ -155,6 +222,7 @@ return function(D)
     end)
   end
   function K.remove(track, entry, name)
+    if K.part(entry) then return end
     change(track, name or "Remove " .. D.short_name(entry.name), function()
       local before = roles(track)
       r.TrackFX_Delete(track, entry.fx)
@@ -198,6 +266,70 @@ return function(D)
       return new
     end)
   end
+  -- How many bands a multiband uses now
+  function K.band_count(track, m) return math.max(2, math.min(K.BANDS, math.floor(r.TrackFX_GetParamNormalized(track, m.splitter.fx, K.PARAM.count) * 2 + 2.5))) end
+  -- Puts a multiband in an effect's place, with the effect in each band that is used.
+  function K.split_up(track, entry)
+    if K.multi(entry) or K.part(entry) then return nil end
+    return change(track, "Split " .. D.short_name(entry.name) .. " into bands", function()
+      local new = K.add(track, K.MULTIBAND, { beside = entry.guid })
+      if not new then return nil end
+      local function now() local all = D.read(track) return K.multi(D.find(all, new[1])), D.find(all, entry.guid) end
+      local m, e = now()
+      for b = 2, K.band_count(track, m) do m, e = now() D.drop(track, e, m.bands[b].children, 0, true) end
+      m, e = now()
+      K.move(track, e, { holder = m.bands[1].guid, step = 0 })
+      for b = 1, K.BANDS do -- the first one in a list has nothing to run beside
+        local first = now().bands[b].children[1]
+        if first and first.parallel then config(track, first.fx, "parallel", "0") end
+      end
+      return new[1]
+    end)
+  end
+  -- Adds a copy of an effect in a band at the end of the other bands that are used.
+  function K.copy_to_bands(track, entry)
+    local band = entry.list.holder and entry.list.holder.entry
+    if not band then return false end
+    local what, at, m = K.part(band)
+    if what ~= "band" then return false end
+    return change(track, "Copy " .. D.short_name(entry.name) .. " to the other bands", function()
+      for b = 1, K.band_count(track, m) do
+        if b ~= at then
+          local all = D.read(track)
+          local list = K.multi(D.find(all, m.box.guid)).bands[b].children
+          D.drop(track, D.find(all, entry.guid), list, #list, true)
+          list = K.multi(D.find(D.read(track), m.box.guid)).bands[b].children
+          if list[#list].parallel then config(track, list[#list].fx, "parallel", "0") end
+        end
+      end
+      return true
+    end)
+  end
+  -- Takes a multiband away and leaves its effects in the chain, one band after another.
+  function K.unsplit(track, entry)
+    return change(track, "Take the bands away", function()
+      local mode, after, first = config(track, entry.fx, "parallel") or "0", entry.guid, true
+      for b = 1, K.BANDS do
+        local count = #K.multi(D.find(D.read(track), entry.guid)).bands[b].children
+        for n = 1, count do
+          local all = D.read(track)
+          local e, a = K.multi(D.find(all, entry.guid)).bands[b].children[1], D.find(all, after)
+          local own = config(track, e.fx, "parallel") or "0"
+          D.drop(track, e, a.list, a.pos + 1)
+          config(track, D.find(D.read(track), e.guid).fx, "parallel", first and mode or n == 1 and "0" or own)
+          after, first = e.guid, false
+        end
+      end
+      local before = roles(track)
+      r.TrackFX_Delete(track, D.find(D.read(track), entry.guid).fx)
+      put_right(track, before, {})
+      return true
+    end)
+  end
+  function K.clear_band(track, entry)
+    return change(track, "Empty a band", function() for _ = 1, #entry.children do r.TrackFX_Delete(track, D.find(D.read(track), entry.guid).children[1].fx) end end)
+  end
+
   -- Puts effects of one list, from the first to the last given, in a container of their own.
   function K.wrap(track, entries)
     return change(track, "Put in a container", function()

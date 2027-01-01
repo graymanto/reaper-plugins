@@ -54,6 +54,8 @@ What to know:
 - Your local `lua` may be newer than REAPER's 5.4. In 5.5, loop variables are constant.
 - `compiled/CurveShaper/build` holds the JUCE checkout that every build uses. Don't delete it.
 
+`gmem` is one shared memory at a time. `Chain_lib.lua` attaches its own, so attach yours after loading it.
+
 ## Undo in REAPER
 
 Most of the hard faults were here. Test undo and redo of every action, on a track and in a container, stopped and playing, and check that the redo steps are still there.
@@ -83,6 +85,10 @@ A plugin has read-only output parameters (the `outputMeter` category), and REAPE
 ## Containers, pins and sidechains
 
 - A new container has two channels. Set `container_nch`, `_in` and `_out` to match the track.
+- A container can have more channels inside than outside. Multiband uses 16 inside and 2 outside. Each band is a container with pins on its own pair, and they run in turn. REAPER delays the channels that pass an effect by, so bands with different latency stay lined up.
+- Extra channels can also carry numbers. The Band Splitter sends each band's level to the joiner that way, so it stays right in renders, copies and saved chains, without links between plugins.
+- An unused channel isn't exactly silent in a JSFX: REAPER adds a trace against denormals. `spl8 > 0` was true, so compare with something larger.
+- `TrackFX_GetParam` gives a JUCE choice from 0 to 1, not its number. Use the normalised value times the number of steps.
 - Chains in parallel add up. A Wet of 0 is silent, and so is a bypassed chain.
 - Keep a plugin's main input stereo only. Otherwise REAPER widens it with the track, and the sidechain moves to other pins.
 - Remove a send only if the plugin made it, and nothing else uses it.
