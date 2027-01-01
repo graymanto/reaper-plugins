@@ -49,11 +49,26 @@ Not in a fixed order yet. "Also" marks suggestions added while writing these dow
 
 Chord pads, Rhythm patterns and Scales over time belong together: chords, then strum, then rhythm, all following the same chord and scale track.
 
+## Next ideas
+
+From working with the finished plugins. In this order, unless we change it. "Also" marks suggestions added while writing these down.
+
+- [ ] **MIDI Writer**. Writes out the MIDI that any chain of effects makes, not only Rhythm Patterns. A small effect to put after the MIDI effects, with a button to write the notes into the item. It can also preview them, write them again after a change, and clear them.
+  - Also: keep the original notes, so that writing again starts from them and Clear brings them back. Write to a new track. Write what was just played live.
+- [ ] **Chain Editor: vertical layout and multiband**.
+  - Nodes can be arranged from top to bottom, with the connections above and below them, so that a whole chain fits on the screen.
+  - A multiband splitter node with 2 to 4 bands, and an interface to move the splits. Effects are dragged into each band, and a joiner node at the end adds the bands together. As in Multipass, but with any effect, and without setting up channels by hand.
+  - Also: solo, mute and level for each band, and a splitter that leaves the sound unchanged when the bands are empty.
+- [ ] **Song library**. Loads the chords of existing songs, such as jazz standards, into Chords and Scales. With Rhythm Patterns and some drums, that makes a backing track. Reads the iReal Pro format, in which people already share most songs. Ideally with scales.
+  - Also: search by name, composer, style and key; move a song to another key; write its sections as regions and set its tempo and time signature; choose how many choruses. Songs are imported from the user's own files, and not kept in this repository.
+- [ ] **Song structure builder**. Lays out a song's sections from a template, such as intro, build, drop, breakdown, build, drop and outro for EDM, or intro, head, solo, head and outro for jazz. Each section has a length in bars and becomes a region in its own colour. A window adds, lengthens, shortens, moves and removes sections.
+  - Also: moving a section can take its contents along, and a user's own songs can be saved as templates. It shares sections with the song library.
+- [ ] **Project manager**. Keeps projects in categories, such as scratchpad, backing tracks, in progress and finished. Creates, moves and deletes them, with tags, favourites, and fuzzy search over names and tags. Most important: the most recently used projects, filtered by category.
+  - Also: notes and a next step for each project, its tempo, key and length, hearing its last render, starting from a template, and finding projects that are already on the disk. Deleting goes to the Trash.
+
 ## Not planned
 
 - A separate macro controller. Rack Manager's macros cover it, with or without a rack.
 - Session/clip launching (Playtime 2 covers it).
 - Bitwig Grid-style modular.
 - Polyphonic per-voice modulation.
-
-Everything planned here is built. New ideas go at the end of the list.
