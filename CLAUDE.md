@@ -43,5 +43,3 @@ tests/tools/window.sh open|do|close      # drives a ReaImGui window with a simul
 The user may be working in REAPER. Look at what is open before you touch it, work in a new project tab, and never discard their project: save a copy first. Restarting REAPER loses their undo history.
 
 `design/RackManager` is private reference material, so never commit it.
-
-Claude Code reads `CLAUDE.md`, which git may ignore here. If it's missing, create it with the one line `@AGENTS.md`.
