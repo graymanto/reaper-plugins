@@ -1,5 +1,6 @@
 #include "../Core/Engine.h"
 #include <cstdlib>
+#include "../../Shared/Denormals.h"
 #include <iostream>
 #include <map>
 #include <random>
@@ -109,4 +110,5 @@ static void storm() {
         const Event stop { 0, 0xb0, 123, 0 }; e.process(s, { playing, beat, 120, 0, 4 }, 0, &stop, 1, 64, [&](int at, int st, int a, int d) { out.push_back({ t + at, st, a, d }); }); balanced(out);
     }
 }
-int main() { textTests(); timingTests(); velocityTests(); extractTests(); regridTests(); filterTests(); storm(); std::cout << checks << " checks passed\n"; }
+int main() {
+    const RoundsToZero likeAnAudioThread; textTests(); timingTests(); velocityTests(); extractTests(); regridTests(); filterTests(); storm(); std::cout << checks << " checks passed\n"; }

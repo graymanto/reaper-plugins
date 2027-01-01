@@ -1,5 +1,6 @@
 #pragma once
 #include "../../Shared/Scale.h"
+#include "../../Shared/Beat.h"
 #include <cmath>
 
 // Turns held notes into an arpeggio, and keeps notes in a scale. Works on any MIDI, one block at a time.
@@ -47,6 +48,8 @@ struct Settings {
 };
 
 struct Transport { bool playing = false; double beat = 0, tempo = 120; };
+// A host can send nonsense for a moment, such as while a project loads. With no place in the song, it counts as stopped.
+inline Transport sane(Transport t) { t.tempo = song::saneTempo(t.tempo); if (!(std::abs(t.beat) <= song::farthest)) { t.playing = false; t.beat = 0; } return t; }
 struct Event { int at = 0; std::uint8_t status = 0, a = 0, b = 0; };
 
 class Engine {
@@ -59,7 +62,8 @@ public:
 
     // Calls out(sample, status, a, b) in time order. Input must be in time order too.
     template <class Out>
-    void process(const Settings& s, const Transport& transport, const Event* in, int count, int samples, Out&& out) {
+    void process(const Settings& s, const Transport& host, const Event* in, int count, int samples, Out&& out) {
+        const auto transport = sane(host);
         const double perSample = std::max(1.0, transport.tempo) / 60.0 / rate;
         if (transport.playing != wasPlaying || (transport.playing && std::abs(transport.beat - expected) > .01)) {
             silence(0, out); // started, stopped, looped or moved
@@ -99,7 +103,7 @@ public:
             if (!hasHit) break;
             time = hitAt;
             fire(s, hit, hit.beat, time, out);
-            from = std::nextafter(hit.beat, 1e18);
+            from = song::justAfter(hit.beat);
         }
         expected = end;
         clock = end;
@@ -209,7 +213,7 @@ private:
             const double window = s.rate * .25, onTime = now - sample;
             Hit hit;
             if (first) {
-                from = firedStep == noStep ? onTime : std::max(onTime, std::nextafter(firedHit.beat, 1e18));
+                from = firedStep == noStep ? onTime : std::max(onTime, song::justAfter(firedHit.beat));
                 if (find(s, now - window, onTime, hit) && hit.repeat == 0) fire(s, hit, now, at, out);
             } else if (s.order == Order::chord && firedStep != noStep && firedHit.repeat == 0 && now - firedHit.beat <= window) fire(s, firedHit, now, at, out, &note);
             return;

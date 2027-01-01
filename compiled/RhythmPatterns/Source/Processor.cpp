@@ -162,6 +162,7 @@ std::pair<bool, String> RhythmProcessor::write() {
         case MidiItems::Result::notReaper: return { false, "This needs REAPER" };
         case MidiItems::Result::noItem: return { false, "Select a MIDI item on this track first" };
         case MidiItems::Result::nothingToDo: return { false, looped ? "This item repeats, and the chords may not. Glue it first." : follows ? "The Chords track has no chords there" : "There are no notes in the selected item" };
+        case MidiItems::Result::failed: return { false, "REAPER couldn't change this item, so nothing was written" };
         case MidiItems::Result::done: break;
     }
     return { true, "Written. Patterns are off now, so they don't play twice." };

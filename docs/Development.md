@@ -45,6 +45,7 @@ What to know:
 - **A covered window isn't repainted**, so a picture of it can be old. `shot()` renames the window, which forces a new one.
 - **An open dialog blocks every later script.** If nothing answers, look for "ReaScript Error" or "Render Warning". Delete old render files before rendering.
 - **A plain script adds the undo step "ReaScript: Run"** to the open project, unless it calls `defer`. `run.sh` does.
+- **If REAPER freezes**, run `sample REAPER 3 -file out.txt` in a terminal before quitting it. macOS also keeps reports of heavy use in `/Library/Logs/DiagnosticReports`. Both show the function it is stuck in.
 - **Start the audio** before judging anything that follows the song. Links on an idle track may not move until playback has run once.
 - **Don't measure timing from a script.** REAPER processes effects ahead of what you hear. Render, or measure in a JSFX.
 - **What a MIDI plugin puts out:** action 40436 applies the track's effects as a new take, and shows each note.
@@ -97,6 +98,8 @@ A plugin has read-only output parameters (the `outputMeter` category), and REAPE
 
 ## Plugin code
 
+- **Every loop must end, whatever comes in.** Audio threads round very small numbers to 0, and plugins sometimes leave that switched on for the whole of REAPER. Stepping on from a beat with `std::nextafter` then never leaves beat 0. That froze REAPER in Rhythm Patterns. Use `song::justAfter` and `song::sane` from `Shared/Beat.h`, and put `RoundsToZero` (`Shared/Denormals.h`) at the start of each engine's tests.
+- Change a take's notes all at once, with `MIDI_SetAllEvts`. 5,000 notes take 1 ms, and about 600 ms one by one. `MidiItems` does it, and keeps everything that isn't a note.
 - Nothing locks, allocates or calls REAPER on the audio thread. Hand over new data with a pointer swap or a try-lock.
 - The order of parameters is saved in projects. Add only at the end. The same goes for lists saved by number, such as the scales. CurveShaper keeps its own company name and codes.
 - `getSampleRate()` is 0 when a test calls `prepareToPlay` directly, so store the rate.

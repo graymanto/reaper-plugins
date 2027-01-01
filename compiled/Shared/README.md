@@ -15,6 +15,9 @@ What the compiled plugins have in common. Each plugin adds the `.cpp` files it n
 | `Song.h`, `ProjectSong` | The song's chords and scales, from its two tracks. It includes the project's key, so a MIDI plugin should start from this |
 | `Chords.h` | Chords: their notes, names and voicings, for Chord Pads and Rhythm Patterns |
 | `MidiItems` | Lets a MIDI plugin write what it plays into the selected items |
+| `MidiEvents.h` | Replaces the notes in REAPER's list of a take's MIDI, and keeps the rest. No JUCE or REAPER |
+| `Beat.h` | Going from beat to beat without getting stuck, and refusing nonsense from the host |
+| `Denormals.h` | For tests: rounds very small numbers to 0, as audio threads do |
 | `SavePrompt` | Asks for a name to save under |
 | `Reaper.h`, `ReaperChainApi.h` | REAPER's functions, for `.cpp` files that call them directly |
 

@@ -1,4 +1,4 @@
-# Note FX v0.3.1
+# Note FX v0.3.2
 
 A VST3 for REAPER that works on MIDI. It has six modules: chance, chord, arpeggio, scale, strum and echo. Every Note FX in a project can share one key, or follow scales that change through the song. Put it before the instrument on a track.
 

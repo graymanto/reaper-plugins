@@ -1,4 +1,7 @@
 #include "../Core/Engine.h"
+#include "../../Shared/MidiEvents.h"
+#include <limits>
+#include "../../Shared/Denormals.h"
 #include <iostream>
 #include <map>
 using namespace rhythm; using chords::built;
@@ -32,6 +35,7 @@ static std::vector<std::pair<double, Event>> chord(double at, double until, std:
 template <class T> static T join(T a, const T& b) { a.insert(a.end(), b.begin(), b.end()); return a; }
 
 int main() {
+    const RoundsToZero likeAnAudioThread;
     // Shapes a guitarist would know
     const std::pair<std::string, std::string> shapes[] { { shape(0, 0), "x32010" }, { shape(9, 0), "x02220" }, { shape(7, 0), "320003" }, { shape(4, 0), "022100" }, { shape(2, 0), "xx0232" }, { shape(9, 1), "x02210" }, { shape(4, 1), "022000" }, { shape(2, 1), "xx0231" }, { shape(5, 0), "133211" }, { shape(6, 1), "244222" }, { shape(11, 1), "x24432" }, { shape(10, 0), "x13331" }, { shape(0, 1), "x35543" }, { shape(0, 10), "x32000" }, { shape(9, 11), "x02010" }, { shape(4, 9), "020100" }, { shape(2, 9), "xx0212" }, { shape(7, 9), "320001" }, { shape(0, 9), "x32310" }, { shape(5, 11), "131111" }, { shape(9, 9), "x02020" }, { shape(2, 11), "xx0211" }, { shape(4, 11), "020000" } };
     for (const auto& [got, want] : shapes) check(got == want, "shape " + want + ", got " + got);
@@ -117,6 +121,24 @@ int main() {
       for (int i = 0; i < 6000; ++i) { auto& s = x.s; if (!random(30)) s.guitar = !s.guitar; if (!random(40)) { s.line = !s.line; for (int k = 0; k < patternCount; ++k) { const auto& w = s.line ? lines[k * 6] : library[k * 5]; x.p[size_t(k)] = read(w.rate, w.rows, s.line); } } if (!random(30)) { s.noteLength = .1 + random(11) * .1; s.follow = { Steps(random(3)), { random(12), unsigned(random(4096)) } }; } if (!random(60)) s.on = !s.on; if (!random(40)) s.latch = !s.latch; if (!random(40)) s.withChord = !s.withChord; if (!random(20)) s.pattern = random(8); if (!random(40)) s.fillEvery = random(5); if (!random(50)) s.keysFrom = random(2) ? 24 : -1; if (!random(50)) s.channel = random(3) - 1; if (!random(40)) x.running = !x.running; if (!random(60)) x.beat = random(400) * .37; if (!random(50)) x.tempo = 60 + random(140); if (!random(30)) s.bassOctave = random(3) - 1; s.human = random(2) * .5; s.swing = random(3) * .2; s.strum = random(4) * .04; x.bar = random(3) ? 4 : 3;
         std::vector<std::pair<double, Event>> ev; for (int k = random(5); k > 0; --k) ev.push_back({ x.beat + random(100) * .0002, { 0, std::uint8_t((std::array { 0x90, 0x90, 0x80, 0x80, 0xb0 }[size_t(random(5))]) | random(2)), std::uint8_t(random(20) ? 20 + random(60) : 64), std::uint8_t(random(128)) } }); x.run(.05, ev, 1 + random(900)); if (x.notes.size() > 5000) { std::vector<Note> keep; std::map<int, int> o; for (auto [id, n] : x.open) { o[id] = int(keep.size()); keep.push_back(x.notes[size_t(n)]); } x.notes = keep; x.open = o; } }
       x.running = false; x.run(.1, { { x.beat, { 0, 0xb0, 123, 0 } } }); check(!x.bad && x.open.empty(), "nothing hangs, doubles or comes out of order"); }
+    // A chord on beat 0 once made the same step play forever, with very small numbers rounded to 0
+    for (int mode = 0; mode < 2; ++mode) for (int l = 0; l < (mode ? lineCount : libraryCount); ++l) { Player x; x.s.line = mode; const auto& w = mode ? lines[l] : library[l]; x.p[0] = read(w.rate, w.rows, mode); x.run(4, mode ? chord(0, 3.9, { 36 }) : chord(0, 3.9, { 60, 64, 67 })); check(!x.bad && x.open.empty(), "from beat 0");
+        const auto got = render(mode ? std::vector<Note> { { 0, 4, 0, 36, 100 } } : std::vector<Note> { { 0, 4, 0, 60, 100 }, { 0, 4, 0, 64, 100 } }, x.p, x.s, 4, [](double beat) { return Transport { true, beat, 120, std::floor(beat / 4 + 1e-9) * 4, 4 }; }); check(!got.empty(), "written from beat 0"); }
+    // Whatever the host says, a block ends
+    { const double inf = std::numeric_limits<double>::infinity(), odd[] { 0, -1, 1e-320, 1e6, 1e12, 1e18, 1e300, -1e300, inf, -inf, std::numeric_limits<double>::quiet_NaN() };
+      for (double v : odd) for (int which = 0; which < 4; ++which) for (int mode = 0; mode < 8; ++mode) { Player x; all16(x); x.s.withChord = mode & 1; x.s.fillEvery = mode & 2 ? 2 : 0; Transport t { (mode & 4) != 0, 3, 120, 0, 4 }; (which == 0 ? t.beat : which == 1 ? t.tempo : which == 2 ? t.barStart : t.barLength) = v; long long n = 0; const Event in { 0, 0x90, 60, 100 };
+        for (int i = 0; i < 4; ++i) x.e.process(x.s, x.p, t, &in, i == 0, 512, [&](int, int, int, int) { ++n; }); check(n < 5000, "a strange tempo or place");
+        render({ { 0, 4, 0, 60, 100 } }, x.p, x.s, which ? 4 : v, [&](double) { return t; }); } }
+    // Writing into an item: only its notes change
+    { using namespace midi; const auto say = [](const std::string& list) { std::string s; for (const auto& e : readList(list)) { s += std::to_string(e.at) + (e.flags & muted ? "m" : ""); char b[8]; for (size_t i = 0; i < std::min<size_t>(3, e.bytes.size()); ++i) { std::snprintf(b, sizeof b, "%s%02x", i ? "" : ":", static_cast<unsigned char>(e.bytes[i])); s += b; } s += " "; } return s; };
+      const auto raw = [](std::initializer_list<int> l) { std::string s; for (int v : l) s += char(v); return s; };
+      const std::string note = std::string("\xff\x0f", 2) + "NOTE 0 60 custom x", other = std::string("\xff\x0f", 2) + "NOTE 0 64 custom x";
+      const auto list = writeList({ { 0, chosen, raw({ 0x90, 60, 90 }) }, { 0, 0, note }, { 0, muted, raw({ 0x90, 64, 90 }) }, { 0, 0, other }, { 240, 0, raw({ 0xb0, 1, 64 }) }, { 480, 0, raw({ 0x80, 60, 0 }) }, { 480, muted, raw({ 0x80, 64, 0 }) }, { 500, 0, raw({ 0x90, 62, 90 }) }, { 600, 0, raw({ 0x90, 62, 0 }) }, { 3840, 0, raw({ 0xb0, 123, 0 }) } });
+      check(writeList(readList(list)) == list, "a list is read and written back");
+      const auto got = say(replaceNotes(list, { { 0, 240, 0, 40, 100 }, { 240, 480, 0, 40, 100 } }));
+      check(got == "0:ff0f4e 0:902864 0m:90405a 240:802800 240:b00140 240:902864 480:802800 480m:804000 3840:b07b00 " || got == "0:ff0f4e 0m:90405a 0:902864 240:802800 240:b00140 240:902864 480m:804000 480:802800 3840:b07b00 ", "muted notes, controllers and the end stay: " + got);
+      check(say(replaceNotes(list, {})) == "0:ff0f4e 0m:90405a 240:b00140 480m:804000 3840:b07b00 ", "no notes"); check(say(replaceNotes("", { { 10, 5, 3, 40, 0 } })) == "10:932801 11:832800 11:b07b00 ", "into nothing");
+      for (size_t cut = 0; cut < list.size(); ++cut) replaceNotes(list.substr(0, cut), { { 0, 9, 0, 1, 1 } }); }
     std::cout << libraryCount << " patterns and " << lineCount << " lines in the library\n" << passed_ << " checks passed, " << failed << " failed\n";
     return failed != 0;
 }

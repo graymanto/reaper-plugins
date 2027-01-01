@@ -1,4 +1,4 @@
-# Rhythm Patterns v0.3.1
+# Rhythm Patterns v0.3.2
 
 A VST3 for REAPER that turns what you hold into a rhythm. It has two modes, chosen at the top:
 
@@ -79,6 +79,12 @@ Your item keeps what you played, so you can still change the pattern. To have th
 If Chord Pads comes before it, write the chords there first: Write reads the notes in the item, not what other plugins make of them. It uses the settings as they are now, and doesn't follow automation.
 
 If it follows the Chords track, select any item on its track, even an empty one, and Write fills it with the part.
+
+**Write replaces the notes in the item:**
+
+- Following what you play, it turns the notes that are there into the pattern. Writing twice puts a pattern on top of a pattern, so undo first.
+- Following the Chords track, the notes that are there are not used. They are replaced by the part.
+- Muted notes, controllers, pitch bend and text stay. Every selected MIDI item on the track is written, and one undo brings them all back.
 
 ## Limits
 

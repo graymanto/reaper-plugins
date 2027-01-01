@@ -1,4 +1,5 @@
 #include "../Core/Engine.h"
+#include "../../Shared/Denormals.h"
 #include <iostream>
 #include <map>
 using namespace chords;
@@ -8,6 +9,7 @@ static Notes of(std::initializer_list<int> l) { Notes n; for (int p : l) n.add(p
 static std::string list(const Notes& n) { std::string s; for (int p : n) s += std::to_string(p) + " "; return s; }
 
 int main() {
+    const RoundsToZero likeAnAudioThread;
     Hands plain; plain.still = false;
     // Notes
     check(play(built(0, maj), plain) == of({ 60, 64, 67 }), "C");

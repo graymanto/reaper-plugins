@@ -49,8 +49,10 @@ public:
 
     // barStart and barLength are in quarter notes. Calls out(sample, status, a, b) in time order.
     template <class Send>
-    void process(const ChainSettings& s, const Transport& t, double barStart, double barLength, const Event* in, int count, int samples, Send&& send) {
-        const double perSample = std::max(1.0, t.tempo) / 60.0 / rate;
+    void process(const ChainSettings& s, const Transport& host, double barStart, double barLength, const Event* in, int count, int samples, Send&& send) {
+        const auto t = sane(host);
+        barLength = song::sane(barLength, .25, 1000, 4); barStart = song::sane(barStart, t.beat - 2000, t.beat + 2000, std::floor(t.beat / barLength) * barLength);
+        const double perSample = t.tempo / 60.0 / rate;
         due.clear();
         if (wasPlaying && !t.playing) endAll(now);
         wasPlaying = t.playing;

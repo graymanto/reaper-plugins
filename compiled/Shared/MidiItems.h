@@ -1,8 +1,8 @@
 #pragma once
 #include <juce_audio_processors/juce_audio_processors.h>
+#include "MidiEvents.h"
 
 // Lets a MIDI plugin put what it plays into the selected items of its own track. Message thread only.
-struct ItemNote { double start = 0, end = 0; int channel = 0, pitch = 0, velocity = 0; }; // in the take's ticks
 struct ItemNotes {
     std::vector<ItemNote> notes;                                // muted notes are left out, and stay as they are
     double start = 0, end = 0;                                  // of the item, or of one loop
@@ -16,8 +16,9 @@ public:
     explicit MidiItems(juce::String pluginName);
     ~MidiItems();
     void connect(Steinberg::FUnknown*);
-    // change returns the new notes, or nothing to leave an item alone. done runs inside the same undo step.
-    enum class Result { done, notReaper, noItem, nothingToDo };
+    // change returns the new notes, or nothing to leave an item alone. They take the place of all its notes at once.
+    // done runs inside the same undo step. failed: REAPER took none of them, and nothing was changed.
+    enum class Result { done, notReaper, noItem, nothingToDo, failed };
     Result rewrite(const juce::String& undoName, const std::function<std::optional<std::vector<ItemNote>>(const ItemNotes&)>& change, const std::function<void()>& done);
     juce::File dataFolder(const juce::String& name) const;      // in REAPER's own Data folder. Empty outside REAPER
 private:

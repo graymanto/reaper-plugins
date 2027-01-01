@@ -16,6 +16,7 @@ std::pair<bool, String> Host::write(const chords::Set& set, const chords::Settin
         case MidiItems::Result::notReaper: return { false, "This needs REAPER" };
         case MidiItems::Result::noItem: return { false, "Select a MIDI item on this track first" };
         case MidiItems::Result::nothingToDo: return { false, "None of the notes in the selected item is on a key with a chord" };
+        case MidiItems::Result::failed: return { false, "REAPER couldn't change this item, so nothing was written" };
         case MidiItems::Result::done: break;
     }
     return { true, String(turned) + (turned == 1 ? " chord" : " chords") + " written. Chords are off now, so they don't play twice." };

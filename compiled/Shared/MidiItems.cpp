@@ -15,8 +15,8 @@ struct MidiItems::Api : reaper::Connection {
     REAPER_API(bool, isMidi, "TakeIsMIDI", MediaItem_Take*);
     REAPER_API(int, count, "MIDI_CountEvts", MediaItem_Take*, int*, int*, int*);
     REAPER_API(bool, getNote, "MIDI_GetNote", MediaItem_Take*, int, bool*, bool*, double*, double*, int*, int*, int*);
-    REAPER_API(bool, deleteNote, "MIDI_DeleteNote", MediaItem_Take*, int);
-    REAPER_API(bool, insertNote, "MIDI_InsertNote", MediaItem_Take*, bool, bool, double, double, int, int, int, const bool*);
+    REAPER_API(bool, getAll, "MIDI_GetAllEvts", MediaItem_Take*, char*, int*);
+    REAPER_API(bool, setAll, "MIDI_SetAllEvts", MediaItem_Take*, const char*, int);
     REAPER_API(void, sort, "MIDI_Sort", MediaItem_Take*);
     REAPER_API(double, fromTime, "MIDI_GetPPQPosFromProjTime", MediaItem_Take*, double);
     REAPER_API(double, fromQuarters, "MIDI_GetPPQPosFromProjQN", MediaItem_Take*, double);
@@ -33,10 +33,18 @@ struct MidiItems::Api : reaper::Connection {
     REAPER_API(void, redraw, "UpdateArrange");
     REAPER_API(const char*, resources, "GetResourcePath");
     bool ready() const {
-        return projectAt && selected && itemAt && trackOf && itemValue && takeOf && isMidi && count && getNote && deleteNote && insertNote && sort && fromTime && fromQuarters && toQuarters
+        return projectAt && selected && itemAt && trackOf && itemValue && takeOf && isMidi && count && getNote && getAll && setAll && sort && fromTime && fromQuarters && toQuarters
             && timeOf && signature && measure && sourceOf && lengthOf && fxCount && config && begin && end && redraw && resources;
     }
     Track* track() const { return static_cast<Track*>(host->getReaperParent(1)); } // null in a container
+    // Everything in a take. REAPER doesn't say how much room it needs, so this tries with more until some is left over.
+    std::optional<std::string> allOf(MediaItem_Take* take) const {
+        for (int room = 1 << 16; room <= 1 << 28; room *= 4) {
+            std::string s(size_t(room), 0); int size = room;
+            if (getAll(take, s.data(), &size) && size >= 0 && size < room) { s.resize(size_t(size)); return s; }
+        }
+        return {};
+    }
     String configOf(Track* t, int fx, const String& name) const { char s[512] {}; return config(t, fx, name.toRawUTF8(), s, int(sizeof s)) ? String::fromUTF8(s) : String(); }
     bool holdsOne(Track* t, int container, const String& wanted) const {
         const int n = configOf(t, container, "container_count").getIntValue();
@@ -61,22 +69,21 @@ MidiItems::Result MidiItems::rewrite(const String& undoName, const std::function
     if (!api) return Result::notReaper;
     auto* project = api->ownProject() ? api->ownProject() : api->projectAt(-1, nullptr, 0);
     auto* track = api->track() ? api->track() : api->trackByItems(project, plugin);
-    struct Job { MediaItem_Take* take; std::vector<ItemNote> notes; std::vector<int> old; };
+    struct Job { MediaItem_Take* take; std::string before, after; };
     std::vector<Job> jobs;
-    int here = 0;
+    int here = 0; bool unread = false;
     for (int i = 0; i < api->selected(project); ++i) {
         auto* item = api->itemAt(project, i);
         if (!track || api->trackOf(item) != track) continue;
         auto* take = api->takeOf(item);
         if (!take || !api->isMidi(take)) continue;
         ++here;
-        Job job { take, {}, {} };
         ItemNotes in;
         int n = 0; api->count(take, &n, nullptr, nullptr);
         for (int k = 0; k < n; ++k) {
             bool chosen, muted; ItemNote note;
             if (!api->getNote(take, k, &chosen, &muted, &note.start, &note.end, &note.channel, &note.pitch, &note.velocity) || muted) continue;
-            in.notes.push_back(note); job.old.push_back(k);
+            in.notes.push_back(note);
         }
         in.start = api->fromTime(take, api->itemValue(item, "D_POSITION"));
         in.end = api->fromTime(take, api->itemValue(item, "D_POSITION") + api->itemValue(item, "D_LENGTH"));
@@ -90,16 +97,19 @@ MidiItems::Result MidiItems::rewrite(const String& undoName, const std::function
             api->measure(project, q + 1e-6, &from, &to); p.barStart = from; p.barLength = to > from ? to - from : 4;
             return p;
         };
-        if (auto next = change(in)) { job.notes = std::move(*next); jobs.push_back(std::move(job)); }
+        if (!(in.end > in.start)) continue;
+        if (const auto next = change(in)) { if (auto before = api->allOf(take)) { auto after = midi::replaceNotes(*before, *next); jobs.push_back({ take, std::move(*before), std::move(after) }); } else unread = true; }
     }
     if (here == 0) return Result::noItem;
+    if (unread) return Result::failed;
     if (jobs.empty()) return Result::nothingToDo;
     api->begin(project);
-    for (auto& job : jobs) {
-        for (size_t k = job.old.size(); k-- > 0;) api->deleteNote(job.take, job.old[k]);
-        const bool unsorted = true;
-        for (const auto& n : job.notes) api->insertNote(job.take, false, false, n.start, n.end, n.channel, n.pitch, n.velocity, &unsorted);
-        api->sort(job.take);
+    size_t written = 0;
+    while (written < jobs.size() && api->setAll(jobs[written].take, jobs[written].after.data(), int(jobs[written].after.size()))) api->sort(jobs[written++].take);
+    if (written < jobs.size()) { // all of them or none
+        for (size_t i = 0; i <= written; ++i) { api->setAll(jobs[i].take, jobs[i].before.data(), int(jobs[i].before.size())); api->sort(jobs[i].take); }
+        api->end(project, "", 0);
+        return Result::failed;
     }
     done();
     api->end(project, undoName.toRawUTF8(), -1);

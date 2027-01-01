@@ -1,6 +1,7 @@
 #pragma once
 #include "Pattern.h"
 #include "../../Shared/Song.h"
+#include "../../Shared/Beat.h"
 
 // Plays a pattern with whatever note or chord is held. What it plays depends only on the place in the song and those notes, so a render from any bar is the same.
 namespace rhythm {
@@ -20,12 +21,19 @@ struct Settings {
     Follow follow;              // where a line's thirds, sixths and so on come from
     double noteLength = 1;      // for a line. Above 1, notes run into the next step, so a mono synth slides
 };
+// A host can send nonsense for a moment, such as while a project loads. With no place in the song, it counts as stopped.
+inline Transport sane(Transport t) {
+    t.tempo = song::saneTempo(t.tempo); t.barLength = song::sane(t.barLength, .25, 1000, 4);
+    if (!(std::abs(t.beat) <= song::farthest)) { t.playing = false; t.beat = 0; }
+    t.barStart = song::sane(t.barStart, t.beat - 2000, t.beat + 2000, std::floor(t.beat / t.barLength) * t.barLength);
+    return t;
+}
 using Patterns = std::array<Pattern, patternCount>;
 
 class Engine {
 public:
     void prepare(double r) { *this = {}; setRate(r); }
-    void setRate(double r) { sampleRate = r > 0 ? r : 48000; }
+    void setRate(double r) { sampleRate = r >= 1 && r < 1e9 ? r : 48000; }
     int shownPattern() const { return playingPattern; }
     int shownStep() const { return held.count ? playingStep : -1; }
     const Notes& chord() const { return held; }
@@ -33,7 +41,8 @@ public:
     int keyed() const { return keyPattern; }        // chosen by a key, or -1
 
     // Calls out(sample, status, a, b) in time order. Input must be in time order too.
-    template <class Out> void process(const Settings& s, const Patterns& patterns, const Transport& t, const Event* in, int count, int samples, Out&& out) {
+    template <class Out> void process(const Settings& s, const Patterns& patterns, const Transport& host, const Event* in, int count, int samples, Out&& out) {
+        const auto t = sane(host);
         const double per = std::max(1.0, t.tempo) / 60 / sampleRate;
         perSecond = std::max(1.0, t.tempo) / 60;
         if (t.playing != wasPlaying || (t.playing && std::abs(t.beat - expected) > .01)) { // started, stopped, looped or moved
@@ -68,7 +77,7 @@ public:
             if (off >= 0 && offAt == first) { stopSound(off, time, out); continue; }
             if (next < count && inAt == first) { input(s, patterns, in[next++], time, start + time * per, per, from, out); continue; }
             if ((gathering || settling) && readyAt == first) { change(s, patterns, time, start + time * per, from, out); continue; }
-            if (has && hitAt == first) { fire(s, patterns, hit, time, out); from = std::nextafter(hit.beat, 1e18); continue; }
+            if (has && hitAt == first) { fire(s, patterns, hit, time, out); from = song::justAfter(hit.beat); continue; }
             const auto w = waits[size_t(on)]; waits[size_t(on)] = waits[size_t(--waitCount)]; begin(w, time, out);
         }
         clock = end;
@@ -245,7 +254,8 @@ struct Note { double start, end; int channel, pitch, velocity; bool operator==(c
 // With a song, a line's steps follow its scales.
 template <class At> std::vector<Note> render(std::vector<Note> in, const Patterns& patterns, Settings s, double end, At&& at, const song::Song* song = nullptr) {
     const auto projectKey = s.follow.key;
-    if (in.empty()) return {};
+    std::erase_if(in, [](const Note& n) { return !(std::abs(n.start) < song::farthest && std::abs(n.end) < song::farthest); });
+    if (in.empty() || !(std::abs(end) < song::farthest)) return {};
     constexpr double tick = 1.0 / 3840; int block = 960;
     struct Timed { long long tick; Event e; };
     std::vector<Timed> events;
@@ -263,7 +273,7 @@ template <class At> std::vector<Note> render(std::vector<Note> in, const Pattern
             s.follow.key = p ? p->what : projectKey;
             block = int(std::clamp(std::ceil((song::edgeAfter(song->scales, place) - place) / tick), 1.0, 960.0));
         }
-        Transport t = at(double(from) * tick); t.playing = true; t.beat = double(from) * tick;
+        Transport t = at(double(from) * tick); t.playing = true; t.beat = double(from) * tick; t = sane(t);
         if (from == events.front().tick) engine.prepare(1);
         engine.setRate(t.tempo / 60 / tick);
         std::vector<Event> here; for (; next < events.size() && events[next].tick < from + block; ++next) { here.push_back(events[next].e); here.back().at = int(events[next].tick - from); }
