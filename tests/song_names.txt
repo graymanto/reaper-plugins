@@ -52,8 +52,39 @@ chord|Dm11|Dm11|2 1197 -1
 chord|D13|D13|2 1557 -1
 chord|bb|Bb|10 145 -1
 chord|Db maj9|C#maj9|1 2197 -1
+chord|G7alt|G7alt|7 1307 -1
+chord|G7#11|G7#11|7 1233 -1
+chord|Galt|G7alt|7 1307 -1
+chord|G13(b9)|G13b9|7 1555 -1
+chord|G7(b9,#5)|G7#5b9|7 1299 -1
+chord|G7b9b13|G7#5b9|7 1299 -1
+chord|G7#9#5|G7#5#9|7 1305 -1
+chord|GM9#11|Gmaj9#11|7 2261 -1
+chord|G+M7|Gmaj7#5|7 2321 -1
+chord|GmM9|GmMaj9|7 2189 -1
+chord|G-6/9|Gm6/9|7 653 -1
+chord|Gm69|Gm6/9|7 653 -1
+chord|Gmin13|Gm13|7 1549 -1
+chord|G13sus|G13sus4|7 1573 -1
+chord|Gsus13|G13sus4|7 1573 -1
+chord|G7susb9|G7b9sus4|7 1187 -1
+chord|G+9|G9#5|7 1301 -1
+chord|Gm9(b5)|Gm9b5|7 1101 -1
+chord|G13(#11)|G13#11|7 1621 -1
+chord|G9 #11|G9#11|7 1237 -1
+chord|G7(b13)|G7b13|7 1425 -1
+chord|G7b5b9|G7b5b9|7 1107 -1
+chord|Fm6/9/C|Fm6/9/C|5 653 0
 none|Verse
 none|
 none|H7
 none|Chorus 2
 none|C nonsense
+
+# The rows that kinds are laid out in, and the kinds in each
+family|Simple|maj m 5 sus2 sus4 dim aug add9 madd9
+family|Major|6 6/9 maj7 maj9 maj13 maj7#11 maj9#11 maj7#5
+family|Minor|m6 m6/9 m7 m9 m11 m13 mMaj7 mMaj9
+family|Dominant|7 9 11 13 7#11 9#11 13#11 7b5 7#5
+family|Altered|7b9 7#9 7b13 9#5 13b9 7b5b9 7#5b9 7#5#9 7alt
+family|Sus, dim|7sus4 9sus4 13sus4 7b9sus4 m7b5 m9b5 dim7

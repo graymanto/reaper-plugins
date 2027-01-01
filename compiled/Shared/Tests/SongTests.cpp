@@ -8,17 +8,22 @@ static int passed = 0, failed = 0;
 static void check(bool ok, const std::string& what) { if (ok) ++passed; else { ++failed; std::cerr << "FAILED " << what << '\n'; } }
 
 int main(int, char** argv) {
-    std::ifstream file(argv[1]); std::string line; int names = 0;
+    std::ifstream file(argv[1]); std::string line; int names = 0; size_t families = 0; unsigned long long seen = 0;
     while (std::getline(file, line)) {
         if (line.empty() || line[0] == '#') continue;
         std::vector<std::string> f; std::stringstream words(line); for (std::string w; std::getline(words, w, '|');) f.push_back(w);
         f.resize(4); ++names;
+        if (f[0] == "family") {
+            const auto& row = chords::families[families++]; std::stringstream kinds(f[2]); int n = 0;
+            for (std::string w; kinds >> w; ++n) { const auto k = readChord(("C" + w).c_str()); check(k && n < row.count && row.types[size_t(n)] == k->type, "the row " + f[1] + " has " + w); if (k) seen |= 1ull << k->type; }
+            check(f[1] == row.name && n == row.count, "the row " + f[1]); continue;
+        }
         const auto s = readScale(f[1].c_str()); const auto c = readChord(f[1].c_str());
         if (f[0] == "none") { check(!s && !c, "not a name: " + f[1]); continue; }
         if (f[0] == "scale") { check(s && nameOf(*s) == f[2] && std::to_string(s->root) + " " + std::to_string(s->mask) == f[3], "scale " + f[1] + (s ? " gives " + nameOf(*s) + " " + std::to_string(s->mask) : " isn't read")); continue; }
         check(c && nameOf(*c) == f[2] && std::to_string(c->root) + " " + std::to_string(maskOf(*c)) + " " + std::to_string(c->bass) == f[3], "chord " + f[1] + (c ? " gives " + nameOf(*c) + " " + std::to_string(maskOf(*c)) : " isn't read"));
     }
-    check(names > 50, "the list of names was found");
+    check(names > 50, "the list of names was found"); check(families == std::size(chords::families) && seen == (1ull << chords::typeCount) - 1, "every kind can be chosen");
     // Whatever a plugin or the script writes can be read again
     for (int r = 0; r < 12; ++r) {
         for (const auto& s : notes::scales) check(readScale(nameOf(Scale { r, s.mask }).c_str()) == Scale { r, s.mask }, "scale comes back: " + nameOf(Scale { r, s.mask }));

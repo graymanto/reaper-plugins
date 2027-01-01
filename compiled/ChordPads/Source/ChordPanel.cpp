@@ -64,16 +64,21 @@ void ChordPanel::paint(Graphics& g) {
     g.drawText(title, r.removeFromLeft(w), Justification::centredLeft);
     r.removeFromRight(getWidth() - learn.getX() + 8);
     g.setColour(muted); g.setFont(font(13)); g.drawText(about, r, Justification::centredLeft);
+    g.setFont(font(12)); const auto write = [&](const char* words, const Component& first) { g.drawText(words, 0, first.getY(), aside - 6, first.getHeight(), Justification::centredLeft); };
+    write("Root", roots[0]); for (const auto& f : chords::families) write(f.name, kinds[size_t(f.types[0])]);
 }
 void ChordPanel::resized() {
     auto r = getLocalBounds(), line = r.removeFromTop(30);
     remove.setBounds(line.removeFromRight(74).reduced(0, 2)); line.removeFromRight(6); learn.setBounds(line.removeFromRight(66).reduced(0, 2));
     r.removeFromTop(8);
     auto bottom = r.removeFromBottom(26); r.removeFromBottom(10);
-    const int high = (r.getHeight() - 6 - 4 * 5) / 5;
+    const int count = int(std::size(chords::families)), high = (r.getHeight() - 6 - count * 5) / (count + 1);
     const auto row = [](Rectangle<int> l, auto* items, int n) { for (int i = 0; i < n; ++i) { const int w = (l.getWidth() + 5) / (n - i); items[i].setBounds(l.removeFromLeft(w - 5)); l.removeFromLeft(5); } };
-    row(r.removeFromTop(high), roots.data(), 12); r.removeFromTop(11);
-    for (int i = 0; i < 4; ++i) { row(r.removeFromTop(high), kinds.data() + i * 8, 8); r.removeFromTop(5); }
+    row(r.removeFromTop(high).withTrimmedLeft(aside), roots.data(), 12); r.removeFromTop(11);
+    for (const auto& f : chords::families) {
+        auto l = r.removeFromTop(high).withTrimmedLeft(aside); r.removeFromTop(5);
+        for (int i = 0; i < 9; ++i) { const int w = (l.getWidth() + 5) / (9 - i); if (i < f.count) kinds[size_t(f.types[size_t(i)])].setBounds(l.removeFromLeft(w - 5)); else l.removeFromLeft(w - 5); l.removeFromLeft(5); }
+    }
     bass.setBounds(bottom.removeFromRight(118)); bottom.removeFromRight(8);
     const int all = voicing.width() + inversion.width() + octave.width(), space = bottom.getWidth() - 16;
     voicing.setBounds(bottom.removeFromLeft(voicing.width() * space / all)); bottom.removeFromLeft(8);

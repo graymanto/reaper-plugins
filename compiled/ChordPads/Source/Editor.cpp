@@ -49,8 +49,8 @@ PadEditor::PadEditor(PadProcessor& p) : AudioProcessorEditor(p), pads(p), tabs(p
     tabs.onRename = [this](int n) { prompt.words = { "Name set " + String(n + 1), "Such as Verse or Chorus.", "", "", "" }; prompt.open(pads.setName(n), {}, [this, n](const String& s) { pads.rename(n, s); }); };
     for (auto* c : std::initializer_list<Component*> { &tabs, &keys, &chord, &next, &small, &on, &still, &sets, &write, &down, &up, &source, &root, &scaleName, &lasts, &others, &centre, &transpose }) addAndMakeVisible(c);
     addChildComponent(prompt);
-    setResizable(true, true); setResizeLimits(1000, 680, 1800, 1200);
-    setSize(1000, 680);
+    setResizable(true, true); setResizeLimits(1000, 732, 1800, 1200);
+    setSize(1000, 732);
     refresh();
     startTimerHz(30);
 }

@@ -1,4 +1,4 @@
-# Rhythm Patterns v0.3.0
+# Rhythm Patterns v0.3.1
 
 A VST3 for REAPER that turns what you hold into a rhythm. It has two modes, chosen at the top:
 

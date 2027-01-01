@@ -26,7 +26,7 @@ int main(int argc, char** argv) {
         const File folder { String(argv[1]) }; folder.createDirectory();
         std::unique_ptr<AudioProcessorEditor> e(p.createEditor()); auto& editor = dynamic_cast<PadEditor&>(*e);
         send({ down(43) }); editor.refresh(); picture(editor, folder.getChildFile("start.png")); send({ lift(43) });
-        chords::Set set {}; int k = 36; for (const auto& s : { "57 0 0 0 0 0 -1" }) ignoreUnused(s); for (int t = 0; t < 24; ++t) set[size_t(k++)] = chords::built(t * 5, (t * 7 + 1) % chords::typeCount); set[45] = {}; p.change(set, "x"); *p.source = 1; p.setKey({ 1, notes::scales[1].mask }); p.selected = 40; p.learn(50); editor.refresh(); editor.setSize(1000, 680); picture(editor, folder.getChildFile("full.png")); p.learn(-1);
+        chords::Set set {}; int k = 36; for (const auto& s : { "57 0 0 0 0 0 -1" }) ignoreUnused(s); for (int t = 0; t < 24; ++t) set[size_t(k++)] = chords::built(t * 5, (t * 7 + 1) % chords::typeCount); set[45] = {}; p.change(set, "x"); *p.source = 1; p.setKey({ 1, notes::scales[1].mask }); p.selected = 40; p.learn(50); editor.refresh(); editor.setSize(1000, 732); picture(editor, folder.getChildFile("full.png")); p.learn(-1);
         p.selected = 45; *p.still = false; editor.setSize(1300, 860); editor.refresh(); picture(editor, folder.getChildFile("empty-key.png"));
         // Clicking through it
         const auto click = [&](Component& c, Point<float> at) { const MouseEvent m(Desktop::getInstance().getMainMouseSource(), at, ModifierKeys::leftButtonModifier, 0, 0, 0, 0, 0, &c, &c, Time::getCurrentTime(), at, Time::getCurrentTime(), 1, false); c.mouseDown(m); send({}); c.mouseUp(m); send({}); editor.refresh(); };

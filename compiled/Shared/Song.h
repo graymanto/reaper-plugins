@@ -74,16 +74,15 @@ inline std::optional<Chord> readChord(const char* text) {
     if (!isMajor()) if (front("Minor", "m") || front("minor", "m") || front("Min", "m") || front("min", "m") || front("mi", "m") || front("-", "m") || front("m", "m")) { auto rest = s.substr(1); std::swap(s, rest); isMajor(); s = "m" + s; }
     s = lower(s);
     static constexpr const char* also[][2] { { "maj", "" }, { "maj6", "6" }, { "majadd9", "add9" }, { "dom7", "7" }, { "+", "aug" }, { "+7", "7#5" }, { "7+", "7#5" }, { "aug7", "7#5" }, { "o", "dim" }, { "o7", "dim7" }, { "sus", "sus4" }, { "7sus", "7sus4" }, { "9sus", "9sus4" },
-        { "69", "6/9" }, { "6add9", "6/9" }, { "add2", "add9" }, { "madd2", "madd9" }, { "m7-5", "m7b5" }, { "7-9", "7b9" }, { "7+9", "7#9" }, { "7alt", "7#9" }, { "maj7+11", "maj7#11" }, { "mmaj", "mmaj7" }, { "mmaj9", "mmaj7" }, { "maj11", "maj9" }, { "m13", "m11" }, { "7b13", "7#5" } };
+        { "69", "6/9" }, { "6add9", "6/9" }, { "add2", "add9" }, { "madd2", "madd9" }, { "m7-5", "m7b5" }, { "7-9", "7b9" }, { "7+9", "7#9" }, { "maj7+11", "maj7#11" }, { "mmaj", "mmaj7" }, { "maj11", "maj9" },
+        { "sus9", "9sus4" }, { "sus13", "13sus4" }, { "13sus", "13sus4" }, { "7b9sus", "7b9sus4" }, { "7susb9", "7b9sus4" }, { "7sus4b9", "7b9sus4" }, { "susb9", "7b9sus4" }, { "alt", "7alt" }, { "7altered", "7alt" }, { "7+11", "7#11" }, { "9+11", "9#11" }, { "13+11", "13#11" }, { "maj9+11", "maj9#11" }, { "7-13", "7b13" }, { "13-9", "13b9" }, { "7-5", "7b5" }, { "7+5", "7#5" }, { "9+5", "9#5" }, { "aug9", "9#5" }, { "+9", "9#5" }, { "9+", "9#5" }, { "7b9b5", "7b5b9" }, { "7b9#5", "7#5b9" }, { "7+b9", "7#5b9" }, { "7b9b13", "7#5b9" }, { "7b13b9", "7#5b9" }, { "7#9#5", "7#5#9" }, { "7+#9", "7#5#9" }, { "7#9b13", "7#5#9" }, { "maj7+5", "maj7#5" }, { "+maj7", "maj7#5" }, { "+m7", "maj7#5" }, { "augmaj7", "maj7#5" }, { "maj7+", "maj7#5" }, { "m69", "m6/9" }, { "m6add9", "m6/9" }, { "maj69", "6/9" }, { "m9-5", "m9b5" }, { "m7b5add9", "m9b5" } };
     for (const auto& a : also) if (s == a[0]) { s = a[1]; break; }
     for (int t = 0; t < chords::typeCount; ++t) if (s == lower(chords::types[size_t(t)].suffix)) { c.type = t; return c; }
     return {};
 }
 inline std::string nameOf(const Chord& c, const std::optional<Scale>& key = {}) { return chords::nameOf(c.root, c.type, c.bass, key); }
 inline unsigned maskOf(const Chord& c) { // the notes from the root up, as in a scale
-    unsigned m = 0; const auto& t = chords::types[size_t(c.type)];
-    for (int i = 0; i < t.count; ++i) m |= 1u << (t.steps[size_t(i)] % 12);
-    return m;
+    return chords::maskOf(chords::types[size_t(c.type)]);
 }
 // For hands around middle C
 inline chords::Notes handsOf(const Chord& c) { auto p = chords::built(c.root, c.type); p.bass = c.bass; return chords::play(p, {}); }

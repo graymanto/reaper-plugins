@@ -36,8 +36,8 @@ private:
     void saveSet();
     void shift(int octaves) { pads.first = juce::jlimit(0, 96, pads.first + octaves * 12); refresh(); }
     void say(const juce::String& words, bool good) { message = words; messageGood = good; messageUntil = juce::Time::getMillisecondCounter() + 7000; repaint(); }
-    juce::Rectangle<int> keysPanel() const { return getLocalBounds().withTrimmedTop(68).withTrimmedBottom(12 + 104 + 10 + 250 + 10).reduced(14, 0); }
-    juce::Rectangle<int> middle() const { return getLocalBounds().withTrimmedBottom(12 + 104 + 10).removeFromBottom(250).reduced(14, 0); }
+    juce::Rectangle<int> keysPanel() const { return getLocalBounds().withTrimmedTop(68).withTrimmedBottom(12 + 104 + 10 + 302 + 10).reduced(14, 0); }
+    juce::Rectangle<int> middle() const { return getLocalBounds().withTrimmedBottom(12 + 104 + 10).removeFromBottom(302).reduced(14, 0); }
     juce::Rectangle<int> chordArea() const { return middle().withTrimmedRight(332); }
     juce::Rectangle<int> nextArea() const { return middle().removeFromRight(322); }
     juce::Rectangle<int> bottom() const { return getLocalBounds().withTrimmedBottom(12).removeFromBottom(104).reduced(14, 0); }

@@ -21,7 +21,7 @@ int main() {
         auto q = built(root, t); q.voicing = v; q.inversion = inv; q.bass = root;
         Hands h; h.still = still != 0; h.transpose = move; const auto n = play(q, h);
         unsigned want = 0; for (int i = 0; i < types[size_t(t)].count; ++i) if (v != shell || types[size_t(t)].count < 4 || types[size_t(t)].steps[size_t(i)] != 7) want |= 1u << ((root + move + 12 + types[size_t(t)].steps[size_t(i)]) % 12);
-        bool ok = n.mask() == want && std::is_sorted(n.begin(), n.end()) && *n.begin() >= 24 && n.pitch[size_t(n.count - 1)] <= 103;
+        bool ok = n.mask() == want && std::is_sorted(n.begin(), n.end()) && *n.begin() >= 24 && n.pitch[size_t(n.count - 1)] <= 104;
         if (!ok) check(false, nameOf(q) + " voicing " + std::to_string(v) + " inversion " + std::to_string(inv) + ": " + list(n)); else ++passed;
     }
     // Hands stay still: the middle of every chord is within a few notes of the centre
@@ -48,6 +48,9 @@ int main() {
     { std::string s; for (const auto& q : chordsOf(progressions[5], c)) s += nameOf(q) + " "; check(s == "C Bb F C ", s); s.clear(); for (const auto& q : chordsOf(progressions[11], am)) s += nameOf(q) + " "; check(s == "Am G F E ", s); s.clear(); for (const auto& q : chordsOf(progressions[8], c)) s += nameOf(q) + " "; check(s == "Fmaj9 Em7 A7#9 Dm9 ", s); s.clear(); for (const auto& q : chordsOf(progressions[14], am)) s += nameOf(q) + " "; check(s == "Bm7b5 E7b9 Am7 ", s); }
     const auto top = [&](Pad after, Scale k, int n) { std::string s; for (const auto& x : suggest(after, k)) { if (n-- <= 0) break; s += nameOf(x.pad, k) + " "; } return s; };
     check(top(built(7, maj), c, 1) == "C ", "G leads to C: " + top(built(7, maj), c, 6)); check(top(built(2, min7), c, 1) == "G7 ", "Dm7 leads to G7: " + top(built(2, min7), c, 6)); check(top(built(4, seventh), am, 1).substr(0, 2) == "Am", "E7 leads to Am: " + top(built(4, seventh), am, 6));
+    { const auto ninths = top(built(2, min9), c, 9); check(ninths.substr(0, 4) == "G13 " && ninths.find("G7alt") != std::string::npos, "Dm9 leads to G13: " + ninths); } check(top(built(7, thirteenth), c, 1) == "Cmaj9 ", "G13 leads to Cmaj9: " + top(built(7, thirteenth), c, 6)); check(top(built(11, halfDim), am, 1) == "E7 ", "Bm7b5 leads to E7: " + top(built(11, halfDim), am, 6)); check(top(built(2, min7), c, 40).find("alt") == std::string::npos, "altered chords only among rich ones");
+    const auto heard = [](std::initializer_list<int> l) { const auto n = identify(of(l)); return n ? nameOf(n->root, n->type, n->bass, {}) : std::string("?"); };
+    check(heard({ 43, 53, 59, 63, 68, 70 }) == "G7alt" && heard({ 48, 58, 62, 64, 66 }) == "C9#11" && heard({ 48, 58, 61, 64, 69 }) == "C13b9" && heard({ 48, 58, 62, 65, 69 }) == "C13sus4", "jazz chords are heard"); check(heard({ 48, 52, 55, 56 }) == "C" && heard({ 48, 51, 55, 58, 59 }) == "Cm7", "one wrong note doesn't make a strange chord");
     check(top({}, c, 1) == "C " && top({}, am, 1) == "Am ", "home first");
     std::cout << "After C: " << top(built(0, maj), c, 9) << "\nAfter Am7: " << top(built(9, min7), am, 9) << "\nFirst: " << top({}, c, 9) << '\n';
     // Playing

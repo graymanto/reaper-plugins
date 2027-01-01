@@ -1,4 +1,4 @@
-# Chord Pads v0.2.0
+# Chord Pads v0.3.0
 
 A VST3 for REAPER that puts a chord on any key, so one finger can play a whole progression. Put it before the instrument on a track, and before [Note FX](../NoteFX/README.md) if you use both: Note FX can then strum or arpeggiate the chords.
 
@@ -20,7 +20,7 @@ Click a chord to hear it. Drag it to another key to move it, or hold Alt (Option
 
 ## Choosing a chord
 
-- **The note and the kind of chord** are the buttons in the middle: 12 notes and 32 kinds.
+- **The note and the kind of chord** are the buttons in the middle: 12 notes and 50 kinds, in rows from simple to altered. Point at one for its full name.
 - **Close, Drop 2, Drop 3, Spread and Shell** arrange the notes. Shell leaves the fifth out of a seventh chord.
 - **Root, 1st, 2nd, 3rd** choose the lowest note, when **Keep hands still** is off.
 - **-2 to +2** moves the chord by octaves. The last list adds a bass note below it.
@@ -29,7 +29,7 @@ Click a chord to hear it. Drag it to another key to move it, or hold Alt (Option
 
 ## Suggestions
 
-The list on the right shows what could follow the chosen chord, best first, with a reason. Green ones are in the key. Orange ones are from outside it.
+The list on the right shows what could follow the chosen chord, best first, with a reason. Green ones are in the key. Orange ones are from outside it. They answer in kind: plain chords after a plain chord, sevenths after a seventh, and ninths, thirteenths and altered chords after a ninth or richer.
 
 They use the key at the top. **Project** is the key that Note FX shares; **Own** is for this Chord Pads alone. If the song has a [Scales track](../../docs/ChordsAndScales.md), **Project** becomes **Scales track**, and follows the scale at the cursor. With no key set, they use the one your chords seem to be in.
 

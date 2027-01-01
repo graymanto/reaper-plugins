@@ -16,6 +16,17 @@ H.TYPES = {
   { "m6", 0, 3, 7, 9 }, { "7", 0, 4, 7, 10 }, { "maj7", 0, 4, 7, 11 }, { "m7", 0, 3, 7, 10 }, { "mMaj7", 0, 3, 7, 11 }, { "m7b5", 0, 3, 6, 10 }, { "dim7", 0, 3, 6, 9 }, { "7sus4", 0, 5, 7, 10 },
   { "add9", 0, 4, 7, 14 }, { "madd9", 0, 3, 7, 14 }, { "9", 0, 4, 7, 10, 14 }, { "maj9", 0, 4, 7, 11, 14 }, { "m9", 0, 3, 7, 10, 14 }, { "6/9", 0, 4, 7, 9, 14 }, { "9sus4", 0, 5, 7, 10, 14 }, { "11", 0, 7, 10, 14, 17 },
   { "m11", 0, 3, 7, 10, 14, 17 }, { "13", 0, 4, 10, 14, 21 }, { "maj13", 0, 4, 11, 14, 21 }, { "7b9", 0, 4, 7, 10, 13 }, { "7#9", 0, 4, 7, 10, 15 }, { "7b5", 0, 4, 6, 10 }, { "7#5", 0, 4, 8, 10 }, { "maj7#11", 0, 4, 7, 11, 18 },
+  { "7#11", 0, 4, 7, 10, 18 }, { "9#11", 0, 4, 7, 10, 14, 18 }, { "13#11", 0, 4, 10, 14, 18, 21 }, { "7b13", 0, 4, 7, 10, 20 }, { "9#5", 0, 4, 8, 10, 14 }, { "13b9", 0, 4, 10, 13, 21 }, { "7b5b9", 0, 4, 6, 10, 13 },
+  { "7#5b9", 0, 4, 8, 10, 13 }, { "7#5#9", 0, 4, 8, 10, 15 }, { "7alt", 0, 4, 8, 10, 13, 15 }, { "maj7#5", 0, 4, 8, 11 }, { "maj9#11", 0, 4, 7, 11, 14, 18 }, { "m13", 0, 3, 10, 14, 21 }, { "m6/9", 0, 3, 7, 9, 14 },
+  { "mMaj9", 0, 3, 7, 11, 14 }, { "13sus4", 0, 5, 10, 14, 21 }, { "7b9sus4", 0, 5, 7, 10, 13 }, { "m9b5", 0, 3, 6, 10, 14 },
+}
+H.FAMILIES = { -- as they are laid out to choose from
+  { "Simple", "", "m", "5", "sus2", "sus4", "dim", "aug", "add9", "madd9" },
+  { "Major", "6", "6/9", "maj7", "maj9", "maj13", "maj7#11", "maj9#11", "maj7#5" },
+  { "Minor", "m6", "m6/9", "m7", "m9", "m11", "m13", "mMaj7", "mMaj9" },
+  { "Dominant", "7", "9", "11", "13", "7#11", "9#11", "13#11", "7b5", "7#5" },
+  { "Altered", "7b9", "7#9", "7b13", "9#5", "13b9", "7b5b9", "7#5b9", "7#5#9", "7alt" },
+  { "Sus, dim", "7sus4", "9sus4", "13sus4", "7b9sus4", "m7b5", "m9b5", "dim7" },
 }
 local NAMED, TYPED = {}, {}
 for _, s in ipairs(H.SCALES) do NAMED[s[1]:gsub(" ", "")] = s[2] end
@@ -85,7 +96,8 @@ end
 
 local MAJOR, MINOR = { "Major", "major", "Maj", "MAJ", "maj", "MA", "Ma", "M" }, { "Minor", "minor", "Min", "min", "mi", "-", "m" }
 local CHORD_ALSO = { maj = "", maj6 = "6", majadd9 = "add9", dom7 = "7", ["+"] = "aug", ["+7"] = "7#5", ["7+"] = "7#5", aug7 = "7#5", o = "dim", o7 = "dim7", sus = "sus4", ["7sus"] = "7sus4", ["9sus"] = "9sus4",
-  ["69"] = "6/9", ["6add9"] = "6/9", add2 = "add9", madd2 = "madd9", ["m7-5"] = "m7b5", ["7-9"] = "7b9", ["7+9"] = "7#9", ["7alt"] = "7#9", ["maj7+11"] = "maj7#11", mmaj = "mmaj7", mmaj9 = "mmaj7", maj11 = "maj9", m13 = "m11", ["7b13"] = "7#5" }
+  ["69"] = "6/9", ["6add9"] = "6/9", add2 = "add9", madd2 = "madd9", ["m7-5"] = "m7b5", ["7-9"] = "7b9", ["7+9"] = "7#9", ["maj7+11"] = "maj7#11", mmaj = "mmaj7", maj11 = "maj9",
+  ["sus9"] = "9sus4", ["sus13"] = "13sus4", ["13sus"] = "13sus4", ["7b9sus"] = "7b9sus4", ["7susb9"] = "7b9sus4", ["7sus4b9"] = "7b9sus4", ["susb9"] = "7b9sus4", ["alt"] = "7alt", ["7altered"] = "7alt", ["7+11"] = "7#11", ["9+11"] = "9#11", ["13+11"] = "13#11", ["maj9+11"] = "maj9#11", ["7-13"] = "7b13", ["13-9"] = "13b9", ["7-5"] = "7b5", ["7+5"] = "7#5", ["9+5"] = "9#5", ["aug9"] = "9#5", ["+9"] = "9#5", ["9+"] = "9#5", ["7b9b5"] = "7b5b9", ["7b9#5"] = "7#5b9", ["7+b9"] = "7#5b9", ["7b9b13"] = "7#5b9", ["7b13b9"] = "7#5b9", ["7#9#5"] = "7#5#9", ["7+#9"] = "7#5#9", ["7#9b13"] = "7#5#9", ["maj7+5"] = "maj7#5", ["+maj7"] = "maj7#5", ["+m7"] = "maj7#5", ["augmaj7"] = "maj7#5", ["maj7+"] = "maj7#5", ["m69"] = "m6/9", ["m6add9"] = "m6/9", ["maj69"] = "6/9", ["m9-5"] = "m9b5", ["m7b5add9"] = "m9b5" }
 local function front(s, list, with) for _, w in ipairs(list) do if s:sub(1, #w) == w then return with .. s:sub(#w + 1), true end end return s, false end
 -- "Am7", "Ebmaj7", "C/G", "F#m7b5", and the other ways people write them. nil if it isn't one.
 function H.read_chord(text)
@@ -109,12 +121,14 @@ function H.read_chord(text)
   local t = TYPED[CHORD_ALSO[s] or s]
   return t and { root = root, name = t[1], mask = t.mask, bass = bass }
 end
+H.type = function(name) return TYPED[name:lower()] end
 function H.chord(root, name, bass) return { root = root % 12, name = name, mask = TYPED[name:lower()].mask, bass = bass ~= root and bass or nil } end
 function H.chord_name(c, key) return H.spell(c.root, key) .. c.name .. (c.bass and "/" .. H.spell(c.bass, key) or "") end
 function H.chord_notes(c) return H.notes(c) | (c.bass and 1 << c.bass or 0) end -- as they are, from C
 -- A note of a chord. One from outside the key is written as the chord has it, so that E7 has a G# in C major too.
 function H.spell_in(chord, note, key)
   if key and H.has(key, note) then return H.spell(note, key) end
+  if (note - chord.root) % 12 == 1 then return FLATS[note % 12] end -- a flat ninth
   return H.spell(note, { root = chord.root, mask = chord.mask & 0x18 == 0x08 and 0x5ad or 0xab5 })
 end
 
@@ -228,11 +242,21 @@ function H.harmony_of(key)
   if bits(key.mask) == 7 then return key end
   return { root = key.root, mask = H.has(key, key.root + 3) and not H.has(key, key.root + 4) and 0x5ad or 0xab5 }
 end
+-- A seventh chord with its ninth, or more, as far as the key has the notes
+function H.extended(c, key)
+  local nine, six = H.has(key, c.root + 2), H.has(key, c.root + 9)
+  local name = c.name
+  if name == "7" then name = nine and (six and "13" or "9") or H.has(key, c.root + 1) and "7b9" or name
+  elseif nine then name = ({ maj7 = "maj9", m7 = "m9", m6 = "m6/9" })[name] or name end
+  return H.chord(c.root, name, c.bass)
+end
 -- What could come after a chord, best first: { { chord, why, inside } }. The same ideas as Chord Pads.
 function H.suggest_chords(after, from, count)
   local key, all = H.harmony_of(from), {}
   local rich = after and bits(after.mask) > 3
+  local full = after and bits(after.mask) > 4 -- answered in kind
   local function put(chord, score, why)
+    if chord and full then chord = H.extended(chord, key) end
     if not chord or after and chord.root == after.root and chord.name == after.name then return end
     if after then score = score + .25 * bits(H.notes(after) & H.notes(chord)) end
     for _, s in ipairs(all) do if s.chord.root == chord.root and s.chord.name == chord.name then if score > s.score then s.score, s.why = score, why end return end end
@@ -256,12 +280,14 @@ function H.suggest_chords(after, from, count)
     end
   end
   local minor = H.has(key, key.root + 3) and not H.has(key, key.root + 4)
-  for _, b in ipairs(minor and { { 7, "", "7", 4.2, "Pulls home" }, { 5, "", "7", 2.4, "Brighter" }, { 1, "", "maj7", 2, "Dark" } } or { { 5, "m", "m6", 3, "Wistful" }, { 10, "", "7", 2.8, "Open" }, { 8, "", "maj7", 2.6, "Lifts" } }) do
+  local to_fifth = after and after.root == (key.root + 2) % 12 and 2 or 0 -- two, five, one
+  for _, b in ipairs(minor and { { 7, "", "7", 4.2 + to_fifth, "Pulls home" }, { 5, "", "7", 2.4, "Brighter" }, { 1, "", "maj7", 2, "Dark" } } or { { 5, "m", "m6", 3, "Wistful" }, { 10, "", "7", 2.8, "Open" }, { 8, "", "maj7", 2.6, "Lifts" } }) do
     put(H.chord(key.root + b[1], rich and b[3] or b[2]), b[4], b[5])
   end
   if after then
     for step = 1, 5 do local to = H.on_step(key, step, false) if to and to.mask & 0x80 ~= 0 then put(H.chord(to.root + 7, "7"), 1.6 + (step > 3 and .8 or 0), "Pulls to " .. H.chord_name(to, key)) end end
-    if after.mask & 0x410 == 0x410 then put(H.chord(after.root + 5, minor and "m" or ""), 4.5, "Where it pulls") end
+    if after.mask & 0x410 == 0x410 then put(H.chord(after.root + 5, rich and (minor and "m7" or "maj7") or ""), 4.5, "Where it pulls") end
+    if full then put(H.chord(key.root + 7, "7alt"), 2.8 + to_fifth, "Pulls hardest") end
   end
   table.sort(all, function(a, b) if a.score ~= b.score then return a.score > b.score end return a.chord.root < b.chord.root end)
   while #all > (count or 8) do all[#all] = nil end

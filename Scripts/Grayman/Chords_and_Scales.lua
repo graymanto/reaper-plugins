@@ -1,6 +1,6 @@
 -- @description Chords and Scales: one chord and scale track for the song, which Note FX, Chord Pads and Rhythm Patterns follow
 -- @author Graham
--- @version 0.1
+-- @version 0.2
 -- @about
 --   Requires ReaImGui 0.9 or newer.
 --   Shows and edits the song's chords and scales by bars, finds chords in MIDI items, and suggests scales from the chords.
@@ -365,11 +365,12 @@ end
 
 -- ------------------------------------------------------------------ detail ---
 
-local function grid(id, x, y, w, columns, items, height) -- items: { text, on, action, tip }
-  local each = (w + 6) / columns
+local function grid(id, x, y, w, columns, items, height, space) -- items: { text, on, action, tip }
+  space = space or 6
+  local each = (w + space) / columns
   for i, it in ipairs(items) do
     local col, row = (i - 1) % columns, (i - 1) // columns
-    if button(id .. i, x + col * each, y + row * (height + 6), each - 6, height, it[1], it[2] and "accent" or nil, it[4]) then later(it[3]) end
+    if button(id .. i, x + col * each, y + row * (height + 6), each - space, height, it[1], it[2] and "accent" or nil, it[4]) then later(it[3]) end
   end
   return y + math.ceil(#items / columns) * (height + 6)
 end
@@ -395,7 +396,7 @@ local function ideas(x, y, w, h, title, note, list)
   end
 end
 local function chord_detail(p, x, y, w, h)
-  local wide = floor(w * .64)
+  local wide = floor(w * .68)
   box(x, y, wide, h, C.panel, C.border)
   local key = key_at(p.from)
   -- The text itself
@@ -409,10 +410,11 @@ local function chord_detail(p, x, y, w, h)
   if entered then S.draft = nil later(function() type_text(p, text) end)
   elseif S.typing then S.draft = { part = p, text = text, frame = S.frame }
   elseif S.draft and S.draft.part.from == p.from then S.draft = nil end -- Escape
-  tip("Type a chord, such as F#m7 or C/G.\nSeveral, such as Am F C G, go one after another.")
+  tip("Type a chord, such as F#m7, G13b9 or C/G.\nSeveral, such as Am F C G, go one after another.")
   if p.good then
     local names = {}
-    for _, t in ipairs(H.TYPES) do if t[1] == p.name then for i = 2, #t do names[#names + 1] = H.spell_in(p, p.root + t[i], key) end end end
+    local t = H.type(p.name)
+    for i = 2, #t do names[#names + 1] = H.spell_in(p, p.root + t[i], key) end
     label(x + 204, y + 20, table.concat(names, "  "), F.body, C.muted, wide - 204 - 250)
   end
   menu_button("bass", x + wide - 232, y + 12, 128, p.bass and "Bass " .. H.spell(p.bass, key) or "No bass note", "The lowest note, if it isn't the root: C/G", function()
@@ -422,11 +424,21 @@ local function chord_detail(p, x, y, w, h)
   if button("remove", x + wide - 96, y + 12, 82, 28, "Remove") then later(function() remove(p) end) end
   local roots = {}
   for n = 0, 11 do roots[n + 1] = { H.spell(n, key), p.root == n, function() set_chord(p, { root = n }) end } end
-  local at = grid("root", x + 14, y + 52, wide - 28, 12, roots, 26) + 6
-  local types = {}
-  for i, t in ipairs(H.TYPES) do types[i] = { i == 1 and "Major" or i == 2 and "Minor" or t[1], p.good and p.name == t[1], function() set_chord(p, { name = t[1] }) end } end
-  local rows = 4
-  grid("type", x + 14, at, wide - 28, 8, types, max(20, min(30, (y + h - 12 - at + 6) / rows - 6)))
+  local aside = 66
+  label(x + 14, y + 58, "Root", F.small, C.muted)
+  local at = grid("root", x + 14 + aside, y + 52, wide - 28 - aside, 12, roots, 26, 4) + 4
+  local from = p.good and p or H.chord(0, "")
+  local high = max(18, min(30, (y + h - 12 - at + 6) / #H.FAMILIES - 6))
+  for _, f in ipairs(H.FAMILIES) do
+    local kinds = {}
+    for i = 2, #f do
+      local t, notes = H.type(f[i]), {}
+      for k = 2, #t do notes[k - 1] = H.spell_in({ root = from.root, mask = t.mask }, from.root + t[k], key) end
+      kinds[i - 1] = { f[i] == "" and "Major" or f[i] == "m" and "Minor" or f[i], p.good and p.name == f[i], function() set_chord(p, { name = f[i] }) end, table.concat(notes, "  ") }
+    end
+    label(x + 14, at + high / 2 - 7, f[1], F.small, C.muted)
+    at = grid("kind" .. f[1], x + 14 + aside, at, wide - 28 - aside, 9, kinds, high, 4)
+  end
 
   local before = good_before(song.chords, p.from)
   local list = {}
@@ -440,6 +452,7 @@ local function scale_detail(p, x, y, w, h)
   box(x, y, wide, h, C.panel, C.border)
   local key = p.key
   label(x + 14, y + 16, key and H.spell(key.root, key) .. " " .. (H.scale_word(key.mask) or "own scale") or p.text == "" and "No name" or p.text, F.title, key and C.text or C.error, wide - 130)
+  label(x + 230, y + 21, "Click a chord to change it", F.small, C.dim, wide - 230 - 106, "right")
   if button("remove", x + wide - 96, y + 12, 82, 28, "Remove") then later(function() remove(p) end) end
   local roots, scales = {}, {}
   for n = 0, 11 do roots[n + 1] = { H.spell(n, key), key and key.root == n, function() set_scale(p, { root = n }) end } end
@@ -464,7 +477,7 @@ local function no_detail(x, y, w, h)
     { "Scales", "Press Scales from chords, or click in the lower row. Between scales, the project's key counts." },
     { "Follow", "Note FX and Chord Pads follow on their own. In Rhythm Patterns, choose Follows the Chords track." },
   } or {
-    { "Change", "Click a chord or a scale. Drag it to move it, or drag an edge to make it longer." },
+    { "Change", "Click a chord to choose from " .. #H.TYPES .. " kinds, or click a scale. Drag to move it, or drag an edge to make it longer." },
     { "Amber", "A chord with notes outside its scale. Point at it to see which." },
     { "In REAPER", "They are items on two tracks, so you can copy, move and type into them there too." },
   }
@@ -530,7 +543,7 @@ local function loop()
   song, S.frame = Song.read(project), S.frame + 1
   U.push_style()
   ImGui.SetNextWindowSize(ctx, 1040, 560, ImGui.Cond_FirstUseEver)
-  ImGui.SetNextWindowSizeConstraints(ctx, 860, 520, 6000, 1200)
+  ImGui.SetNextWindowSizeConstraints(ctx, 900, 560, 6000, 1200)
   local visible, open = ImGui.Begin(ctx, TITLE, true, ImGui.WindowFlags_NoCollapse | ImGui.WindowFlags_NoScrollbar | ImGui.WindowFlags_NoScrollWithMouse)
   if visible then
     U.begin_drawing()

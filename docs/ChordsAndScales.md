@@ -1,4 +1,4 @@
-# Chords and Scales v0.1
+# Chords and Scales v0.2
 
 One chord track and one scale track for the whole song. [Note FX](../compiled/NoteFX/README.md), [Chord Pads](../compiled/ChordPads/README.md), [Rhythm Patterns](../compiled/RhythmPatterns/README.md) and `Key_Sync.lua` all follow them, so when the song changes key, every part goes with it.
 
@@ -6,7 +6,7 @@ One chord track and one scale track for the whole song. [Note FX](../compiled/No
 
 Copy these from `Scripts/Grayman` into one folder in REAPER's `Scripts` folder: `Chords_and_Scales.lua`, `Song_lib.lua`, `Harmony_lib.lua`, `Key_lib.lua`, `MIDI_lib.lua` and `Suite_ui.lua`. Load `Chords_and_Scales.lua` in the Actions window. It needs ReaImGui 0.9 or newer, from ReaPack.
 
-The plugins need to be at least Note FX 0.3, Chord Pads 0.2 and Rhythm Patterns 0.3.
+The plugins need to be at least Note FX 0.3.1, Chord Pads 0.3 and Rhythm Patterns 0.3.1. Older ones ignore most of the chords that were added in 0.2, such as `G7#11`.
 
 ## Start here
 
@@ -37,9 +37,24 @@ Everything can be undone.
 
 An **amber** chord has notes outside its scale. Point at it to see which. That isn't a mistake: an E7 in A minor is meant to.
 
-With a chord chosen, the list on the right shows what could follow the one before it. With a scale chosen, it shows the scales that suit the chords under it, and which notes don't fit.
+With a chord chosen, the list on the right shows what could follow the one before it. It answers in kind: plain chords after a plain chord, sevenths after a seventh, and ninths, thirteenths and altered chords after a ninth or richer. With a scale chosen, it shows the scales that suit the chords under it, and which notes don't fit.
 
 **More** moves the whole song up or down a semitone.
+
+## Kinds of chord
+
+Click a chord to choose from 50 kinds. Point at one to see its notes. Or type any of them:
+
+| Row | Kinds |
+| --- | --- |
+| Simple | major, `m`, `5`, `sus2`, `sus4`, `dim`, `aug`, `add9`, `madd9` |
+| Major | `6`, `6/9`, `maj7`, `maj9`, `maj13`, `maj7#11`, `maj9#11`, `maj7#5` |
+| Minor | `m6`, `m6/9`, `m7`, `m9`, `m11`, `m13`, `mMaj7`, `mMaj9` |
+| Dominant | `7`, `9`, `11`, `13`, `7#11`, `9#11`, `13#11`, `7b5`, `7#5` |
+| Altered | `7b9`, `7#9`, `7b13`, `9#5`, `13b9`, `7b5b9`, `7#5b9`, `7#5#9`, `7alt` |
+| Sus, dim | `7sus4`, `9sus4`, `13sus4`, `7b9sus4`, `m7b5`, `m9b5`, `dim7` |
+
+Common other spellings work too, such as `C-7`, `CΔ`, `Cø`, `G13(b9)` and `Galt`.
 
 ## Two ordinary tracks
 

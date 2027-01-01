@@ -22,6 +22,7 @@ private:
         std::function<void()> down, up;
     };
     void apply(const std::function<void(chords::Pad&)>&, bool listen);
+    static constexpr int aside = 64; // for the name of a row
     PadProcessor& pads;
     std::array<Chip, 12> roots;
     std::array<Chip, chords::typeCount> kinds;

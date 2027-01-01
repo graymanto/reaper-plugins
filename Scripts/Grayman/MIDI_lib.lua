@@ -202,6 +202,7 @@ local CHORDS = {
   { "add9", 0, 2, 4, 7 }, { "madd9", 0, 2, 3, 7 }, { "9", 0, 2, 4, 7, 10 }, { "maj9", 0, 2, 4, 7, 11 }, { "m9", 0, 2, 3, 7, 10 },
   { "6", 0, 4, 7, 9 }, { "m6", 0, 3, 7, 9 }, { "7sus4", 0, 5, 7, 10 }, { "9sus4", 0, 2, 5, 7, 10 }, { "m11", 0, 2, 3, 5, 7, 10 }, { "13", 0, 2, 4, 7, 9, 10 },
   { "6/9", 0, 2, 4, 7, 9 }, { "maj7#11", 0, 4, 6, 7, 11 }, { "7b9", 0, 1, 4, 7, 10 }, { "7#9", 0, 3, 4, 7, 10 }, { "7#5", 0, 4, 8, 10 }, { "7b5", 0, 4, 6, 10 }, { "mMaj7", 0, 3, 7, 11 }, { "5", 0, 7 },
+  { "7#11", 0, 4, 6, 7, 10 }, { "9#11", 0, 2, 4, 6, 7, 10 }, { "13#11", 0, 2, 4, 6, 9, 10 }, { "7b13", 0, 4, 7, 8, 10 }, { "9#5", 0, 2, 4, 8, 10 }, { "13b9", 0, 1, 4, 9, 10 }, { "7b5b9", 0, 1, 4, 6, 10 }, { "7#5b9", 0, 1, 4, 8, 10 }, { "7#5#9", 0, 3, 4, 8, 10 }, { "7alt", 0, 1, 3, 4, 8, 10 }, { "maj7#5", 0, 4, 8, 11 }, { "maj9#11", 0, 2, 4, 6, 7, 11 }, { "m13", 0, 2, 3, 9, 10 }, { "m6/9", 0, 2, 3, 7, 9 }, { "mMaj9", 0, 2, 3, 7, 11 }, { "13sus4", 0, 2, 5, 9, 10 }, { "7b9sus4", 0, 1, 5, 7, 10 }, { "m9b5", 0, 2, 3, 6, 10 },
 }
 M.CHORDS = {}
 for i, c in ipairs(CHORDS) do
@@ -220,7 +221,7 @@ function M.chord(mask, bass)
       for i, c in ipairs(CHORDS) do
         local missing, extra = c.mask & ~own, own & ~c.mask
         if missing & ~0x80 == 0 or missing == 0 then -- only the fifth may be left out
-          local score = -bits(extra) * 3 - bits(missing) * 2.6 + (root == bass and 2.2 or 0) - i * .01
+          local score = -bits(extra) * 3 - bits(missing) * 2.6 + (root == bass and 2.2 or i > 30 and -2.4 or 0) - i * .01 -- the rarer ones are seldom upside down
           if not top or score > top then top, best = score, { root = root, name = c.name, bass = bass } end
         end
       end
@@ -271,7 +272,7 @@ function M.once(chords)
 end
 
 local ROMAN = { [0] = "I", "bII", "II", "bIII", "III", "IV", "bV", "V", "bVI", "VI", "bVII", "VII" }
-local MINOR = { m = "", m7 = "7", madd9 = "add9", m9 = "9", m6 = "6", m11 = "11", dim = "dim", dim7 = "dim7", m7b5 = "7b5", mMaj7 = "maj7" }
+local MINOR = { m = "", m7 = "7", madd9 = "add9", m9 = "9", m6 = "6", m11 = "11", dim = "dim", dim7 = "dim7", m7b5 = "7b5", mMaj7 = "maj7", m13 = "13", ["m6/9"] = "6/9", mMaj9 = "maj9", m9b5 = "9b5" }
 function M.is_minor(c) return MINOR[c.name] ~= nil end
 function M.numeral(chord, root, plain)
   local base = ROMAN[(chord.root - root) % 12]
