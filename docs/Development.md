@@ -96,6 +96,11 @@ A plugin has read-only output parameters (the `outputMeter` category), and REAPE
 - Notes of a played chord arrive up to 50 ms apart. Never rely on them being on the same sample.
 - REAPER keeps recent MIDI by itself. Only actions reach it: 40686 inserts the recent notes on armed tracks. Never run 42378 on a user's REAPER, which clears them.
 
+- **Action 40436 runs a track's effects over the selected items offline**, in about a quarter of a second for one item or twenty. A plugin anywhere in the chain hears it all at the exact beat, with the delay of effects before it already taken off, while `isNonRealtime()` is true. MIDI Writer is built on this. It stops playback, adds an undo step, and doesn't include MIDI sent from other tracks. Muted tracks and items give nothing.
+- Nothing else makes a new MIDI take: `PCM_Source_CreateFromType("MIDI")` gives one that takes no notes. Action 40129 removes the active take.
+- From C++, `TimeMap_QNToMeasures` counts bars from 1 only if it's given room for the bar's start and end. Otherwise it counts from 0.
+- `tests/Writer_live.lua` tests MIDI Writer with real effects. Run it with `run.sh --test`.
+
 ## Plugin code
 
 - **Every loop must end, whatever comes in.** Audio threads round very small numbers to 0, and plugins sometimes leave that switched on for the whole of REAPER. Stepping on from a beat with `std::nextafter` then never leaves beat 0. That froze REAPER in Rhythm Patterns. Use `song::justAfter` and `song::sane` from `Shared/Beat.h`, and put `RoundsToZero` (`Shared/Denormals.h`) at the start of each engine's tests.

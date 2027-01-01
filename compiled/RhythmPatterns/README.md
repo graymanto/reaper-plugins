@@ -76,7 +76,7 @@ Every setting can be automated, including the mode and which **Pattern** plays, 
 
 Your item keeps what you played, so you can still change the pattern. To have the notes themselves, select the item and click **Write**. This switches **Patterns** off, so that the notes don't set off more patterns. Undo brings back both.
 
-If Chord Pads comes before it, write the chords there first: Write reads the notes in the item, not what other plugins make of them. It uses the settings as they are now, and doesn't follow automation.
+Write reads the notes in the item, not what other plugins make of them. To write several plugins together, such as Chord Pads and this one, or to keep your own notes, use [MIDI Writer](../MidiWriter/README.md). It uses the settings as they are now, and doesn't follow automation.
 
 If it follows the Chords track, select any item on its track, even an empty one, and Write fills it with the part.
 

@@ -53,8 +53,7 @@ Chord pads, Rhythm patterns and Scales over time belong together: chords, then s
 
 From working with the finished plugins. In this order, unless we change it. "Also" marks suggestions added while writing these down.
 
-- [ ] **MIDI Writer**. Writes out the MIDI that any chain of effects makes, not only Rhythm Patterns. A small effect to put after the MIDI effects, with a button to write the notes into the item. It can also preview them, write them again after a change, and clear them.
-  - Also: keep the original notes, so that writing again starts from them and Clear brings them back. Write to a new track. Write what was just played live.
+- [x] **MIDI Writer**. Writes out the MIDI that any chain of effects makes, not only Rhythm Patterns. A small effect to put after the MIDI effects. Writes into the item as a take or onto another track, previews, writes again from the original notes after a change, and clears. Can also write what was played live. Version 0.1. See the [guide](compiled/MidiWriter/README.md).
 - [ ] **Chain Editor: vertical layout and multiband**.
   - Nodes can be arranged from top to bottom, with the connections above and below them, so that a whole chain fits on the screen.
   - A multiband splitter node with 2 to 4 bands, and an interface to move the splits. Effects are dragged into each band, and a joiner node at the end adds the bands together. As in Multipass, but with any effect, and without setting up channels by hand.

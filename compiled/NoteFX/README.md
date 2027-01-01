@@ -96,6 +96,10 @@ Repeats every note, each time quieter. **Shift** moves each echo along the scale
 - Inside a container, the plugin uses the key of the project tab in front.
 - REAPER lists about 2,000 extra parameters after the real ones. They carry MIDI controllers through the VST3 format.
 
+## Writing it to the track
+
+Put [MIDI Writer](../MidiWriter/README.md) after Note FX to turn what it plays into notes in the item.
+
 ## Build
 
 ```sh
