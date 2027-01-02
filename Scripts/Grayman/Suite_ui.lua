@@ -1,7 +1,7 @@
 -- @noindex
 -- The look shared by the suite's ReaImGui windows: colours, fonts and drawn controls.
 -- Load with: local U = dofile(script_dir .. "Suite_ui.lua")("Window title")
--- Returns nil, after telling the user, if ReaImGui isn't installed.
+-- Returns nil if the window was open and now closes, or, after telling the user, if ReaImGui isn't installed.
 
 local r = reaper
 
@@ -25,6 +25,7 @@ return function(title)
     r.MB(title .. " needs ReaImGui 0.9 or newer.\n\nInstall it with ReaPack: Extensions > ReaPack > Browse packages > search \"ReaImGui\".", title, 0)
     return nil
   end
+  if not dofile(debug.getinfo(1, "S").source:match("^@?(.*[/\\])") .. "Toggle_lib.lua")(title) then return nil end
   package.path = r.ImGui_GetBuiltinPath() .. "/?.lua;" .. package.path
   local ImGui = require "imgui" "0.9" -- here Mod_Shortcut is Cmd on a Mac and Ctrl elsewhere. Mod_Ctrl is the Ctrl key itself, also on a Mac.
   local ctx = ImGui.CreateContext(title)

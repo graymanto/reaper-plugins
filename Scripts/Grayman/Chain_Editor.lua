@@ -9,6 +9,7 @@
 --   Chain_lib.lua
 --   Device_lib.lua
 --   Suite_ui.lua
+--   Toggle_lib.lua
 
 local r = reaper
 local TITLE = "Chain Editor"
@@ -21,7 +22,6 @@ local B = dofile(dir .. "Browser_lib.lua")
 local ImGui, ctx, C, F = U.ImGui, U.ctx, U.C, U.F
 local alpha, box, label, button, area, tip, line, dot = U.alpha, U.box, U.label, U.button, U.area, U.tip, U.line, U.dot
 ImGui.SetConfigVar(ctx, ImGui.ConfigVar_Flags, ImGui.ConfigFlags_DockingEnable)
-r.set_action_options(1 | 4) -- running it again closes it, and the action shows as on
 
 local SIDE, QUICK, ROW, HEADING = 312, 142, 40, 30
 local NODE_W, NODE_H, GAP_X, GAP_Y, PAD, TOP = 152, 52, 46, 14, 16, 28 -- the graph, before zooming
@@ -1232,7 +1232,6 @@ end
 
 r.atexit(function()
   if S.levels and S.track and D.valid(S.track) then K.set_levels(S.track, false) end
-  r.set_action_options(8)
 end)
 
 local function loop()

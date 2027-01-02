@@ -16,8 +16,6 @@ local ImGui, ctx, C, F = U.ImGui, U.ctx, U.C, U.F
 local alpha, box, label, button, area, tip = U.alpha, U.box, U.label, U.button, U.area, U.tip
 ImGui.SetConfigVar(ctx, ImGui.ConfigVar_Flags, ImGui.ConfigFlags_DockingEnable)
 
-r.set_action_options(1 | 4) -- running it again closes it, and the action shows as on
-r.atexit(function() r.set_action_options(8) end)
 
 local HEAD, CELL_W, GAP, SIDE, CLOSED, PAGED = 32, 64, 22, 150, 168, 242 -- PAGED leaves room for a name beside the page and wet controls
 local CELL, TIGHT = 92, 58 -- the height of a control, and the least it fits in

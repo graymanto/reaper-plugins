@@ -4,7 +4,7 @@ One chord track and one scale track for the whole song. [Note FX](../compiled/No
 
 ## Install
 
-Copy these from `Scripts/Grayman` into one folder in REAPER's `Scripts` folder: `Chords_and_Scales.lua`, `Song_lib.lua`, `Harmony_lib.lua`, `Key_lib.lua`, `MIDI_lib.lua` and `Suite_ui.lua`. Load `Chords_and_Scales.lua` in the Actions window. It needs ReaImGui 0.9 or newer, from ReaPack.
+Copy these from `Scripts/Grayman` into one folder in REAPER's `Scripts` folder: `Chords_and_Scales.lua`, `Song_lib.lua`, `Harmony_lib.lua`, `Key_lib.lua`, `MIDI_lib.lua`, `Suite_ui.lua` and `Toggle_lib.lua`. Load `Chords_and_Scales.lua` in the Actions window. It needs ReaImGui 0.9 or newer, from ReaPack.
 
 The plugins need to be at least Note FX 0.3.1, Chord Pads 0.3 and Rhythm Patterns 0.3.1. Older ones ignore most of the chords that were added in 0.2, such as `G7#11`.
 

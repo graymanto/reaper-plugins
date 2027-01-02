@@ -4,7 +4,7 @@ A plugin browser, and the selected track's effects drawn as connected nodes. Fin
 
 ## Install
 
-Copy `Chain_Editor.lua`, `Chain_lib.lua`, `Browser_lib.lua`, `Device_lib.lua` and `Suite_ui.lua` from `Scripts/Grayman` into one folder in REAPER's `Scripts` folder, and `Level_Tap.jsfx` and `Band_Joiner.jsfx` from `Effects/Grayman` into `Effects/Grayman`. For multiband, also install the [Band Splitter](../compiled/BandSplitter/README.md) plugin. Load `Chain_Editor.lua` in the Actions window. It needs ReaImGui 0.9 or newer, which you can install with ReaPack. Give it a key: the same key closes it again.
+Copy `Chain_Editor.lua`, `Chain_lib.lua`, `Browser_lib.lua`, `Device_lib.lua`, `Suite_ui.lua` and `Toggle_lib.lua` from `Scripts/Grayman` into one folder in REAPER's `Scripts` folder, and `Level_Tap.jsfx` and `Band_Joiner.jsfx` from `Effects/Grayman` into `Effects/Grayman`. For multiband, also install the [Band Splitter](../compiled/BandSplitter/README.md) plugin. Load `Chain_Editor.lua` in the Actions window. It needs ReaImGui 0.9 or newer, which you can install with ReaPack. Give it a key: the same key closes it again.
 
 ## Finding plugins
 

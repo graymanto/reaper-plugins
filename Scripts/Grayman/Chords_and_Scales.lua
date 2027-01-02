@@ -10,6 +10,7 @@
 --   Key_lib.lua
 --   MIDI_lib.lua
 --   Suite_ui.lua
+--   Toggle_lib.lua
 
 local r = reaper
 local TITLE = "Chords and Scales"
@@ -24,7 +25,6 @@ local ImGui, ctx, C, F = U.ImGui, U.ctx, U.C, U.F
 local alpha, box, label, button, area, tip, line = U.alpha, U.box, U.label, U.button, U.area, U.tip, U.line
 local floor, max, min, abs = math.floor, math.max, math.min, math.abs
 ImGui.SetConfigVar(ctx, ImGui.ConfigVar_Flags, ImGui.ConfigFlags_DockingEnable)
-r.set_action_options(1 | 4) -- running it again closes it, and the action shows as on
 
 local GUTTER, RULER, HEIGHT = 74, 24, { chords = 54, scales = 40 }
 local INK, FILL = { chords = C.accent, scales = C.blue }, { chords = C.accent_dark, scales = 0x24384EFF }
@@ -535,7 +535,6 @@ local function window(w, h)
   keys()
 end
 
-r.atexit(function() r.set_action_options(8) end)
 S.fresh = true
 local function loop()
   local now = r.EnumProjects(-1)

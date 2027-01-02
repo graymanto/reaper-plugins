@@ -4,7 +4,7 @@ Finds, plays, tags and saves MIDI files. It reads the notes, so it knows the key
 
 ## Install
 
-Copy these from `Scripts/Grayman` into one folder in REAPER's `Scripts` folder: `MIDI_Library.lua`, `Save_to_MIDI_Library.lua`, `MIDI_lib.lua`, `MIDI_starter.lua`, `MIDI_place.lua`, `Library_lib.lua`, `Browser_lib.lua`, `Key_lib.lua`, `Song_lib.lua`, `Harmony_lib.lua` and `Suite_ui.lua`. Copy `Preview_Drums.jsfx` from `Effects/Grayman` into `Effects/Grayman`. Load `MIDI_Library.lua` and `Save_to_MIDI_Library.lua` in the Actions window.
+Copy these from `Scripts/Grayman` into one folder in REAPER's `Scripts` folder: `MIDI_Library.lua`, `Save_to_MIDI_Library.lua`, `MIDI_lib.lua`, `MIDI_starter.lua`, `MIDI_place.lua`, `Library_lib.lua`, `Browser_lib.lua`, `Key_lib.lua`, `Song_lib.lua`, `Harmony_lib.lua`, `Suite_ui.lua` and `Toggle_lib.lua`. Copy `Preview_Drums.jsfx` from `Effects/Grayman` into `Effects/Grayman`. Load `MIDI_Library.lua` and `Save_to_MIDI_Library.lua` in the Actions window.
 
 It needs ReaImGui 0.9 or newer, from ReaPack, and the SWS extension to play files.
 

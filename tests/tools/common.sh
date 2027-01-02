@@ -26,3 +26,23 @@ await() {
   echo "No answer after $1 seconds. Look for an open dialog in REAPER, such as \"ReaScript Error\" or \"Render Warning\"."
   return 1
 }
+
+# REAPER reads plugins and menus only when it starts. quit_reaper closes it, and open_reaper opens it with the same projects.
+# It isn't closed while a project has unsaved changes. Undo history is lost, so ask first if someone is using REAPER.
+quit_reaper() {
+  projects=""
+  running || return 0
+  projects="$("$ROOT/tests/tools/run.sh" "$ROOT/tests/tools/quit.lua")" || { echo "$projects"; exit 1; }
+  case "$projects" in *"NOT QUIT"*|*ERROR*) echo "$projects"; exit 1;; esac
+  for _ in $(seq 60); do running || return 0; sleep .5; done
+  echo "REAPER is still running. Look for an open dialog."; exit 1
+}
+open_reaper() {
+  local first=true p
+  while IFS= read -r p; do
+    [ -f "$p" ] || continue
+    if $first; then open -a REAPER "$p"; sleep 7; first=false; else echo "Was also open: $p"; fi
+  done <<< "$projects"
+  $first && open -a REAPER
+  return 0
+}

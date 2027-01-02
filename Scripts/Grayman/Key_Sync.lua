@@ -6,8 +6,7 @@
 local r = reaper
 local dir = debug.getinfo(1, "S").source:match("^@?(.*[/\\])") or ""
 local K = dofile(dir .. "Key_lib.lua")
-r.set_action_options(1 | 4) -- running it again stops it, and the action shows as on
-r.atexit(function() r.set_action_options(8) end)
+if not dofile(dir .. "Toggle_lib.lua")("Key Sync") then return end -- running it again stops it
 
 local state, last = {}, 0
 local function loop()

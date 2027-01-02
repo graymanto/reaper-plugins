@@ -7,6 +7,7 @@
 -- @provides
 --   Capture_lib.lua
 --   Suite_ui.lua
+--   Toggle_lib.lua
 --   [main] Capture_MIDI_Quick.lua
 
 local r = reaper
@@ -15,8 +16,6 @@ local dir = debug.getinfo(1, "S").source:match("^@(.*[/\\])")
 local L = dofile(dir .. "Capture_lib.lua")
 local U = dofile(dir .. "Suite_ui.lua")(TITLE)
 if not U then return end
-r.set_action_options(1 | 4) -- running it again closes it, and the action shows as on
-r.atexit(function() r.set_action_options(8) end)
 local ImGui, ctx, C, F = U.ImGui, U.ctx, U.C, U.F
 local alpha, label, box, button = U.alpha, U.label, U.box, U.button
 
