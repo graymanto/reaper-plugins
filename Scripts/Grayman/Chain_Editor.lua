@@ -1,6 +1,6 @@
 -- @description Chain Editor: a plugin browser, and the selected track's effects as connected nodes
 -- @author Graham
--- @version 0.2
+-- @version 0.2.1
 -- @about
 --   Requires ReaImGui 0.9 or newer (ReaPack: ReaTeam Extensions > ReaImGui).
 --   Finds plugins and saved chains quickly, and shows the track's chain with its parallel paths. Drag to add, reorder, route and replace.
@@ -273,6 +273,17 @@ local function build_rows()
   local y = 0
   for _, row in ipairs(rows) do row.y = y y = y + (row.heading and HEADING or ROW) end
   rows.height = y
+  local hold = S.hold
+  S.hold = nil
+  if hold then
+    local later_ones = 0
+    for k = #rows, 1, -1 do
+      if rows[k].item == hold.item then
+        if later_ones == hold.after then S.at, S.scroll_to = k, math.max(0, (S.scroll or 0) + rows[k].y - hold.y) break end
+        later_ones = later_ones + 1
+      end
+    end
+  end
 end
 local function current() local row = S.rows[S.at] return row and row.item end
 local function step_row(by)
@@ -298,10 +309,10 @@ local function browser_row(row, n, w)
   local m = S.mine[i.key] or {}
   ImGui.SetNextItemAllowOverlap(ctx)
   area(id, 6, y, w - 14, ROW - 2)
-  local hover, active = ImGui.IsItemHovered(ctx, ImGui.HoveredFlags_AllowWhenOverlappedByItem), ImGui.IsItemActive(ctx)
+  local hover, active = U.row_hovered(S.drag and S.drag.far), ImGui.IsItemActive(ctx)
   if ImGui.IsItemActivated(ctx) then local mx, my = ImGui.GetMousePos(ctx) S.at, S.drag = n, { item = i, x = mx, y = my } end
   if ImGui.IsItemDeactivated(ctx) and S.drag and S.drag.item then if S.drag.far then S.drag.drop = true else S.drag = nil end end
-  if hover and ImGui.IsMouseDoubleClicked(ctx, 0) then S.drag = nil later(function() add(i) end) end
+  if active and hover and ImGui.IsMouseDoubleClicked(ctx, 0) then S.drag = nil later(function() add(i) end) end -- active: not on the star or Try
   if hover and ImGui.IsMouseClicked(ctx, 1) then S.at, S.menu_item, S.open_menu = n, i, true end
   local on = n == S.at
   if on or hover then box(6, y, w - 14, ROW - 2, on and C.accent_dark or C.control, on and alpha(C.accent, .55)) end
@@ -313,8 +324,14 @@ local function browser_row(row, n, w)
     end
   end
   if hover or m.favourite then
-    if area("star" .. id, right - 24, y + 7, 24, 24) then later(function() star(i) end) end
-    star_shape(right - 12, y + 19, 6.5, m.favourite and C.warning or C.dim, m.favourite)
+    if area("star" .. id, right - 24, y + 7, 24, 24) then
+      -- The list can grow or shrink above this row, so it is found again and kept under the mouse
+      local after = 0 for k = n + 1, #S.rows do if S.rows[k].item == i then after = after + 1 end end
+      later(function() S.hold = { item = i, after = after, y = y } star(i) end)
+    end
+    local over = ImGui.IsItemHovered(ctx)
+    tip(m.favourite and "Take it out of your favourites" or "Make it a favourite")
+    star_shape(right - 12, y + 19, over and 7.5 or 6.5, (m.favourite or over) and C.warning or C.dim, m.favourite)
   end
   local room = right - 20 - (hover and 66 or m.favourite and 26 or 4)
   label(22, y + 4, i.name, F.body, on and C.accent or C.text, room)
@@ -333,11 +350,8 @@ local function browser(x, y, h)
     label(x, y + h / 2 - 10, S.loaded and "Listing your plugins: " .. S.loaded or "Listing your plugins", F.body, C.muted, SIDE, "centre")
     return
   end
-  if S.focus_search or S.focus_search == nil then ImGui.SetKeyboardFocusHere(ctx) S.focus_search = false end
-  local text = U.search("##search", x + 12, y + 12, SIDE - 24, "Find a plugin or chain", S.search)
+  S.search, S.focus_search = U.search("##search", x + 12, y + 12, SIDE - 24, "Find a plugin or chain", S.search, S.focus_search ~= false)
   S.typing = ImGui.IsItemActive(ctx)
-  S.search = text
-  if text ~= "" then if area("clear", x + SIDE - 42, y + 14, 26, 26) then S.search, S.focus_search = "", true end U.cross(x + SIDE - 29, y + 27, C.muted) end
   local bx = x + 12
   for _, k in ipairs(KINDS) do
     local w = U.measure(k[2], F.small) + 18
@@ -367,6 +381,7 @@ local function browser(x, y, h)
   choose("tag", 3, "Any tag", S.tag, tags, function(v) S.tag = v end, "Your own tags. Right-click a plugin to give it some.")
   build_rows()
   if S.top then S.top = nil ImGui.SetNextWindowScroll(ctx, 0, 0) S.at = S.rows[1] and S.rows[1].heading and 2 or 1
+  elseif S.scroll_to then ImGui.SetNextWindowScroll(ctx, 0, S.scroll_to) S.scroll_to = nil
   elseif S.show_row then
     S.show_row = nil
     local row, room = S.rows[S.at], h - 144
@@ -857,7 +872,33 @@ local function graph(x, y, w, h)
     S.pan_x, S.look = fit(left, total_w, w, S.look)
     S.pan_y, S.look_y = fit(top, total_h, h, S.look_y)
   end
+  local function zoom_to(z, vx, vy) -- the place at vx, vy in the window stays where it is
+    z = math.max(.3, math.min(2, z))
+    local gx, gy = vx / S.zoom + S.pan_x, vy / S.zoom + S.pan_y
+    S.pan_x, S.pan_y, S.zoom, S.auto = gx - vx / z, gy - vy / z, z, false
+  end
+  local main
+  for _, n in ipairs(nodes) do if n.e.guid == S.main and n.kind ~= "box" and n.kind ~= "join" then main = n end end
+  if main and not S.auto and S.main ~= S.seen then -- something chosen or added out of sight comes into view
+    local function show(pan, from, length, room) room = room / S.zoom return from < pan and from - 20 or from + length > pan + room and from + math.min(length, room) + 20 - room or pan end
+    S.pan_x, S.pan_y = show(S.pan_x, main.x, main.w, w), show(S.pan_y, main.y, main.h, h)
+  end
   S.seen = S.main
+  if S.zoom_by then
+    local vx, vy = w / 2, h / 2
+    if main then -- around the chosen effect, if it is in sight
+      local cx, cy = (main.x + main.w / 2 - S.pan_x) * S.zoom, (main.y + main.h / 2 - S.pan_y) * S.zoom
+      if cx > 0 and cx < w and cy > 0 and cy < h then vx, vy = cx, cy end
+    end
+    zoom_to(S.zoom_by == 0 and 1 or S.zoom * S.zoom_by, vx, vy) S.zoom_by = nil
+  end
+  local corner = {} -- the zoom buttons come before the chain, or it would take their clicks
+  for i, b in ipairs { { "out", 1 / 1.25, 28, "Zoom out" }, { "size", 0, 50, "Click for full size" }, { "in", 1.25, 28, "Zoom in" } } do
+    local bx = x + w - 116 + (i == 1 and 0 or i == 2 and 28 or 78)
+    if area("zoom" .. b[1], bx, y + h - 36, b[3], 26) then S.zoom_by = b[2] end
+    corner[i] = { bx, b[3], ImGui.IsItemHovered(ctx) }
+    tip(b[4] .. ".\nYou can also use the mouse wheel, or Cmd (Ctrl on Windows) with + and -. Cmd and 0 fits the chain again.")
+  end
   area("graph", x, y, w, h)
   local hover = ImGui.IsItemHovered(ctx)
   local ox, oy = U.screen(0, 0)
@@ -872,8 +913,7 @@ local function graph(x, y, w, h)
       S.auto = false
       if sideways ~= 0 or ImGui.IsKeyDown(ctx, ImGui.Mod_Shift) then S.pan_x = S.pan_x - (sideways + (sideways == 0 and wheel or 0)) * 40 / S.zoom
       else
-        local z = math.max(.3, math.min(1.5, S.zoom * 1.12 ^ wheel))
-        S.pan_x, S.pan_y, S.zoom = gx - (mx - x) / z, gy - (my - y) / z, z
+        zoom_to(S.zoom * 1.12 ^ wheel, mx - x, my - y)
       end
     end
     local n = S.hot
@@ -957,6 +997,11 @@ local function graph(x, y, w, h)
       if d.drop then if t then later(function() S.drag = d drop(t) S.drag = nil end) end S.drag = nil end
     end
   end
+  box(x + w - 116, y + h - 36, 106, 26, C.control, C.border, 6)
+  for _, c in ipairs(corner) do if c[3] then box(c[1] + 1, y + h - 35, c[2] - 2, 24, C.raised, nil, 5) end end
+  local cy = y + h - 23
+  line(x + w - 107, cy, x + w - 97, cy, C.text, 1.6) line(x + w - 29, cy, x + w - 19, cy, C.text, 1.6) line(x + w - 24, cy - 5, x + w - 24, cy + 5, C.text, 1.6)
+  label(x + w - 88, y + h - 31, ("%.0f%%"):format(S.zoom * 100), F.small, C.muted, 50, "centre")
   ImGui.DrawList_PopClipRect(G.draw)
   popup("nodemenu", node_menu)
   popup("graphmenu", function()
@@ -1154,6 +1199,8 @@ local function keys()
   local command = ImGui.IsKeyDown(ctx, ImGui.Mod_Shortcut)
   if hit("DownArrow", true) then step_row(1) elseif hit("UpArrow", true) then step_row(-1) end
   if command and hit("F") then S.focus_search = true end
+  if command and (hit("Equal", true) or hit("KeypadAdd", true)) then S.zoom_by = 1.25 elseif command and (hit("Minus", true) or hit("KeypadSubtract", true)) then S.zoom_by = 1 / 1.25
+  elseif command and (hit("0") or hit("Keypad0")) then S.auto = true end
   if (hit("Enter") or hit("KeypadEnter")) and current() and not ImGui.IsPopupOpen(ctx, "", ImGui.PopupFlags_AnyPopup) then
     local i = current()
     if S.trial then later(function() end_trial(true) end) elseif command then later(function() try(i) end) else later(function() add(i) end) end

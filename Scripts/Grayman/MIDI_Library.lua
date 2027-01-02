@@ -1,6 +1,6 @@
 -- @description MIDI Library: find, hear, tag and use MIDI files
 -- @author Graham
--- @version 0.1
+-- @version 0.1.1
 -- @about
 --   Requires ReaImGui 0.9 or newer, and the SWS extension to play files.
 --   Lists your MIDI files with their key, chords and kind, plays them in the project's tempo and key, and drags them into the song.
@@ -584,7 +584,7 @@ local function list_row(i, n, y, w)
   local id = "row" .. n
   ImGui.SetNextItemAllowOverlap(ctx)
   area(id, 6, y, w - 14, ROW - 2)
-  local hover = ImGui.IsItemHovered(ctx, ImGui.HoveredFlags_AllowWhenOverlappedByItem)
+  local hover = U.row_hovered(S.drag and S.drag.far)
   if ImGui.IsItemActivated(ctx) then
     local mx, my = ImGui.GetMousePos(ctx)
     S.drag = { x = mx, y = my, item = i }
@@ -600,7 +600,7 @@ local function list_row(i, n, y, w)
     if S.drag.far then S.drag.drop = true
     else S.drag = nil pick(i, true) if i.away then fetch(i.copies) end end
   end
-  if hover and ImGui.IsMouseDoubleClicked(ctx, 0) then S.drag = nil later(insert_here) end
+  if ImGui.IsItemActive(ctx) and hover and ImGui.IsMouseDoubleClicked(ctx, 0) then S.drag = nil later(insert_here) end -- active: not on the star
   if hover and ImGui.IsMouseClicked(ctx, 1) then if not S.picked[i.id] then pick(i) end S.open_menu = true end
   local chosen_one, m = S.picked[i.id] ~= nil, S.mine[i.id]
   if chosen_one or hover then box(6, y, w - 14, ROW - 2, chosen_one and C.accent_dark or C.control, chosen_one and alpha(C.accent, S.main == i and .7 or .35)) end
@@ -636,11 +636,8 @@ end
 
 local function browser(x, y, w, h)
   box(x, y, w, h, C.panel, C.border)
-  if S.focus_search == nil or S.focus_search then ImGui.SetKeyboardFocusHere(ctx) S.focus_search = false end
-  local text = U.search("##search", x + 12, y + 12, w - 24 - 150, "Find by name, tag, key or chords, such as  vi IV I V", S.search)
+  S.search, S.focus_search = U.search("##search", x + 12, y + 12, w - 24 - 150, "Find by name, tag, key or chords, such as  vi IV I V", S.search, S.focus_search ~= false)
   S.typing = ImGui.IsItemActive(ctx)
-  S.search = text
-  if text ~= "" then if area("clear", x + w - 192, y + 14, 26, 26) then S.search, S.focus_search = "", true end U.cross(x + w - 179, y + 27, C.muted) end
   local order = "" for _, o in ipairs(ORDERS) do if o[1] == S.order then order = o[2] end end
   menu_button("order", x + w - 154, y + 14, 142, order, "The order of the list", function() for _, o in ipairs(ORDERS) do entry(o[2], function() S.order = o[1] end, S.order == o[1]) end end)
   local bx = x + 12

@@ -167,13 +167,33 @@ return function(title)
     U.label(64, 9, name, F.title, C.text)
     U.label(64, 33, note, F.small, warning and C.warning or C.muted)
   end
-  function U.search(id, x, y, w, hint, text)
+  -- A field to search with, and a cross to empty it. Returns the text, and true when the cross was clicked.
+  function U.search(id, x, y, w, hint, text, focus)
+    -- The cross comes first, because the first of two things in one place gets the click.
+    local shown, cleared, over = text ~= "", false, false
+    if shown then
+      cleared = U.area(id .. "clear", x + w - 30, y + 2, 28, 26)
+      over = ImGui.IsItemHovered(ctx)
+      U.tip("Clear")
+      if cleared then text = "" end
+    end
+    if focus then ImGui.SetKeyboardFocusHere(ctx) end
     ImGui.SetCursorScreenPos(ctx, ox + x, oy + y)
     ImGui.SetNextItemWidth(ctx, w)
     ImGui.PushStyleVar(ctx, ImGui.StyleVar_FramePadding, 10, 8) ImGui.PushStyleVar(ctx, ImGui.StyleVar_FrameBorderSize, 1)
     local _, new = ImGui.InputTextWithHint(ctx, id, hint, text)
     ImGui.PopStyleVar(ctx, 2)
-    return new
+    if cleared then return "", true end
+    if shown then
+      if over then ImGui.SetMouseCursor(ctx, ImGui.MouseCursor_Hand) end
+      U.box(x + w - 28, y + 3, 26, 24, over and C.raised or C.well, nil, 4)
+      U.cross(x + w - 15, y + 15, over and C.text or C.muted)
+    end
+    return new, false
+  end
+  -- Is the mouse over the row that was just made? Also while something on top of the row, such as its star, is held down.
+  function U.row_hovered(dragging)
+    return ImGui.IsItemHovered(ctx, ImGui.HoveredFlags_AllowWhenOverlappedByItem | (dragging and 0 or ImGui.HoveredFlags_AllowWhenBlockedByActiveItem))
   end
 
   -- Does the text hold every word of the search?

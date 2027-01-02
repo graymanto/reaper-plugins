@@ -52,7 +52,24 @@ local function inside()
   local a, b = real.GetItemRectMin(ctx) local c, d = real.GetItemRectMax(ctx)
   return V.on and V.x + wx >= a and V.x + wx < c and V.y + wy >= b and V.y + wy < d
 end
+-- As in ImGui: the first item under the mouse gets it, unless it allows others on top. And while one item is held down,
+-- the others don't count as hovered. rect_of remembers what an item has under it, for IsItemHovered.
+local owner, next_owner, overlap, over = nil, nil, false, false
+local function claim(id)
+  over = inside()
+  local lets_others, mine = overlap, false
+  overlap = false
+  if over then
+    if not next_owner or next_owner.lets_others then next_owner = { id = id, lets_others = lets_others } end
+    -- one that allows others knows only a frame later whether there are any
+    mine = next_owner.id == id and (not lets_others or not owner or owner.id == id)
+  end
+  return mine
+end
+local mine = false
+function fake.SetNextItemAllowOverlap(c) overlap = true real.SetNextItemAllowOverlap(c) end
 function fake.Begin(c, _, ...)
+  owner, next_owner = next_owner, nil
   step()
   local visible, open = real.Begin(c, V.title, ...)
   ctx, wx, wy = c, real.GetWindowPos(c)
@@ -65,18 +82,25 @@ function fake.SetNextWindowSizeConstraints(c, ...)
   real.SetNextWindowSizeConstraints(c, ...)
 end
 function fake.SetNextWindowDockID() end
+function fake.SetKeyboardFocusHere() end -- a field with the real keyboard would put its own text back
 function fake.GetMousePos(c) if V.on then return V.x + wx, V.y + wy end return real.GetMousePos(c) end
 function fake.GetMouseDragDelta() return V.x - (V.x0 or V.x), V.y - (V.y0 or V.y) end
 function fake.GetMouseWheel() local w = V.wheel or 0 V.wheel = nil return w, 0 end
-function fake.IsItemHovered(_, flags) if flags then return false end return inside() and (not pushed or pushed == last) or false end
+function fake.IsItemHovered(_, flags)
+  flags = flags or 0
+  if flags & real.HoveredFlags_DelayNormal ~= 0 or not over then return false end -- no tooltips
+  if pushed and pushed ~= last and flags & real.HoveredFlags_AllowWhenBlockedByActiveItem == 0 then return false end
+  return mine or flags & real.HoveredFlags_AllowWhenOverlappedByItem ~= 0
+end
 function fake.IsWindowHovered(c, ...) return V.on or real.IsWindowHovered(c, ...) end
 function fake.IsWindowFocused() return true end
 function fake.InvisibleButton(c, id, w, h, flags)
   last, V.act = id, nil
   if w <= 0 or h <= 0 then V.bad = (V.bad or "") .. id .. " " end -- ReaImGui stops the script for this
   real.InvisibleButton(c, id, w, h, flags)
-  if V.press == 0 and inside() then pushed, V.act = id, "on" end
-  if V.release == 0 and pushed == id then V.act = "off" return inside() end
+  mine = claim(id)
+  if V.press == 0 and mine then pushed, V.act = id, "on" end
+  if V.release == 0 and pushed == id then V.act = "off" return over end
   return false
 end
 function fake.IsItemActivated() return V.act == "on" end
@@ -95,12 +119,16 @@ function fake.Selectable(c, text, ...) return picked(c, text) or real.Selectable
 function fake.InputText(c, id, text, ...)
   last = id
   local changed, new = real.InputText(c, id, text, ...)
+  mine = claim(id)
+  if V.press == 0 and mine then pushed = id end
   if V.type and V.type[1] == id then new, V.type = V.type[2], nil return true, new end
   return changed, new
 end
 function fake.InputTextWithHint(c, id, hint, text, ...)
   last = id
   local changed, new = real.InputTextWithHint(c, id, hint, text, ...)
+  mine = claim(id)
+  if V.press == 0 and mine then pushed = id end
   if V.find or V.type and V.type[1] == id then new, V.find, V.type = V.find or V.type[2], nil, nil return true, new end
   return changed, new
 end

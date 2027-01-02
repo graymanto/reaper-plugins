@@ -1,4 +1,4 @@
-# MIDI Library v0.1
+# MIDI Library v0.1.1
 
 Finds, plays, tags and saves MIDI files. It reads the notes, so it knows the key, chords, length and kind of each file. You hear files in your project's tempo and key, and drag them into the song.
 

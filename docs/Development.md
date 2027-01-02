@@ -119,6 +119,9 @@ A plugin has read-only output parameters (the `outputMeter` category), and REAPE
 
 ## Window code
 
+- Of two ReaImGui items in one place, the first gets the click. Make a cross in a text field before the field (`U.search` does).
+- While an item is held down, the row under it no longer counts as hovered. A star that only shows on hover then vanishes before the click lands. Use `U.row_hovered`. The simulated mouse follows both rules.
+
 - We use ReaImGui's 0.9 interface. `Mod_Shortcut` is Cmd on a Mac and Ctrl elsewhere. `Mod_Ctrl` is the Ctrl key itself, also on a Mac, so don't use it.
 - Decide whether a drag copies while it moves, and keep that decision if the key is let go before the mouse button.
 - Change the project after the window is drawn (`later`), because a change makes its lists out of date.

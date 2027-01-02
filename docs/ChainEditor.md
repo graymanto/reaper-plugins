@@ -1,4 +1,4 @@
-# Chain Editor v0.2
+# Chain Editor v0.2.1
 
 A plugin browser, and the selected track's effects drawn as connected nodes. Find a plugin in a few letters, drag it where the sound should pass through it, and see parallel paths the way they run. Split the sound into bands, and give each band effects of its own.
 
@@ -13,7 +13,7 @@ Start typing. It searches names, makers, types, your tags, and what is inside sa
 - **Every plugin is listed once**, however many formats you have of it. VST3 is used first, then CLAP, VST, AU and LV2. Right-click and choose **Add as** for another one.
 - **Without a search** you see your favourites, the newest plugins, the ones you used lately and most, your saved chains, and then everything.
 - **Filters:** instruments, effects or chains, favourites only, type, maker and tag.
-- **The star** makes a favourite. The first time, it takes over REAPER's own Favorites folder. Later changes stay in this window.
+- **The star** makes a favourite. Point at a plugin and click it. The first time, it takes over REAPER's own Favorites folder. Later changes stay in this window.
 - **Tags** are your own words, such as `drum bus` or `dirty`. Right-click a plugin to set them.
 
 Types come from REAPER's own list where it has one, and from the name where it doesn't.
@@ -37,6 +37,8 @@ Right-click an effect for the rest: rename, duplicate, take offline, and **Add a
 **Across** and **Down** in the toolbar turn the chain. Running down, effects connect at the top and bottom and take much less room, and a long chain continues in a next column. Dragging works the same way; parallel paths are then side by side. The window remembers which you use.
 
 A saved chain works like a plugin: drag it in whole, or on an effect to replace it. **Save chain** saves the track's chain. To save one container, right-click it. Type `folder/name` to sort them into folders.
+
+**To read a large chain**, zoom in with **+** in its bottom right corner, the mouse wheel, or Cmd and **+** (Ctrl on Windows). Drag the background to move around. Click the percentage for full size, and **Fit** or Cmd and **0** to see the whole chain again.
 
 Click an effect to see its main controls below. They are the same pages as in the [Device Strip](DeviceStrip.md), and you choose them there.
 
