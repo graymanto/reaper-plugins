@@ -114,16 +114,20 @@ local function clear(project, lane, from, to, but)
     end
   end
 end
--- parts: { { from, to, text } }. They take the place of what was there.
-function S.add(project, lane, parts, what)
+S.clear = clear -- inside S.edit
+-- Inside S.edit. parts: { { from, to, text } }. They take the place of what was there.
+function S.put(project, lane, parts)
   local items = {}
-  S.edit(project, what, function()
-    local track = S.track(project, lane) or make_track(project, lane)
-    for _, p in ipairs(parts) do
-      clear(project, lane, p.from, p.to)
-      items[#items + 1] = make_item(project, track, p.from, p.to, p.text)
-    end
-  end)
+  local track = S.track(project, lane) or make_track(project, lane)
+  for _, p in ipairs(parts) do
+    clear(project, lane, p.from, p.to)
+    items[#items + 1] = make_item(project, track, p.from, p.to, p.text)
+  end
+  return items
+end
+function S.add(project, lane, parts, what)
+  local items
+  S.edit(project, what, function() items = S.put(project, lane, parts) end)
   return items
 end
 function S.move(project, part, from, to, what)

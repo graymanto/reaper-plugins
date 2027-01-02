@@ -227,6 +227,25 @@ function H.divide(chords, home)
   return out
 end
 
+-- A scale for one chord, as a jazz player would choose it: the key's own notes if the chord is made of them, or else what goes with that kind of chord.
+-- An altered chord gets the melodic minor a semitone above it, which has the same notes as its altered scale.
+local GOES = { -- semitones up, scale
+  ["7#11"] = { 7, "melodic minor" }, ["9#11"] = { 7, "melodic minor" }, ["13#11"] = { 7, "melodic minor" }, ["7alt"] = { 1, "melodic minor" }, ["7#5#9"] = { 1, "melodic minor" }, ["7b5b9"] = { 1, "melodic minor" },
+  ["7b9"] = { 0, "phrygian dominant" }, ["7b13"] = { 0, "phrygian dominant" }, ["7#5b9"] = { 0, "phrygian dominant" }, ["13b9"] = { 1, "diminished" }, ["7#9"] = { 1, "diminished" }, ["7b5"] = { 0, "whole tone" }, ["7#5"] = { 0, "whole tone" }, ["9#5"] = { 0, "whole tone" }, aug = { 0, "whole tone" },
+  ["m7b5"] = { 0, "locrian" }, ["m9b5"] = { 3, "melodic minor" }, dim = { 0, "diminished" }, dim7 = { 0, "diminished" }, mMaj7 = { 0, "melodic minor" }, mMaj9 = { 0, "melodic minor" }, m6 = { 0, "melodic minor" }, ["m6/9"] = { 0, "melodic minor" },
+  ["maj7#5"] = { 9, "melodic minor" }, ["7b9sus4"] = { 10, "melodic minor" } }
+function H.scale_for(c, key)
+  local own = key and H.notes(key)
+  if own and bits(own) == 7 and H.notes(c) & ~own == 0 then
+    local mask = ((own >> c.root) | (own << (12 - c.root))) & 0xfff
+    for _, s in ipairs(H.SCALES) do if s[2] == mask then return { root = c.root, mask = mask } end end
+    return key
+  end
+  local g = GOES[c.name]
+  if g then return { root = (c.root + g[1]) % 12, mask = NAMED[g[2]:gsub(" ", "")] } end
+  return { root = c.root, mask = c.mask & 0x18 == 0x08 and 0x6ad or c.mask & 0x400 ~= 0 and 0x6b5 or c.mask & 0x40 ~= 0 and 0xad5 or c.mask & 0x10 ~= 0 and c.mask & 0x800 ~= 0 and 0xad5 or c.mask & 0x10 ~= 0 and 0xab5 or 0x6b5 }
+end
+
 -- The chord on a step of the scale (0 for the first), by taking every second note. nil for a scale that makes none.
 function H.on_step(key, step, sevenths)
   local tones = {}
