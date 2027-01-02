@@ -133,6 +133,16 @@ function H.spell_in(chord, note, key)
   return H.spell(note, { root = chord.root, mask = chord.mask & 0x18 == 0x08 and 0x5ad or 0xab5 })
 end
 
+-- What a note is to a chord: "1", "b3", "5", "b7", "9", "#11"
+function H.step(chord, note)
+  local n, mask = (note - chord.root) % 12, chord.mask
+  local function has(k) return mask >> k & 1 == 1 end
+  if n == 3 then return has(4) and "#9" or "b3" elseif n == 5 then return (has(3) or has(4)) and "11" or "4"
+  elseif n == 6 then return has(6) and not has(7) and "b5" or "#11" elseif n == 8 then return has(8) and not has(7) and "#5" or "b13"
+  elseif n == 9 then return chord.name == "dim7" and "bb7" or not (has(10) or has(11)) and "6" or "13" end
+  return ({ [0] = "1", "b9", "9", [4] = "3", [7] = "5", [10] = "b7", [11] = "7" })[n]
+end
+
 -- ------------------------------------------------------------- suggestions ---
 
 local LIKELY = { [0xab5] = 0, [0x5ad] = 0, [0x6ad] = -.55, [0x6b5] = -.55, [0x9ad] = -.5, [0xad5] = -.8, [0x5ab] = -.9, [0xaad] = -1, [0x5b3] = -1.1, [0x56b] = -2, [0x295] = -1.2, [0x4a9] = -1.2, [0x4e9] = -2.2 }

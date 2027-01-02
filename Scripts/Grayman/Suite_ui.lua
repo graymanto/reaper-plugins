@@ -37,7 +37,7 @@ return function(title)
   -- Funnel Sans, or ImGui's own font where it isn't installed.
   local function font(name, size) local f = ImGui.CreateFont(name, size) ImGui.Attach(ctx, f) return f end
   local F = { body = font("Funnel Sans", 14), small = font("Funnel Sans", 12), bold = font("Funnel Sans SemiBold", 14), title = font("Funnel Sans SemiBold", 19) }
-  U.F = F
+  U.F, U.font = F, font -- a window that needs other sizes makes them before its first frame
 
   local overrides = { ResizeGripHovered = alpha(C.accent, .5), TextSelectedBg = alpha(C.accent, .27) }
   function U.push_style()
@@ -201,6 +201,12 @@ return function(title)
   function U.matches(text, search)
     for word in search:lower():gmatch("%S+") do if not text:lower():find(word, 1, true) then return false end end
     return true
+  end
+  -- Runs another window of the suite, or closes it if it is open. False if it isn't there.
+  function U.open_script(path)
+    local command = r.file_exists(path) and r.AddRemoveReaScript(true, 0, path, true) or 0
+    if command > 0 then r.Main_OnCommand(command, 0) end
+    return command > 0
   end
   function U.track_colour(track)
     local native = r.GetTrackColor(track)

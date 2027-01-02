@@ -133,8 +133,7 @@ function A.track(project, part)
     if select(2, r.GetSetMediaTrackInfo_String(t, MARK, "", false)) == part then return t end
   end
 end
-local function read(path) local f = io.open(path, "rb") if not f then return nil end local t = f:read("a") f:close() return t end
--- A new track at the end, that plays through what the MIDI library previews with
+-- A new track at the end
 local function add_track(project, part)
   local at = r.CountTracks(project)
   local depth = 0
@@ -142,18 +141,8 @@ local function add_track(project, part)
   if depth > 0 then local last = r.GetTrack(project, at - 1) r.SetMediaTrackInfo_Value(last, "I_FOLDERDEPTH", r.GetMediaTrackInfo_Value(last, "I_FOLDERDEPTH") - depth) end
   r.InsertTrackInProject(project, at, 0)
   local track = r.GetTrack(project, at)
-  local chunk = read(r.GetResourcePath() .. "/Data/Grayman_MIDILibrary/instrument-" .. (part == "drums" and "drums" or "parts") .. ".txt")
-  if chunk then r.SetTrackStateChunk(track, (chunk:gsub("\nTRACKID [^\n]*", ""):gsub("^<TRACK [^\n]*", "<TRACK " .. r.GetTrackGUID(track))), false) end
-  if r.TrackFX_GetInstrument(track) < 0 and not (part == "drums" and r.TrackFX_GetCount(track) > 0) then
-    for i = r.TrackFX_GetCount(track) - 1, 0, -1 do r.TrackFX_Delete(track, i) end
-    r.TrackFX_AddByName(track, part == "drums" and "JS:Grayman/Preview_Drums" or "ReaSynth", false, -1000)
-    if part ~= "drums" then r.TrackFX_SetParamNormalized(track, 0, 0, .35) end
-  end
   r.GetSetMediaTrackInfo_String(track, "P_NAME", A.NAMES[part], true)
   r.GetSetMediaTrackInfo_String(track, MARK, part, true)
-  r.GetSetMediaTrackInfo_String(track, "P_EXT:GraymanPreview", "", true)
-  r.SetMediaTrackInfo_Value(track, "D_VOL", ({ chords = .5, bass = .8, drums = 1.2 })[part]) -- the chords behind the others
-  for key, value in pairs { I_FOLDERDEPTH = 0, B_SHOWINTCP = 1, B_SHOWINMIXER = 1, B_MUTE = 0, I_SOLO = 0, I_RECARM = 0, B_MAINSEND = 1, I_SELECTED = 0 } do r.SetMediaTrackInfo_Value(track, key, value) end
   return track
 end
 local function patterns_on(track) for i = 0, r.TrackFX_GetCount(track) - 1 do if select(2, r.TrackFX_GetNamedConfigParm(track, i, "fx_name")):find("Rhythm Patterns", 1, true) then return i end end end
@@ -203,16 +192,23 @@ local function drums(project, style, played, from)
   end
   quiet(track)
 end
--- Inside Song.edit, once the chords are in. want: { chords, bass, drums = true }. Returns what couldn't be made, or nil.
-function A.set(project, song, played, from, want)
-  local old = A.track(project, "drums") -- the drums of the song before
-  if old then for i = r.CountTrackMediaItems(old) - 1, 0, -1 do local item = r.GetTrackMediaItem(old, i) if select(2, r.GetSetMediaItemInfo_String(item, "P_EXT:GraymanPart", "", false)) == "drums" then r.DeleteTrackMediaItem(old, item) end end end
+-- Inside Song.edit, once the chords are in. want: { chords, bass, drums = true }. give(track, part, style) finds it its sounds. Returns what couldn't be made, or nil.
+function A.style_of(song, played) -- the groove of most of its bars
   local count, top = {}, 4
   for _, b in ipairs(played.bars) do local k = b.bottom == 4 and b.top or 0 count[k] = (count[k] or 0) + 1 end
   for k, n in pairs(count) do if n > (count[top] or 0) then top = k end end
-  local id, problem = A.groove(song.style, top), nil
+  return (A.groove(song.style, top))
+end
+function A.set(project, song, played, from, want, give)
+  local old = A.track(project, "drums") -- the drums of the song before
+  if old then for i = r.CountTrackMediaItems(old) - 1, 0, -1 do local item = r.GetTrackMediaItem(old, i) if select(2, r.GetSetMediaItemInfo_String(item, "P_EXT:GraymanPart", "", false)) == "drums" then r.DeleteTrackMediaItem(old, item) end end end
+  local id, problem = A.style_of(song, played), nil
   for _, part in ipairs { "chords", "bass" } do if want[part] and not player(project, part, id) then problem = "Rhythm Patterns isn't installed, or is too old" end end
   if want.drums then drums(project, song.style, played, from) end
+  for _, part in ipairs(A.PARTS) do
+    local track = want[part] and A.track(project, part)
+    if track and give then local _, why = give(track, part, id) problem = problem or why end
+  end
   r.TrackList_AdjustWindows(false)
   return problem
 end

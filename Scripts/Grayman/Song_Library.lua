@@ -1,6 +1,6 @@
 -- @description Song Library: the chords of existing songs, loaded into the project as a backing track
 -- @author Graham
--- @version 0.1
+-- @version 0.2
 -- @about
 --   Requires ReaImGui 0.9 or newer.
 --   Reads songs that people share in the format of iReal Pro. Finds them, shows the chart, and writes the chords, scales, sections, tempo and time signature into the project, in any key.
@@ -10,6 +10,7 @@
 --   Songbook_lib.lua
 --   iReal_lib.lua
 --   Backing_lib.lua
+--   Bands_lib.lua
 --   Harmony_lib.lua
 --   Key_lib.lua
 --   Suite_ui.lua
@@ -26,6 +27,7 @@ local H = Song.H
 local I = dofile(dir .. "iReal_lib.lua")(H)
 local B = dofile(dir .. "Songbook_lib.lua")(Song, I)
 local A = dofile(dir .. "Backing_lib.lua")(Song)
+local N = dofile(dir .. "Bands_lib.lua")(B)
 local ImGui, ctx, C, F = U.ImGui, U.ctx, U.C, U.F
 local alpha, box, label, button, area, tip, line, dot = U.alpha, U.box, U.label, U.button, U.area, U.tip, U.line, U.dot
 local floor, max, min = math.floor, math.max, math.min
@@ -34,6 +36,7 @@ ImGui.SetConfigVar(ctx, ImGui.ConfigVar_Flags, ImGui.ConfigFlags_DockingEnable)
 local ROW, OPTIONS = 46, 152
 local FORUM = "https://forums.irealpro.com"
 local songs, mine = B.load_songs()
+local bands = N.load()
 local S = { search = "", order = "name", said = 0, by = 0, keys = {} } -- keys: the project key that went with each song loaded
 local project = r.EnumProjects(-1)
 
@@ -162,15 +165,25 @@ local function place_from()
   return where == "cursor" and B.bar_at(project, Song.cursor(project)) or where == "last" and before.from or 0, where, before
 end
 local function sets_tempo() if S.set_tempo ~= nil then return S.set_tempo end return S.alone end
+local function part_tracks() local t = {} for _, q in ipairs(A.PARTS) do t[q] = A.track(project, q) end return t end
+local function band_for(song) return S.band and N.find(bands, S.band) or N.for_style(bands, A.style_of(song, played())) end
+local function keep_bands() if not N.save(bands) then say("The bands couldn't be saved", true) return false end return true end
+local PART_NAMES = { chords = "Piano", bass = "Bass", drums = "Drums" }
+local function limits() return on("limiter", true) end
 local function load()
   local song, p = S.song, played()
   local from, _, before = place_from()
   local want = { chords = on("chords", true), bass = on("bass", true), drums = on("drums", true) }
-  local problem
+  local problem, own, band = nil, {}, band_for(song)
   if not before then S.key_before = K.read(project) or false end
   B.place(project, song, p, { from = from, tempo = sets_tempo() and S.tempo or nil, regions = on("regions", true), by = S.by, choruses = S.choruses, also = function()
     if p.key then K.write(project, p.key) end
-    problem = A.set(project, song, p, from, want)
+    problem = A.set(project, song, p, from, want, function(track, part)
+      local ok, why = N.give(project, track, part, band)
+      if not ok then own[#own + 1] = PART_NAMES[part]:lower() end
+      return ok, why
+    end)
+    if limits() and (want.chords or want.bass or want.drums) and S.alone then N.limit(project) end
   end })
   S.keys[project] = S.keys[project] or {}
   S.keys[project][song.id .. " " .. S.by] = p.key
@@ -180,7 +193,7 @@ local function load()
   choose("choruses", S.choruses)
   keep_mine()
   if S.order == "used" then S.stale = true end
-  if problem then say(problem .. ". The chords are in the project, without players.", true) else say("Loaded " .. song.title .. ". Space plays it.") end
+  if problem then say(problem, true) else say("Loaded " .. song.title .. (#own > 0 and ". Your own sounds stay on the " .. table.concat(own, " and ") .. "." or ". Space plays it.")) end
   if r.GetPlayStateEx(project) == 0 then r.SetEditCurPos2(project, r.TimeMap2_QNToTime(project, from), true, false) end
 end
 local function toggle_play() r.Main_OnCommandEx(40044, 0, project) end
@@ -512,7 +525,17 @@ local function options(x, y, w, h)
   switch("settempo", "Tempo and time", 120, "Sets the project's tempo and time signature" .. (S.alone and "." or ".\nOff to begin with, because this project has other things in it, which could move."), sets_tempo(), function(v) S.set_tempo = v end)
   switch("regions", "Regions", 62, "Makes a region for each section", on("regions", true), function(v) choose("regions", v) end)
   bx = bx + 8
-  label(bx, cy + 6, "Players", F.small, C.muted) bx = bx + U.measure("Players", F.small) + 8
+  local band = band_for(s)
+  local wide = x + w - 14 - bx - (58 + 46 + 52 + 18)
+  menu_button("band", bx, cy, wide, "Band: " .. band.name, "The instruments that play. " .. (S.band and "Chosen for every style." or "Chosen by the song's style."), function()
+    entry("By the song's style", function() S.band = nil end, S.band == nil)
+    ImGui.Separator(ctx)
+    for n, b in ipairs(bands) do entry(b.name .. "##" .. n, function() S.band = b.id end, S.band == b.id) end
+    ImGui.Separator(ctx)
+    entry("Limiter on the master", function() choose("limiter", not limits()) end, limits())
+    entry("Set up the bands...", function() S.setup = true end)
+  end, S.band and "accent" or nil)
+  bx = bx + wide + 6
   local can = A.installed(project)
   for _, q in ipairs { { "chords", "Chords", 58, "A track on which Rhythm Patterns plays the chords, in the song's style" }, { "bass", "Bass", 46, "A track on which Rhythm Patterns plays a bass line from the chords" }, { "drums", "Drums", 52, "A track with a simple drum part in the song's style" } } do
     switch(q[1], q[2], q[3], q[1] ~= "drums" and not can and "Needs the Rhythm Patterns plugin" or q[4], on(q[1], true) and (can or q[1] == "drums"), function(v) choose(q[1], v) end, can or q[1] == "drums")
@@ -535,6 +558,112 @@ local function options(x, y, w, h)
   end
   if button("play", x + w - 14 - 190, cy, 62, 30, r.GetPlayStateEx(project) & 1 == 1 and "Stop" or "Play", nil, "Plays the project (Space)") then later(toggle_play) end
   if button("load", x + w - 14 - 120, cy, 120, 30, "Load", "accent", "Puts the song in the project, as one undo step (Enter)") then later(load) end
+end
+
+-- --------------------------------------------------------------- the bands ---
+
+local function save_band()
+  local name = (S.new_name or ""):match("^%s*(.-)%s*$")
+  local tracks = part_tracks()
+  if name == "" then say("Type a name for the band first", true) return end
+  local p = S.placed
+  local heard
+  Song.edit(project, "Save the band " .. name, function()
+    if p then heard = N.balance(project, tracks, p.from, min(p.to, p.from + 48)) end
+    local band = { id = N.new_id(bands), name = name, styles = {}, parts = {} }
+    if N.take(project, band, tracks) == 0 then say("There are no players with sounds in this project", true) return end
+    bands[#bands + 1] = band
+  end)
+  if keep_bands() then S.new_name = "" say("Saved " .. name .. ". Now choose the styles it plays.") end
+end
+local function balance()
+  local tracks, p, heard = part_tracks(), S.placed, 0
+  Song.edit(project, "Balance the players", function() heard = N.balance(project, tracks, p.from, min(p.to, p.from + 48)) end)
+  for part, track in pairs(tracks) do -- the band keeps it for next time
+    local band = N.find(bands, N.band_of(track))
+    if band and band.parts[part] and not N.changed(track) then band.parts[part].volume = r.GetMediaTrackInfo_Value(track, "D_VOL") end
+  end
+  keep_bands()
+  say(heard > 0 and "Balanced the players" or "There was nothing to hear. Are the players switched on?", heard == 0)
+end
+local function use_band(band)
+  local problem
+  Song.edit(project, "Use the band " .. band.name, function() for part, track in pairs(part_tracks()) do local _, why = N.give(project, track, part, band, true) problem = problem or why end end)
+  say(problem or "The players now use " .. band.name, problem ~= nil)
+end
+local function update_band(band)
+  if N.take(project, band, part_tracks()) > 0 and keep_bands() then say("Saved the project's sounds and levels in " .. band.name) end
+end
+local STYLE_HELP = { default = "Plays every style that no other band has", swing = "Swing of any speed, blues, and what isn't known", ballad = "Ballads", waltz = "Waltzes, and swing or ballads in three", bossa = "Bossa nova", latin = "Latin, samba, calypso and afro", funk = "Funk, and even sixteenths", straight = "Pop, rock, soul, folk and even eighths" }
+local function band_card(band, x, y, w, any)
+  box(x, y, w, 96, C.well, C.border)
+  if S.renaming == band.id then
+    ImGui.SetCursorScreenPos(ctx, U.screen(x + 10, y + 8)) ImGui.SetNextItemWidth(ctx, 220)
+    if S.rename_focus then ImGui.SetKeyboardFocusHere(ctx) S.rename_focus = nil end
+    local _, text = ImGui.InputText(ctx, "##rename", S.rename_text)
+    S.rename_text = text
+    if ImGui.IsItemDeactivated(ctx) then
+      S.renaming = nil
+      if text:find("%S") and not ImGui.IsKeyPressed(ctx, ImGui.Key_Escape) then band.name = text:match("^%s*(.-)%s*$") later(keep_bands) end
+    end
+  else label(x + 14, y + 10, band.name, F.bold, C.text, w - 290) end
+  local words = {}
+  for _, part in ipairs(N.PARTS) do words[#words + 1] = PART_NAMES[part] .. ": " .. (band.parts[part] and band.parts[part].name or "Basic") end
+  label(x + 14, y + 33, band.id == "basic" and "A plain piano, bass and drum kit that work on every computer" or table.concat(words, "   "), F.small, C.muted, w - 28)
+  if band.id ~= "basic" then
+    menu_button("more" .. band.id, x + w - 82, y + 8, 70, "More", nil, function()
+      entry("Rename", function() S.renaming, S.rename_text, S.rename_focus = band.id, band.name, true end)
+      entry("Save the project's sounds in it", function() update_band(band) end, false, any)
+      ImGui.Separator(ctx)
+      entry("Delete", function() N.remove(bands, band) if S.band == band.id then S.band = nil end if keep_bands() then say("Deleted " .. band.name) end end)
+    end)
+  end
+  if button("use" .. band.id, band.id == "basic" and x + w - 102 or x + w - 180, y + 8, 90, 26, "Use it here", nil, "Gives the players in this project the sounds of this band, in place of what they have", any) then later(function() use_band(band) end) end
+  local list, bx, has_default = { { "default", "All others" } }, x + 14, false
+  for _, b in ipairs(bands) do has_default = has_default or b.default end
+  for _, s in ipairs(N.STYLES) do list[#list + 1] = s end
+  local cw = floor((w - 28 - 7 * 5) / 8)
+  for _, s in ipairs(list) do
+    local lit = s[1] == "default" and (band.default or band.id == "basic" and not has_default) or band.styles[s[1]]
+    if button("style" .. band.id .. s[1], bx, y + 61, cw, 24, s[2], lit and "accent" or nil, STYLE_HELP[s[1]]) then
+      N.assign(bands, band, s[1], not lit)
+      later(keep_bands)
+    end
+    bx = bx + cw + 5
+  end
+end
+local function setup(x, y, w, h)
+  box(x, y, w, h, C.panel, C.border)
+  label(x + 16, y + 10, "Bands", F.title, C.text)
+  label(x + 16, y + 34, "A band is a piano, a bass and drums. Light up the styles that each one plays.", F.small, C.muted, w - 120)
+  if button("donebands", x + w - 84, y + 14, 70, 28, "Done", "accent") then S.setup = nil end
+  local tracks = part_tracks()
+  local any = next(tracks) ~= nil
+  local foot = 124
+  local top = y + 62
+  U.child("bands", x + 1, top, w - 2, h - 62 - foot, function()
+    for n, band in ipairs(bands) do band_card(band, 13, (n - 1) * 106, w - 2 - 30, any) end
+    return #bands * 106
+  end)
+  local by = y + h - foot
+  line(x + 1, by, x + w - 1, by, C.hairline, 1)
+  label(x + 16, by + 12, "In this project", F.bold, C.text)
+  if not any then
+    label(x + 16, by + 36, "There are no players yet. Load a song with Chords, Bass or Drums lit, put the instruments you like on their", F.small, C.muted, w - 32)
+    label(x + 16, by + 54, "tracks, and come back here to save them as a band.", F.small, C.muted, w - 32)
+    return
+  end
+  local words = {}
+  for _, part in ipairs(N.PARTS) do if tracks[part] then words[#words + 1] = PART_NAMES[part] .. ": " .. N.sound_of(tracks[part]) end end
+  label(x + 16, by + 36, table.concat(words, "   "), F.small, C.muted, w - 32)
+  ImGui.SetCursorScreenPos(ctx, U.screen(x + 14, by + 64))
+  ImGui.SetNextItemWidth(ctx, 200)
+  ImGui.PushStyleVar(ctx, ImGui.StyleVar_FramePadding, 10, 8) ImGui.PushStyleVar(ctx, ImGui.StyleVar_FrameBorderSize, 1)
+  local _, text = ImGui.InputTextWithHint(ctx, "##newband", "Name, such as Jazz trio", S.new_name or "")
+  ImGui.PopStyleVar(ctx, 2)
+  S.new_name, S.typing = text, S.typing or ImGui.IsItemActive(ctx)
+  if button("saveband", x + 222, by + 64, 130, 31, "Save as a band", "accent", "Evens out their levels, and keeps the sounds on the players' tracks.\nTo keep levels of your own, move the faders afterwards and choose More > Save the project's sounds in it.", text:find("%S") ~= nil) then later(save_band) end
+  if button("balance", x + w - 14 - 120, by + 64, 120, 31, "Balance levels", nil, "Listens to the first bars without playing them, and sets the players' faders so that none is too loud", S.placed ~= nil) then later(balance) end
 end
 
 local function no_songs(w, h)
@@ -568,7 +697,7 @@ local function keys()
   if #songs > 0 then
     if hit("DownArrow", true) then step_row(1) elseif hit("UpArrow", true) then step_row(-1) end
     if command and hit("F") then S.focus = true end
-    if S.song and (hit("Enter") or hit("KeypadEnter")) then later(load) end
+    if S.song and not S.setup and (hit("Enter") or hit("KeypadEnter")) then later(load) end
   end
   if S.typing then return end
   if hit("Space") then later(toggle_play)
@@ -581,13 +710,17 @@ local function window(w, h)
   local note = S.busy or S.message or S.in_song and "Loaded: " .. S.in_song.title .. (S.placed.by ~= 0 and (" (%+d)"):format(S.placed.by) or "") or #songs > 0 and count(#songs, "song") or "The chords of existing songs, for backing tracks"
   U.header(w, "SONG / LIBRARY", note, S.message and S.problem and not S.busy, { 12, 24, 18, 8 })
   menu_button("add", w - 14 - 112, 15, 112, "Add songs", nil, add_menu, nil, 28)
+  if button("bands", w - 14 - 112 - 8 - 66, 15, 66, 28, "Bands", S.setup and "accent" or nil, "Which instruments play, for each style") then S.setup = not S.setup or nil end
+  if button("display", w - 14 - 112 - 16 - 66 - 72, 15, 72, 28, "Display", nil, "Opens the Chord Display: the chord and scale of the moment, in large type, on a keyboard or a guitar") then later(function() if not U.open_script(dir .. "Chord_Display.lua") then say("The Chord Display isn't installed", true) end end) end
   S.typing = false
-  if #songs == 0 then no_songs(w, h) keys() return end
+  if #songs == 0 and not S.setup then no_songs(w, h) keys() return end
+  if #songs == 0 then setup(14, 72, w - 28, h - 86) keys() return end
   local side = floor(max(320, min(440, w * .34)))
   browser(14, 72, side, h - 86)
   local x = 14 + side + 12
   local wide = w - 14 - x
-  if S.song then
+  if S.setup then setup(x, 72, wide, h - 86)
+  elseif S.song then
     chart(x, 72, wide, h - 86 - OPTIONS - 10)
     options(x, h - 14 - OPTIONS, wide, OPTIONS)
   else
@@ -614,7 +747,7 @@ local function loop()
   U.pop_style()
   if S.later then local job = S.later S.later = nil job() end -- once nothing is being drawn from it any more
   if S.fetch then S.fetch[2] = S.fetch[2] - 1 if S.fetch[2] <= 0 then local address = S.fetch[1] S.fetch, S.busy = nil, nil fetch(address) end end
-  if BOOK_PROBE then BOOK_PROBE(S, { B = B, A = A, I = I, H = H, K = K, Song = Song, ctx = ctx, screen = U.screen, songs = function() return songs end, mine = function() return mine end, add_text = add_text, add_files = add_files, pick = pick, load = load, fetch = fetch }) end
+  if BOOK_PROBE then BOOK_PROBE(S, { B = B, A = A, I = I, H = H, K = K, Song = Song, ctx = ctx, screen = U.screen, songs = function() return songs end, mine = function() return mine end, N = N, bands = function() return bands end, setup = { save = save_band, balance = balance, use = use_band }, add_text = add_text, add_files = add_files, pick = pick, load = load, fetch = fetch }) end
   if open then r.defer(loop) end
 end
 r.defer(loop)

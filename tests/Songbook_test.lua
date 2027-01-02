@@ -100,7 +100,7 @@ if reaper then
   check(B.empty(p), "an empty project") is(B.placed(p), nil, "no song yet")
   local before = { sig(0), r.CountTracks(p) }
   B.place(p, first, B.arrange(first, { scales = "key" }), { from = 0, tempo = 100, regions = true })
-  is(texts("chords"), "0:C 4:G7 8:F 11:C", "chords in the project") is(texts("scales"), "0:C major", "scales") is(regions(), "A@0-8 B@8-14 A@14-18", "regions") is(sig(1), "4/4 100", "tempo") is(sig(9), "3/4 100", "a change of time signature") is(sig(15), "4/4 100", "and back")
+  is(texts("chords"), "0:C 4:G7 8:F 11:C", "chords in the project") is(texts("scales"), "0:C major", "scales") is(regions(), "A@0-8 B@8-14 A@14-18", "regions") do local g = Song.regions(p) check(#g == 3 and g[2].name == "B" and g[2].from == 8 and math.abs(g[2].to - 14) < 1e-5 and g[2].colour, "regions as the chord window reads them") end is(sig(1), "4/4 100", "tempo") is(sig(9), "3/4 100", "a change of time signature") is(sig(15), "4/4 100", "and back")
   is(B.placed(p).id, first.id, "known afterwards") is(r.Undo_CanUndo2(p), "Load First", "one undo step")
   r.Undo_DoUndo2(p) is(texts("chords"), "", "undo takes it out") is(regions(), "", "with its regions") is(B.placed(p), nil, "and its note") is(sig(1), before[1], "and its tempo") is(r.CountTracks(p), before[2], "and tracks")
   r.Undo_DoRedo2(p) is(texts("chords"), "0:C 4:G7 8:F 11:C", "redo") is(regions(), "A@0-8 B@8-14 A@14-18", "regions again") is(B.placed(p) and B.placed(p).id, first.id, "known again") is(sig(9), "3/4 100", "tempo again")
@@ -128,7 +128,6 @@ if reaper then
     is(value("chords", "Mode"), "Chord", "plays chords") is(value("chords", "Follows"), "Chords track", "from the track") is(value("bass", "Mode"), "One note", "plays a line") is(value("bass", "Follows"), "Chords track", "from the track too") is(value("bass", "Starts"), "With each note or chord", "starts with each chord")
     local function pattern(part) local _, c = r.TrackFX_GetNamedConfigParm(A.track(p, part), 0, "vst_chunk") return A.decode(c):match(part == "bass" and '<Line number="1"[^>]*>' or '<Pattern number="1"[^>]*>') end
     check(pattern("bass"):find('name="Swing"') and pattern("bass"):find("1:x%.%.%.%.%.%.%.%.") and pattern("bass"):find("=5,8,"), "the walking line: " .. pattern("bass")) check(pattern("chords"):find("=2,24,"), "the comping: " .. pattern("chords"))
-    check(r.TrackFX_GetInstrument(A.track(p, "bass")) > 0, "with an instrument after it")
     local d = A.track(p, "drums") is(r.CountTrackMediaItems(d), 2, "drums for both time signatures") local function span(i) local it = r.GetTrackMediaItem(d, i) local a = r.GetMediaItemInfo_Value(it, "D_POSITION") return ("%g-%g"):format(r.TimeMap2_timeToQN(p, a), math.floor(r.TimeMap2_timeToQN(p, a + r.GetMediaItemInfo_Value(it, "D_LENGTH")) * 1000 + .5) / 1000) end is(span(0), "0-16", "four") is(span(1), "16-22", "and three")
     r.Undo_DoUndo2(p) is(r.CountTracks(p), tracks, "one undo takes them all out") r.Undo_DoRedo2(p) is(r.CountTracks(p), tracks + 3, "and redo brings them back") is(value("bass", "Follows"), "Chords track", "as they were")
     song.style = "Bossa Nova" played = B.arrange(song, { scales = "key" })

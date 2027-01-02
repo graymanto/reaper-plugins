@@ -13,6 +13,7 @@ Envelope_Editor | Envelope Editor | Envelope Editor |
 Chords_and_Scales | Chords and Scales | Chords Scales | midi
 MIDI_Library | MIDI Library | MIDI Library | midi
 Song_Library | Song Library | Song Library | midi
+Chord_Display | Chord Display | Chord Display | midi
 Capture_MIDI | Capture MIDI | Capture MIDI | midi
 ---
 Capture_MIDI_Quick | Capture MIDI now, without the window | Capture Now | midi

@@ -49,6 +49,7 @@ What to know:
 - **A plain script adds the undo step "ReaScript: Run"** to the open project, unless it calls `defer`. `run.sh` does.
 - **The same script file run twice is the same action**, so the second run closes a window that the first one opened. The tools give each script a name of its own.
 - **To hear what a player plays**, render its track and look for the lowest strong pitch in each beat. That checks the whole chain.
+- **REAPER measures loudness without a file**: `GetSetProjectInfo_String(p, "RENDER_STATS", "42439", false)` renders the selected tracks over the time selection as a trial, and returns LUFS and peaks for each. 15 seconds of three instruments take under 2 seconds, and it adds no undo step. `Bands_lib.lua` balances levels with it.
 - **If REAPER freezes**, run `sample REAPER 3 -file out.txt` in a terminal before quitting it. macOS also keeps reports of heavy use in `/Library/Logs/DiagnosticReports`. Both show the function it is stuck in.
 - **Start the audio** before judging anything that follows the song. Links on an idle track may not move until playback has run once.
 - **Don't measure timing from a script.** REAPER processes effects ahead of what you hear. Render, or measure in a JSFX.
@@ -134,4 +135,6 @@ A plugin has read-only output parameters (the `outputMeter` category), and REAPE
 - A script run again closes its first copy: `set_action_options(1 | 4)`, and 8 at exit to clear the toggle.
 - `%d` with a fraction is an error in Lua. Use `%.0f`.
 - To open a macOS folder chooser, run `osascript` from a file. `ExecProcess` loses quotes.
+- An error between `Begin` and `End` also leaves a second window, "ImGui programming error". Close both.
+- To save a track's sounds, keep its chunk without items, envelopes and ids. To load them, set the chunk on a new track and move its effects over, so that heavy instruments start only once.
 - Files in iCloud may not be on the disk. List them by name, and download only what the user clicks.

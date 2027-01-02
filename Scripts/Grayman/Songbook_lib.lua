@@ -171,6 +171,7 @@ local function write_file(name, text) -- whole or not at all
   os.remove(path .. ".old") os.rename(path, path .. ".old")
   return os.rename(path .. ".new", path) ~= nil
 end
+B.read_file, B.write_file = read_file, write_file
 function B.load_songs() return B.read_songs(read_file("songs.txt")), B.read_mine(read_file("mine.txt")) end
 function B.save_songs(songs) return write_file("songs.txt", B.write_songs(songs)) end
 function B.save_mine(mine) return write_file("mine.txt", B.write_mine(mine)) end

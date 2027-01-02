@@ -27,13 +27,16 @@ If you already have the chords as MIDI, select the items and click **Chords from
 | Change a chord | Choose its root, kind and bass note, type a name, or click one of the suggestions |
 | Play from there, mute or remove | Right-click |
 | Move the edit cursor | Click the bar numbers |
-| Move along, or zoom | Scroll, or hold Cmd (Ctrl on Windows) and scroll |
+| Select a part of the song | Click a region, or drag along the bar numbers. Shift-click adds more |
+| Zoom in on it, or back out | **Fit selection**, which then becomes **Fit all**. F does the same, and so does double-clicking a region |
+| Play a part over and over | Right-click the region or the bar numbers |
+| Move along, or zoom by hand | Scroll, or hold Cmd (Ctrl on Windows) and scroll |
 | Next or previous | Left and Right |
 | Type a chord | Enter |
 | Remove | Delete |
 | Play or stop | Space |
 
-Everything can be undone.
+A long song opens on the part where the edit cursor is. Everything can be undone.
 
 An **amber** chord has notes outside its scale. Point at it to see which. That isn't a mistake: an E7 in A minor is meant to.
 

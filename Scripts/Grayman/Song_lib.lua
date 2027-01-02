@@ -170,6 +170,22 @@ function S.bars(project, from, to)
   end
   return out
 end
+-- The project's regions, in quarter notes: { from, to, name, colour }
+function S.regions(project)
+  local list, i = {}, 0
+  while true do
+    local next_one, region, from, to, name, number, native = r.EnumProjectMarkers3(project, i)
+    if next_one == 0 then break end
+    if region then
+      local colour
+      if native ~= 0 then local red, green, blue = r.ColorFromNative(native & 0xffffff) colour = red << 24 | green << 16 | blue << 8 | 0xff end
+      list[#list + 1] = { from = beat(project, from), to = beat(project, to), name = name ~= "" and name or "Region " .. number, colour = colour }
+    end
+    i = next_one
+  end
+  table.sort(list, function(a, b) if a.from ~= b.from then return a.from < b.from end return a.to > b.to end)
+  return list
+end
 -- The chords that the selected MIDI items play. M is MIDI_lib. Returns parts, or nil and why.
 function S.chords_in_items(project, M)
   local notes, first, last = {}, math.huge, 0

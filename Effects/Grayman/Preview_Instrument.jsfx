@@ -1,0 +1,80 @@
+desc:Preview Instrument (Grayman)
+author: Graham
+version: 0.1
+about:
+  A plain piano and a plain bass, so that the Song Library can play a song before any other instrument is set up.
+
+slider1:0<0,1,1{Piano,Bass}>Sound
+slider2:0<-24,12,0.1>Volume (dB)
+
+in_pin:none
+out_pin:Left
+out_pin:Right
+
+@init
+// A voice: on, pitch, age, held, level, release, then for each partial its phase, step, level and decay
+VOICES = 24; SIZE = 48; PARTIALS = 8; FIRST = 8; v = 0;
+ext_noinit = 1;
+q_n = 2000; q_v = 2300; q_t = 2600; pending = 0;
+
+function take(pitch) local(i, best, age, found) ( // the same note again, a free voice, or the oldest
+  best = 0; age = -1; i = 0; found = 0;
+  loop(VOICES,
+    p = i * SIZE;
+    !found ? ( p[0] && p[1] == pitch ? ( best = i; found = 1; ) : !p[0] ? ( age < 10^12 ? ( best = i; age = 10^12; ); ) : p[2] > age ? ( best = i; age = p[2]; ); );
+    i += 1;
+  );
+  best * SIZE;
+);
+function start(pitch, vel) local(p, k, n, f, bass, q, bright, length) (
+  p = take(pitch); bass = slider1 > .5;
+  f = 440 * 2 ^ ((pitch - 69) / 12);
+  bright = .35 + .65 * vel;
+  length = bass ? 1.5 * 2 ^ ((40 - pitch) / 30) : 2.4 * 2 ^ ((60 - pitch) / 18);
+  p[0] = 1; p[1] = pitch; p[2] = 0; p[3] = 1; p[4] = (bass ? .34 : .17) * vel ^ 1.4; p[5] = 1; p[6] = bass;
+  k = 0;
+  loop(PARTIALS,
+    n = k + 1; q = p + FIRST + k * 4;
+    q[0] = 0;
+    q[1] = f * n * sqrt(1 + (bass ? .00004 : .0004) * n * n) / srate;
+    q[2] = q[1] > .45 ? 0 : bass ? bright ^ k / n ^ 1.5 : bright ^ k / n ^ 1.15 * (n == 7 ? .3 : 1);
+    q[3] = exp(-1 / (length / (1 + k * (bass ? .9 : .55)) * srate));
+    k += 1;
+  );
+);
+function stop(pitch) local(p) ( p = 0; loop(VOICES, p[0] && p[1] == pitch ? p[3] = 0; p += SIZE; ); );
+function silence() local(p) ( p = 0; loop(VOICES, p[3] = 0; p += SIZE; ); );
+
+@slider
+gain = 10 ^ (slider2 / 20);
+
+@block
+while (midirecv(offset, m1, m2, m3)) (
+  kind = m1 & 0xF0;
+  kind == 0x90 || kind == 0x80 || (kind == 0xB0 && (m2 == 123 || m2 == 120)) ? (
+    q_n[pending] = kind == 0xB0 ? -1 : m2; q_v[pending] = kind == 0x90 ? m3 / 127 : 0; q_t[pending] = offset; pending = min(pending + 1, 255);
+  );
+  midisend(offset, m1, m2, m3);
+);
+now = 0; next = 0;
+
+@sample
+while (next < pending && q_t[next] <= now) ( q_n[next] < 0 ? silence() : q_v[next] > 0 ? start(q_n[next], q_v[next]) : stop(q_n[next]); next += 1; );
+now += 1;
+next >= pending && pending > 0 ? ( pending = 0; next = 0; );
+out = 0; p = 0;
+loop(VOICES,
+  p[0] ? (
+    s = 0; loud = 0; q = p + FIRST;
+    loop(PARTIALS,
+      q[2] > .00001 ? ( q[0] += q[1]; q[0] -= floor(q[0]); s += sin(q[0] * 2 * $pi) * q[2]; loud += q[2]; q[2] *= q[3]; );
+      q += 4;
+    );
+    !p[3] ? p[5] *= exp(-1 / ((p[6] ? .05 : .11) * srate));
+    p[2] += 1;
+    out += s * p[4] * p[5] * min(1, p[2] / (.002 * srate));
+    loud * p[5] < .0004 ? p[0] = 0;
+  );
+  p += SIZE;
+);
+spl0 += out * gain; spl1 += out * gain;
