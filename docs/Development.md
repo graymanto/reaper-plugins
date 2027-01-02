@@ -50,6 +50,10 @@ What to know:
 - **The same script file run twice is the same action**, so the second run closes a window that the first one opened. The tools give each script a name of its own.
 - **To hear what a player plays**, render its track and look for the lowest strong pitch in each beat. That checks the whole chain.
 - **REAPER measures loudness without a file**: `GetSetProjectInfo_String(p, "RENDER_STATS", "42439", false)` renders the selected tracks over the time selection as a trial, and returns LUFS and peaks for each. 15 seconds of three instruments take under 2 seconds, and it adds no undo step. `Bands_lib.lua` balances levels with it.
+- **Which notes an instrument can play** can be measured the same way, one note at a time, in under 0.1 seconds each. MODO BASS 2 is silent below note 40, while a real bass's low E is 28. `N.fit` in `Bands_lib.lua` finds the octave.
+- Instruments rarely tell REAPER the names of their notes: `GetTrackMIDINoteNameEx` gave nothing for MODO DRUM.
+- **A script can play a note inside an effects chain** through a JSFX that reads `gmem`, as `Note_Map.jsfx` does. With "close audio device when inactive" no effect runs while another app is in front, so a test needs `Audio_Init()` first.
+- `window.sh` counts from below the title bar, and pictures from the top of it: take 22 off a picture's y. It opens only scripts under `Scripts/Grayman`, by relative path.
 - **If REAPER freezes**, run `sample REAPER 3 -file out.txt` in a terminal before quitting it. macOS also keeps reports of heavy use in `/Library/Logs/DiagnosticReports`. Both show the function it is stuck in.
 - **Start the audio** before judging anything that follows the song. Links on an idle track may not move until playback has run once.
 - **Don't measure timing from a script.** REAPER processes effects ahead of what you hear. Render, or measure in a JSFX.

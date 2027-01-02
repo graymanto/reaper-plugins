@@ -1,0 +1,67 @@
+desc:Note Map (Grayman)
+author: Graham
+version: 0.1
+about:
+  Goes before an instrument. Moves its notes by octaves, or sends each drum to the note where the instrument has it.
+  The Song Library adds it to the players of a band, and sets it from its Bands page.
+options:gmem=GraymanNoteMap
+
+slider1:0<-4,4,1>Octave
+slider2:0<0,16777215,1>-Number
+slider11:36<-1,127,1>Kick
+slider12:37<-1,127,1>Side stick
+slider13:38<-1,127,1>Snare
+slider14:39<-1,127,1>Clap
+slider15:42<-1,127,1>Closed hat
+slider16:44<-1,127,1>Pedal hat
+slider17:46<-1,127,1>Open hat
+slider18:45<-1,127,1>Low tom
+slider19:47<-1,127,1>Mid tom
+slider20:50<-1,127,1>High tom
+slider21:49<-1,127,1>Crash
+slider22:51<-1,127,1>Ride
+slider23:53<-1,127,1>Ride bell
+slider24:56<-1,127,1>Cowbell
+
+@init
+ext_noinit = 1;
+MAP = 0; SENT = 200; ready = 0; // SENT: for each channel and key, the note it was sent as, plus one
+ready ? 0 : ( memset(SENT, 0, 2048); ready = 1; );
+hear_on = 0;
+function put(usual, n, other1, other2, other3) ( // other notes for the same drum go along when it is moved
+  n != usual ? (
+    MAP[usual] = n;
+    other1 ? MAP[other1] = n; other2 ? MAP[other2] = n; other3 ? MAP[other3] = n;
+  );
+);
+function build() local(i) (
+  i = 0; loop(128, MAP[i] = i; i += 1; );
+  put(36, slider11, 35, 0, 0); put(37, slider12, 0, 0, 0); put(38, slider13, 40, 0, 0); put(39, slider14, 0, 0, 0);
+  put(42, slider15, 0, 0, 0); put(44, slider16, 0, 0, 0); put(46, slider17, 0, 0, 0);
+  put(45, slider18, 41, 43, 0); put(47, slider19, 0, 0, 0); put(50, slider20, 48, 0, 0);
+  put(49, slider21, 52, 55, 57); put(51, slider22, 59, 0, 0); put(53, slider23, 0, 0, 0); put(56, slider24, 0, 0, 0);
+);
+function to(n) ( n = MAP[n]; n < 0 ? -1 : ( n += 12 * slider1; n < 0 || n > 127 ? -1 : n ) );
+function release(at, chan, n, vel) local(k) ( k = SENT + chan * 128 + n; k[0] > 0 ? ( midisend(at, 0x80 | chan, k[0] - 1, vel); k[0] = 0; ); );
+function press(at, chan, n, vel) local(t) ( release(at, chan, n, 0); t = to(n); t >= 0 ? ( midisend(at, 0x90 | chan, t, vel); SENT[chan * 128 + n] = t + 1; ); );
+build();
+
+@slider
+build();
+
+@block
+while (midirecv(at, m1, m2, m3)) (
+  kind = m1 & 0xF0; chan = m1 & 15;
+  kind == 0x90 && m3 > 0 ? press(at, chan, m2, m3) :
+  kind == 0x80 || kind == 0x90 ? release(at, chan, m2, kind == 0x80 ? m3 : 0) :
+  kind == 0xA0 ? ( SENT[chan * 128 + m2] > 0 ? midisend(at, m1, SENT[chan * 128 + m2] - 1, m3); ) :
+  midisend(at, m1, m2, m3);
+);
+// A note that the Bands page asks to hear
+slider2 > 0 && gmem[0] == slider2 ? (
+  gmem[0] = 0;
+  hear_on ? release(0, hear_chan, hear_n, 0);
+  hear_n = gmem[1]; hear_chan = gmem[2]; press(0, hear_chan, hear_n, 100);
+  hear_on = 1; hear_left = .45 * srate;
+);
+hear_on ? ( hear_left -= samplesblock; hear_left <= 0 ? ( release(0, hear_chan, hear_n, 0); hear_on = 0; ); );

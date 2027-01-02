@@ -17,6 +17,13 @@ N.assign(bands, bands[2], "swing", true) N.assign(bands, bands[3], "straight", t
 N.assign(bands, bands[3], "default", true) is(N.for_style(bands, "latin").id, "band2", "the one for all others") N.assign(bands, bands[3], "swing", true) is(N.for_style(bands, "swing").id, "band2", "one band to a style") check(not bands[2].styles.swing, "taken from the other") N.assign(bands, bands[3], "swing", false) is(N.for_style(bands, "swing").id, "band2", "still for all others")
 N.assign(bands, bands[2], "waltz", true)
 local back = N.read(N.write(bands)) is(#back, 3, "kept") is(back[2].name, "Trio with tab", "a clean name") is(back[2].parts.bass.volume, .5, "its volume") is(back[2].parts.drums, nil, "a part it doesn't have") check(back[3].default and back[2].styles.waltz and not back[2].default, "its styles") is(#N.read("junk\nmore"), 1, "another file")
+do -- octaves and drum notes
+  local own = {} for i, d in ipairs(N.DRUMS) do own[i] = d[2] end check(N.usual(own) and N.usual(nil), "the usual drums") own[3] = 60 own[14] = -1 check(not N.usual(own), "moved ones")
+  bands[2].parts.bass.octave = 1 bands[2].parts.drums = { name = "Kit", volume = 1, notes = own }
+  local b = N.read(N.write(bands))[2] is(b.parts.bass.octave, 1, "an octave is kept") is(b.parts.drums.octave, 0, "or none") is(table.concat(b.parts.drums.notes, ","), table.concat(own, ","), "and the drums") is(b.parts.bass.notes, nil, "only for drums")
+  local old = N.read("Grayman bands 1\nband1\tOld\tswing\t\t\tUpright\t0.5\t\t\n")[2] is(old.parts.bass.octave, 0, "a band from before") is(old.parts.bass.name, "Upright", "still opens")
+  is(N.octave_for("bass", 0, function(p) return p >= 40 end), 1, "an instrument that is silent below 40") is(N.octave_for("bass", 1, function(p) return p >= 28 end), 1, "one that works is left alone") is(N.octave_for("bass", 1, function(p) return p < 52 end), 0, "one that stops too soon") local o, heard = N.octave_for("bass", 1, function() return false end) check(o == 1 and not heard, "silence changes nothing") is(N.octave_for("bass", 0, function(p) return p > 30 and p < 40 end), 0, "the most of them")
+end
 local chunk = "<TRACK {1}\n  NAME Bass\n  TRACKID {1}\n  VOLPAN 0.5 0 -1 -1 1\n  AUXRECV 0 0\n  <VOLENV2\n    PT 0 1\n  >\n  <FXCHAIN\n    BYPASS 0 0 0\n    <VST \"x\"\n      bm90aGluZw==\n    >\n    FXID {2}\n    <PARMENV 3 0 1 0.5\n      PT 0 1\n    >\n    WAK 0\n  >\n  <ITEM\n    <SOURCE MIDI\n      E 0 90 3c 60\n    >\n  >\n>\n"
 is(N.strip(chunk), "<TRACK\n  NAME Bass\n  VOLPAN 0.5 0 -1 -1 1\n  <FXCHAIN\n    BYPASS 0 0 0\n    <VST \"x\"\n      bm90aGluZw==\n    >\n    WAK 0\n  >\n>\n", "only the effects are kept")
 local s = N.stats("FILE:Comping;LENGTH:0:14.7;PEAK:+0.78;CLIP:11;LUFSI:-16.1;LRA:2;FILE:Bass;PEAK:-1.5;LUFSI:-inf;") is(#s, 2, "two tracks measured") is(s[1].peak, .78, "a peak") is(s[1].loud, -16.1, "how loud")
@@ -45,7 +52,19 @@ if reaper then
   r.Undo_DoUndo2(p) is(fx("bass"), "Rhythm Patterns > Preview Instrument", "undo brings the other band back") r.Undo_DoRedo2(p) is(fx("bass"), "Rhythm Patterns > ReaSynth", "and redo")
   bass = A.track(p, "bass") r.TrackFX_AddByName(bass, "ReaEQ", false, -1) load("Medium Swing") is(fx("bass"), "Rhythm Patterns > ReaSynth > ReaEQ", "what the user added stays") is(fx("drums"), "Preview Drums", "the others change") N.give(p, A.track(p, "bass"), "bass", list[1], true) is(fx("bass"), "Rhythm Patterns > Preview Instrument", "until asked")
   check(N.limit(p) and N.limit(p), "a limiter") is(r.TrackFX_GetCount(r.GetMasterTrack(p)), 1, "only one") do local m = r.GetMasterTrack(p) local w = {} for k = 0, r.TrackFX_GetNumParams(m, 0) - 1 do w[#w + 1] = select(2, r.TrackFX_GetParamName(m, 0, k)) .. " " .. select(2, r.TrackFX_GetFormattedParamValue(m, 0, k)) end out("Limiter: " .. table.concat(w, ", ")) end
-  N.remove(list, list[2]) is(B.read_file("band-band1-bass.txt"), "", "removed")
+  -- An instrument that is silent below 40, and a kit with the snare somewhere else
+  bass = A.track(p, "bass") r.TrackFX_Delete(bass, 1)
+  local function filter(t, low, high) local i = r.TrackFX_AddByName(t, "JS:MIDI/midi_note_filter", false, -1) r.TrackFX_SetParam(t, i, 0, low) r.TrackFX_SetParam(t, i, 1, high) return i end
+  check(filter(bass, 40, 127) == 1, "a filter") r.TrackFX_AddByName(bass, "ReaSynth", false, -1)
+  local fitted Song.edit(p, "Fit", function() fitted = N.fit(p, tracks()) end) is(fitted.bass, 1, "the bass goes up an octave") is(fitted.chords, nil, "the piano stays") is(N.tuning(bass, "bass").octave, 1, "as it says") is(fx("bass"):match("^[^>]+> %?"), "Rhythm Patterns > ?", "before the instrument") is(r.CountTrackMediaItems(bass), 0, "no notes left behind") check(louds()[2].loud > -60, "and now it is heard")
+  r.Undo_DoUndo2(p) is(N.tuning(A.track(p, "bass"), "bass").octave, 0, "undo") r.Undo_DoRedo2(p) bass = A.track(p, "bass") is(N.tuning(bass, "bass").octave, 1, "redo") is(next(N.fit(p, tracks())), nil, "once is enough")
+  r.TrackFX_SetParamNormalized(bass, 0, (function() for k = 0, 40 do if select(2, r.TrackFX_GetParamName(bass, 0, k)) == "Octave" then return k end end end)(), .75) is(N.tuning(bass, "bass").octave, 2, "the octave in Rhythm Patterns counts")
+  local drums = A.track(p, "drums") r.TrackFX_Delete(drums, 0) filter(drums, 60, 60) r.TrackFX_AddByName(drums, "ReaSynth", false, -1)
+  local silent = louds()[3].loud or -math.huge
+  local own = {} for i, d in ipairs(N.DRUMS) do own[i] = d[2] end own[12] = 60 N.tune(drums, "drums", { octave = 0, notes = own }) check(silent < -60 and louds()[3].loud > -60, "the ride is on another note")
+  list[3] = { id = "band2", name = "Odd", styles = { swing = true }, parts = {} } N.take(p, list[3], tracks()) is(list[3].parts.bass.octave, 2, "the band keeps the octave") is(list[3].parts.drums.notes and list[3].parts.drums.notes[12], 60, "and the drums") is(N.tuning(bass, "bass").octave, 2, "nothing changes by saving")
+  load("Bossa Nova") is(N.tuning(A.track(p, "bass"), "bass").octave, 0, "another band has its own") is(fx("drums"), "Preview Drums", "and plain drums") load("Medium Swing") is(N.tuning(A.track(p, "bass"), "bass").octave, 2, "back with the octave") is(N.tuning(A.track(p, "drums"), "drums").notes[12], 60, "and the drums") is(r.CountTracks(p), 5, "no more tracks") check(louds()[2].loud > -60 and louds()[3].loud > -60, "both heard")
+  N.remove(list, list[3]) N.remove(list, list[2]) is(B.read_file("band-band1-bass.txt"), "", "removed")
 end
 out(("%d checks passed, %d failed"):format(passed, failed))
 if reaper then local f = io.open(RESULT, "w") f:write(table.concat(said, "\n") .. "\nDONE\n") f:close() end

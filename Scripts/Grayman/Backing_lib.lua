@@ -67,8 +67,9 @@ function A.saved(p, line)
   return (line and "line " or "") .. table.concat(rows, " ") .. " S:" .. ("."):rep(32) .. " =" .. table.concat(out, ",")
 end
 -- Rhythm Patterns' settings with a pattern in place of its first one. xml is what it saved, or nil and why not.
-function A.settings(xml, p, line, name)
+function A.settings(xml, p, line, name, keep) -- keep: the octave stays as it is
   local set = { mode = line and 0 or 1, pattern = 1, from = 1, start = line and 1 or 0, steps = 0, strum = 0, swing = 0, human = 12, noteLength = line and 92 or 100, bass = 0, fillEvery = 0, lasts = 0, keys = 0, sound = 0 }
+  if keep then set.bass = nil end
   local head, rest = xml:match("^(.-<RhythmPatterns%s)(.*)$")
   if not head then return nil end
   local attributes, body = rest:match("^([^>]*)(>.*)$")
@@ -164,7 +165,7 @@ local function player(project, part, id)
   if fx < 0 then return false end
   local line, g = part == "bass", GROOVES[id]
   local _, chunk = r.TrackFX_GetNamedConfigParm(track, fx, "vst_chunk")
-  local changed = A.rewrite(chunk, function(xml) return A.settings(xml, g[part], line, g.name) end)
+  local changed = A.rewrite(chunk, function(xml) return A.settings(xml, g[part], line, g.name, not new) end)
   if changed then r.TrackFX_SetNamedConfigParm(track, fx, "vst_chunk", changed) end
   quiet(track)
   r.GetSetMediaTrackInfo_String(track, GROOVE, id, true)

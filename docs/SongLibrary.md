@@ -1,4 +1,4 @@
-# Song Library v0.2
+# Song Library v0.3
 
 Loads the chords of an existing song, such as a jazz standard, into your project. It sets the tempo, makes a region for each section, works out the scales, and can add a piano, a bass and drums that play along. Then improvise over it, or build your own version.
 
@@ -8,7 +8,7 @@ It brings no songs of its own. You import them from iReal Pro links, which peopl
 
 Copy these from `Scripts/Grayman` into one folder in REAPER's `Scripts` folder: `Song_Library.lua`, `Songbook_lib.lua`, `iReal_lib.lua`, `Backing_lib.lua`, `Bands_lib.lua`, `Song_lib.lua`, `Harmony_lib.lua`, `Key_lib.lua`, `Suite_ui.lua` and `Toggle_lib.lua`. Load `Song_Library.lua` in the Actions window. It needs ReaImGui 0.9 or newer, from ReaPack.
 
-For the players, also install [Rhythm Patterns](../compiled/RhythmPatterns/README.md), and copy `Preview_Drums.jsfx` and `Preview_Instrument.jsfx` from `Effects/Grayman` into `Effects/Grayman`.
+For the players, also install [Rhythm Patterns](../compiled/RhythmPatterns/README.md), and copy `Preview_Drums.jsfx`, `Preview_Instrument.jsfx` and `Note_Map.jsfx` from `Effects/Grayman` into `Effects/Grayman`.
 
 You can also open it with **Songs** in [Chords and Scales](ChordsAndScales.md).
 
@@ -66,13 +66,16 @@ A band is the sounds of the piano, the bass and the drums. At first there is onl
 
 1. Load a song, and put the instruments you like on the players' tracks, in place of the ones there. Keep Rhythm Patterns before them.
 2. Press **Bands**, type a name, and press **Save as a band**.
-3. Light up the styles it should play. **All others** makes it the one for every style that no other band has.
+3. Light up the styles it should play. **Others** makes it the one for every style that no other band has.
 
 From then on, each song gets the band for its style. To choose one yourself, use the **Band** menu above **Load**.
 
-- **Levels.** Saving a band evens out its levels. It listens to the first bars without playing them, and sets the three faders so that nothing is too loud, whatever the instruments are like. For levels of your own, move the faders afterwards, and choose **More > Save the project's sounds in it**. **Balance levels** does it again at any time.
+- **Octaves.** Some instruments expect their notes in another octave. Many basses are silent below their own low E, an octave above where a real bass plays it. Saving a band tries a few notes, and moves the piano or the bass by octaves until they can be heard. If one sounds too low or too high to you, press **-** or **+** next to it under **In this project**.
+- **Drum notes.** Most drum instruments have the kick, the snare and so on at the same notes. For one that doesn't, press **Drum notes**. Step through the notes with **-** and **+**, which play each one, or click the note and press a key on your MIDI keyboard. A drum that the kit doesn't have can be switched off, below note 0. **Set them all** goes back to the usual notes, or copies another band's.
+- **Levels.** Saving a band evens out its levels. It listens to the first bars without playing them, and sets the three faders so that nothing is too loud, whatever the instruments are like. For levels of your own, move the faders afterwards, and choose **More > Save the project's sounds in it**. **Balance** checks the octaves and levels again at any time.
 - **Limiter.** Loading a song into an empty project puts REAPER's ReaLimit on the master, unless it has a limiter. It does nothing until the sound would clip. Switch it off in the **Band** menu.
 - **Your changes stay.** If you put another instrument on a player's track, loading a song leaves it alone. **Use it here** replaces it. Changes inside the same instrument, such as another preset, are not noticed, so save them in the band before you load a song of another style.
+- Octaves, drum notes and balancing are kept in the band at once, if its sounds are on the track. Undo changes the project back, but not the band.
 - Bands are kept on your computer. They only hold the settings, so they need the same plugins.
 
 To see the chords while you play, press **Display** for the [Chord Display](ChordDisplay.md).
