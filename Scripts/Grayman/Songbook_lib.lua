@@ -156,7 +156,6 @@ end
 
 local r = reaper
 if not r then return B end
-local SECTION = "GraymanSongbook"
 local COLOURS = { Intro = { 120, 132, 150 }, Verse = { 94, 148, 210 }, Coda = { 150, 110, 190 }, A = { 47, 140, 126 }, B = { 205, 150, 62 }, C = { 94, 128, 205 }, D = { 190, 96, 130 } }
 local FOLDER = SONGBOOK_DATA or r.GetResourcePath() .. "/Data/GraymanSongs" -- a test uses its own
 B.FOLDER = FOLDER
@@ -176,7 +175,9 @@ function B.load_songs() return B.read_songs(read_file("songs.txt")), B.read_mine
 function B.save_songs(songs) return write_file("songs.txt", B.write_songs(songs)) end
 function B.save_mine(mine) return write_file("mine.txt", B.write_mine(mine)) end
 
-local function ext(project, name) return (select(2, r.GetProjExtState(project, SECTION, name))) end
+-- What was loaded is noted on the Chords track, because undo brings back a track's notes but not a project's.
+local function ext(project, name) local t = Song.track(project, "chords") return t and select(2, r.GetSetMediaTrackInfo_String(t, "P_EXT:GraymanBook_" .. name, "", false)) or "" end
+local function set_ext(project, name, text) r.GetSetMediaTrackInfo_String(Song.track(project, "chords"), "P_EXT:GraymanBook_" .. name, text, true) end
 -- The song that was put in last: { id, from, to, by, choruses }, or nil
 function B.placed(project)
   local from, to, by, choruses, id = ext(project, "placed"):match("^(%S+) (%S+) (%S+) (%S+) (.*)$")
@@ -189,7 +190,8 @@ local function ours(item) return select(2, r.GetSetMediaItemInfo_String(item, OU
 function B.alone(project)
   for i = 0, r.CountMediaItems(project) - 1 do
     local item = r.GetMediaItem(project, i)
-    if not ours(item) and select(2, r.GetSetMediaItemInfo_String(item, "P_EXT:GraymanPart", "", false)) == "" then return false end
+    local lane = select(2, r.GetSetMediaTrackInfo_String(r.GetMediaItem_Track(item), "P_EXT:GraymanSong", "", false)) -- chords and scales keep to their beats
+    if lane == "" and select(2, r.GetSetMediaItemInfo_String(item, "P_EXT:GraymanPart", "", false)) == "" then return false end
   end
   return true
 end
@@ -240,6 +242,7 @@ function B.place(project, song, played, o)
     local from = o.from
     if before then forget_parts(project, before) end
     forget_regions(project)
+    local new_tempos = ext(project, "tempos")
     if o.tempo then
       local start = r.TimeMap2_QNToTime(project, from)
       local old_top, old_bottom, old_bpm = r.TimeMap_GetTimeSigAtTime(project, start + 1e-6)
@@ -254,7 +257,7 @@ function B.place(project, song, played, o)
         time = time + (b.to - b.from) * 60 / o.tempo
       end
       if from > 1e-6 then set_tempo(project, time, old_bpm, old_top, old_bottom) times[#times + 1] = ("%.6f"):format(time) end
-      r.SetProjExtState(project, SECTION, "tempos", table.concat(times, " "))
+      new_tempos = table.concat(times, " ")
     end
     local function moved(list) local out = {} for i, p in ipairs(list) do out[i] = { from = from + p.from, to = from + p.to, text = p.text } end return out end
     Song.clear(project, "chords", from, from + played.to)
@@ -271,8 +274,9 @@ function B.place(project, song, played, o)
         end
       end
     end
-    r.SetProjExtState(project, SECTION, "regions", table.concat(ids, " "))
-    r.SetProjExtState(project, SECTION, "placed", ("%.6f %.6f %d %d %s"):format(from, from + played.to, o.by or 0, o.choruses or 1, song.id))
+    set_ext(project, "regions", table.concat(ids, " "))
+    set_ext(project, "tempos", new_tempos)
+    set_ext(project, "placed", ("%.6f %.6f %d %d %s"):format(from, from + played.to, o.by or 0, o.choruses or 1, song.id))
     if o.also then o.also() end
     r.UpdateTimeline()
   end)

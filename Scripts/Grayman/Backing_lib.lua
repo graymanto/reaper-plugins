@@ -152,6 +152,7 @@ local function add_track(project, part)
   r.GetSetMediaTrackInfo_String(track, "P_NAME", A.NAMES[part], true)
   r.GetSetMediaTrackInfo_String(track, MARK, part, true)
   r.GetSetMediaTrackInfo_String(track, "P_EXT:GraymanPreview", "", true)
+  r.SetMediaTrackInfo_Value(track, "D_VOL", ({ chords = .5, bass = .8, drums = 1.2 })[part]) -- the chords behind the others
   for key, value in pairs { I_FOLDERDEPTH = 0, B_SHOWINTCP = 1, B_SHOWINMIXER = 1, B_MUTE = 0, I_SOLO = 0, I_RECARM = 0, B_MAINSEND = 1, I_SELECTED = 0 } do r.SetMediaTrackInfo_Value(track, key, value) end
   return track
 end

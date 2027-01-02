@@ -1,4 +1,4 @@
-# Chords and Scales v0.2
+# Chords and Scales v0.3
 
 One chord track and one scale track for the whole song. [Note FX](../compiled/NoteFX/README.md), [Chord Pads](../compiled/ChordPads/README.md), [Rhythm Patterns](../compiled/RhythmPatterns/README.md) and `Key_Sync.lua` all follow them, so when the song changes key, every part goes with it.
 
@@ -16,7 +16,7 @@ The plugins need to be at least Note FX 0.3.1, Chord Pads 0.3 and Rhythm Pattern
 4. Put Note FX on a track and switch **Scale** on. Its notes now follow the scales.
 5. Put Rhythm Patterns on another and choose **Follows the Chords track**. It plays the chords by itself.
 
-If you already have the chords as MIDI, select the items and click **Chords from items** instead of the first two steps.
+If you already have the chords as MIDI, select the items and click **Chords from items** instead of the first two steps. For an existing song, click **Songs**, which opens the [Song Library](SongLibrary.md).
 
 ## The window
 

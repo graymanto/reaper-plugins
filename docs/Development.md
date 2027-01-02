@@ -47,6 +47,8 @@ What to know:
 - **A covered window isn't repainted**, so a picture of it can be old. `shot()` renames the window, which forces a new one.
 - **An open dialog blocks every later script.** If nothing answers, look for "ReaScript Error" or "Render Warning". Delete old render files before rendering.
 - **A plain script adds the undo step "ReaScript: Run"** to the open project, unless it calls `defer`. `run.sh` does.
+- **The same script file run twice is the same action**, so the second run closes a window that the first one opened. The tools give each script a name of its own.
+- **To hear what a player plays**, render its track and look for the lowest strong pitch in each beat. That checks the whole chain.
 - **If REAPER freezes**, run `sample REAPER 3 -file out.txt` in a terminal before quitting it. macOS also keeps reports of heavy use in `/Library/Logs/DiagnosticReports`. Both show the function it is stuck in.
 - **Start the audio** before judging anything that follows the song. Links on an idle track may not move until playback has run once.
 - **Don't measure timing from a script.** REAPER processes effects ahead of what you hear. Render, or measure in a JSFX.
@@ -66,7 +68,7 @@ Most of the hard faults were here. Test undo and redo of every action, on a trac
 - On a track, undo restores a plugin's state and its parameter links. **Inside a container it restores only the state.** The plugin has to notice, and repair its links.
 - Writing any parameter after an undo adds the step "Edit FX parameter" and throws away the redo steps, **even if the value is the same**. An undo block doesn't prevent it. Let the link that is still active carry the parameter to where it should be, then release it, as `LinkSet.h` does. Otherwise compare first, and write only when it differs.
 - Loading a state quietly, with `setValue`, doesn't tell JUCE's parameter attachments. Call `sendInitialUpdate()` on them from the editor's timer, or switches show the wrong position after an undo.
-- Project ext state isn't part of undo. Groove Pool keeps its own history of shared edits for that reason.
+- Project ext state isn't part of undo, but `P_EXT` on a track or item is. The Song Library keeps what it loaded on the Chords track. Groove Pool keeps its own history of shared edits for that reason.
 - Adding an effect and opening its window should be one step.
 - Moving a parameter on **another** track always adds a step about half a second after it stops. We found no way round it.
 

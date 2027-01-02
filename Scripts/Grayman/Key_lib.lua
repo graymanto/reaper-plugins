@@ -19,6 +19,7 @@ function K.write(project, key)
   r.SetProjExtState(project, SECTION, NAME, key.root .. " " .. key.mask)
   r.MarkProjectDirty(project)
 end
+function K.clear(project) r.SetProjExtState(project, SECTION, NAME, "") r.MarkProjectDirty(project) end
 
 -- The key where the edit cursor is: the scale on the Scales track, or else the project's. The second result is the part of the track it came from.
 function K.here(project)

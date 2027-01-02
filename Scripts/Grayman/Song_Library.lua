@@ -34,7 +34,7 @@ ImGui.SetConfigVar(ctx, ImGui.ConfigVar_Flags, ImGui.ConfigFlags_DockingEnable)
 local ROW, OPTIONS = 46, 152
 local FORUM = "https://forums.irealpro.com"
 local songs, mine = B.load_songs()
-local S = { search = "", order = "name", said = 0, by = 0 }
+local S = { search = "", order = "name", said = 0, by = 0, keys = {} } -- keys: the project key that went with each song loaded
 local project = r.EnumProjects(-1)
 
 local function say(text, problem) S.message, S.problem, S.said = text, problem, r.time_precise() end
@@ -101,7 +101,7 @@ local function take_out(which, words) -- which(song) says whether it goes
   songs, S.gone = stay, { list = gone, words = words }
   if S.song and which(S.song) then S.song = nil end
   if S.list_name then S.list_name = nil end
-  if keep_songs() then say("Removed " .. words .. ". More puts it back.") end
+  if keep_songs() then say("Removed " .. words .. ". Add songs can put it back.") end
 end
 local function put_back()
   for _, s in ipairs(S.gone.list) do songs[#songs + 1] = s end
@@ -118,7 +118,7 @@ local function add_text(text, from)
   local new, old = B.add(songs, found, os.time())
   if new > 0 and not keep_songs() then return end
   S.order, S.search, S.style, S.key, S.list_name, S.only = S.order, "", nil, nil, nil, nil
-  say(new == 0 and (old == 1 and "You already have this song" or "You already have these " .. old .. " songs") or "Added " .. count(new, "song") .. (old > 0 and ". You already had " .. old .. "." or ""))
+  say(new == 0 and (old == 1 and "You already have this song" or "You already have all of these songs") or "Added " .. count(new, "song") .. (old > 0 and ", and left out " .. count(old, "copy", "copies") or ""))
   if new > 0 and new <= 30 then refresh() pick(found[1]) S.show = true end
 end
 local function read_file(path) local f = io.open(path, "rb") if not f then return nil end local t = f:read("a") f:close() return t end
@@ -164,13 +164,17 @@ end
 local function sets_tempo() if S.set_tempo ~= nil then return S.set_tempo end return S.alone end
 local function load()
   local song, p = S.song, played()
-  local from = place_from()
+  local from, _, before = place_from()
   local want = { chords = on("chords", true), bass = on("bass", true), drums = on("drums", true) }
   local problem
+  if not before then S.key_before = K.read(project) or false end
   B.place(project, song, p, { from = from, tempo = sets_tempo() and S.tempo or nil, regions = on("regions", true), by = S.by, choruses = S.choruses, also = function()
     if p.key then K.write(project, p.key) end
     problem = A.set(project, song, p, from, want)
   end })
+  S.keys[project] = S.keys[project] or {}
+  S.keys[project][song.id .. " " .. S.by] = p.key
+  S.known = song.id .. " " .. S.by
   local m = of(song)
   m.count, m.last, m.by, m.tempo, m.choruses = (m.count or 0) + 1, os.time(), S.by ~= 0 and S.by or nil, S.tempo ~= B.tempo_of(song) and S.tempo or nil, S.choruses
   choose("choruses", S.choruses)
@@ -182,10 +186,18 @@ end
 local function toggle_play() r.Main_OnCommandEx(40044, 0, project) end
 local function look() -- at the project, when it has changed
   local now = r.EnumProjects(-1)
-  if now ~= project then project, S.seen, S.set_tempo, S.where = now, nil, nil, nil end
+  if now ~= project then project, S.seen, S.set_tempo, S.where, S.known, S.key_before = now, nil, nil, nil, nil, nil end
   local changed = r.GetProjectStateChangeCount(project)
   if changed == S.seen then return end
   S.seen, S.placed, S.alone = changed, B.placed(project), B.alone(project)
+  local is = S.placed and S.placed.id .. " " .. S.placed.by or ""
+  if S.known and S.known ~= is then -- an undo or redo, which leaves the project's key as it is
+    local key = S.placed and (S.keys[project] or {})[is]
+    if not S.placed and S.key_before ~= nil then key = S.key_before end
+    if key then K.write(project, key) elseif key == false then K.clear(project) end
+    S.seen = r.GetProjectStateChangeCount(project)
+  end
+  S.known = is
   S.in_song = nil
   if S.placed then
     for _, s in ipairs(songs) do if s.id == S.placed.id then S.in_song = s break end end
@@ -251,7 +263,7 @@ end
 
 -- -------------------------------------------------------------- the list ---
 
-local ORDERS = { { "name", "By name" }, { "new", "Newest" }, { "used", "Last loaded" } }
+local ORDERS = { { "name", "Title" }, { "new", "Newest" }, { "used", "Recent" } }
 local function list_row(s, n, y, w)
   ImGui.SetNextItemAllowOverlap(ctx)
   local clicked = area("row" .. n, 6, y, w - 12, ROW - 2)
@@ -279,7 +291,7 @@ local function browser(x, y, w, h)
   local gap, bw = 6, (w - 24 - 18) / 4
   local function dropdown(id, n, none, value, list, change, shown)
     menu_button(id, x + 12 + n * (bw + gap), y + 52, bw, shown or value or none, nil, function()
-      entry(none, function() change(nil) end, value == nil)
+      entry("Any " .. none:lower(), function() change(nil) end, value == nil)
       ImGui.Separator(ctx)
       if ImGui.BeginChild(ctx, id .. "list", 210, min(340, max(1, #list) * 23 + 4)) then
         for _, one in ipairs(list) do if ImGui.Selectable(ctx, one[1] .. "  (" .. one[2] .. ")", value == one[1]) then later(function() change(one[1]) end) S.close_menu = true end end
@@ -288,9 +300,9 @@ local function browser(x, y, w, h)
       if S.close_menu then S.close_menu = nil ImGui.CloseCurrentPopup(ctx) end
     end, value and "accent" or nil)
   end
-  dropdown("style", 0, "Any style", S.style, S.styles, function(v) S.style = v end)
-  dropdown("key", 1, "Any key", S.key, S.keys, function(v) S.key = v end)
-  menu_button("only", x + 12 + 2 * (bw + gap), y + 52, bw, S.only and "Favourites" or S.list_name or "All songs", nil, function()
+  dropdown("style", 0, "Style", S.style, S.styles, function(v) S.style = v end)
+  dropdown("key", 1, "Key", S.key, S.keys, function(v) S.key = v end)
+  menu_button("only", x + 12 + 2 * (bw + gap), y + 52, bw, S.only and "Favourites" or S.list_name or "All", nil, function()
     entry("All songs", function() S.only, S.list_name = nil, nil end, not S.only and not S.list_name)
     entry("Favourites", function() S.only, S.list_name = true, nil end, S.only)
     if #S.lists > 0 then ImGui.Separator(ctx) ImGui.TextDisabled(ctx, "Playlists") end
@@ -469,7 +481,7 @@ local function options(x, y, w, h)
   local cx, cy = x + 14, y + 14
   local key = p.key
   if button("down", cx, cy, 26, 26, "-", nil, "Down a semitone", key ~= nil) then move_by(S.by - 1) end
-  menu_button("keymenu", cx + 30, cy, 104, key and H.scale_name(key):gsub(" major", ""):gsub(" natural", "") or "No key", "The key to load it in. Its own key is " .. (s.key ~= "" and s.key or "not known") .. ".", function()
+  menu_button("keymenu", cx + 30, cy, 104, key and H.scale_name(key) or "No key", "The key to load it in. Its own key is " .. (s.key ~= "" and s.key or "not known") .. ".", function()
     for n = -5, 6 do
       local k = B.moved_key(s, n)
       if k then entry(H.scale_name(k) .. (n == 0 and "  (its own)" or ("  (%+d)"):format(n)), function() move_by(n) end, n == S.by) end
@@ -497,7 +509,7 @@ local function options(x, y, w, h)
     if button(name, bx, cy, width, 26, text, value and "accent" or nil, help, enabled) then change(not value) end
     bx = bx + width + 6
   end
-  switch("settempo", "Tempo and time", 98, "Sets the project's tempo and time signature" .. (S.alone and "." or ".\nOff to begin with, because this project has other things in it, which could move."), sets_tempo(), function(v) S.set_tempo = v end)
+  switch("settempo", "Tempo and time", 120, "Sets the project's tempo and time signature" .. (S.alone and "." or ".\nOff to begin with, because this project has other things in it, which could move."), sets_tempo(), function(v) S.set_tempo = v end)
   switch("regions", "Regions", 62, "Makes a region for each section", on("regions", true), function(v) choose("regions", v) end)
   bx = bx + 8
   label(bx, cy + 6, "Players", F.small, C.muted) bx = bx + U.measure("Players", F.small) + 8
@@ -516,27 +528,31 @@ local function options(x, y, w, h)
   local yours, notes = B.in_the_way(project, from, from + p.to), {}
   if before then local old = S.in_song notes[1] = old and "Takes the place of " .. (old == s and "the one there now" or old.title) or "Takes the place of the last song" end
   if yours > 0 then notes[#notes + 1] = (before and "and replaces " or "Replaces ") .. yours .. (yours == 1 and " chord or scale of yours" or " chords and scales of yours") end
-  label(cx + 142, cy + 8, table.concat(notes, ", "), F.small, yours > 0 and C.warning or C.muted, w - 28 - 142 - 196)
+  if #notes > 0 then
+    local said = table.concat(notes, ", ")
+    area("notes", cx + 142, cy, w - 28 - 142 - 200, 30) tip(said .. ".")
+    label(cx + 142, cy + 8, said, F.small, yours > 0 and C.warning or C.muted, w - 28 - 142 - 200)
+  end
   if button("play", x + w - 14 - 190, cy, 62, 30, r.GetPlayStateEx(project) & 1 == 1 and "Stop" or "Play", nil, "Plays the project (Space)") then later(toggle_play) end
   if button("load", x + w - 14 - 120, cy, 120, 30, "Load", "accent", "Puts the song in the project, as one undo step (Enter)") then later(load) end
 end
 
 local function no_songs(w, h)
   box(14, 72, w - 28, h - 86, C.panel, C.border)
-  local x, y = w / 2 - 250, max(96, h / 2 - 150)
-  label(x, y, "No songs yet", F.title, C.text, 500, "centre")
-  label(x, y + 32, "The library reads songs from iReal Pro, where people share the chords of most standards.", F.body, C.muted, 500, "centre")
+  local x, y = w / 2 - 330, max(96, h / 2 - 150)
+  label(x, y, "No songs yet", F.title, C.text, 660, "centre")
+  label(x, y + 32, "The library reads songs from iReal Pro, where people share the chords of most standards.", F.body, C.muted, 660, "centre")
   local steps = { { "1", "Find a page or a playlist with iReal Pro songs, such as on their forum." }, { "2", "Copy the page's address, or its irealb:// links. Or save the page as a file." }, { "3", "Press Paste below, choose the file, or drop it here." } }
   for i, s in ipairs(steps) do
     local sy = y + 50 + i * 32
-    dot(x + 34, sy + 8, 11, C.accent_dark) label(x + 23, sy, s[1], F.bold, C.accent, 22, "centre")
-    label(x + 58, sy, s[2], F.body, C.text, 440)
+    dot(x + 56, sy + 8, 11, C.accent_dark) label(x + 45, sy, s[1], F.bold, C.accent, 22, "centre")
+    label(x + 80, sy, s[2], F.body, C.text, 590)
   end
   local by = y + 196
-  if button("paste", x + 30, by, 140, 34, "Paste", "accent", "Reads the links or the address that you copied") then later(paste) end
-  if button("file", x + 180, by, 140, 34, "Choose a file...") then later(choose_file) end
-  if button("forum", x + 330, by, 140, 34, "Open the forum", nil, FORUM) then later(open_forum) end
-  label(x, by + 50, "Songs stay on this computer.", F.small, C.dim, 500, "centre")
+  if button("paste", x + 110, by, 140, 34, "Paste", "accent", "Reads the links or the address that you copied") then later(paste) end
+  if button("file", x + 260, by, 140, 34, "Choose a file...") then later(choose_file) end
+  if button("forum", x + 410, by, 140, 34, "Open the forum", nil, FORUM) then later(open_forum) end
+  label(x, by + 50, "Songs stay on this computer.", F.small, C.dim, 660, "centre")
   ImGui.SetCursorScreenPos(ctx, U.screen(14, 72)) ImGui.Dummy(ctx, w - 28, h - 86)
   if ImGui.BeginDragDropTarget(ctx) then
     local ok, n = ImGui.AcceptDragDropPayloadFiles(ctx)

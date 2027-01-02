@@ -1,6 +1,6 @@
 -- @description Chords and Scales: one chord and scale track for the song, which Note FX, Chord Pads and Rhythm Patterns follow
 -- @author Graham
--- @version 0.2
+-- @version 0.3
 -- @about
 --   Requires ReaImGui 0.9 or newer.
 --   Shows and edits the song's chords and scales by bars, finds chords in MIDI items, and suggests scales from the chords.
@@ -473,7 +473,7 @@ local function no_detail(x, y, w, h)
   box(x, y, w, h, C.panel, C.border)
   local empty = #song.chords + #song.scales == 0
   local steps = empty and {
-    { "Chords", "Click in the timeline and type them, or select MIDI items and press Chords from items." },
+    { "Chords", "Click in the timeline and type them, press Songs for an existing song, or select MIDI items and press Chords from items." },
     { "Scales", "Press Scales from chords, or click in the lower row. Between scales, the project's key counts." },
     { "Follow", "Note FX and Chord Pads follow on their own. In Rhythm Patterns, choose Follows the Chords track." },
   } or {
@@ -517,6 +517,12 @@ local function window(w, h)
   local shown = Song.shown(project)
   menu_button("more", place(74), 15, 74, "More", nil, more_menu)
   if button("show", place(98), 15, 98, 28, shown and "Hide tracks" or "Show tracks", nil, "The two tracks in REAPER. Hidden, they work just the same.", shown ~= nil) then later(function() Song.show(project, not shown) end) end
+  if button("songs", place(66), 15, 66, 28, "Songs", nil, "Opens the Song Library, to load the chords of an existing song") then
+    later(function()
+      local command = r.file_exists(dir .. "Song_Library.lua") and r.AddRemoveReaScript(true, 0, dir .. "Song_Library.lua", true) or 0
+      if command > 0 then r.Main_OnCommand(command, 0) else say("The Song Library isn't installed", true) end
+    end)
+  end
   local k = home()
   menu_button("home", place(172), 15, 172, k and "Key: " .. H.scale_name(k) or "Choose a key", "The project's key. It counts wherever there is no scale.", home_menu)
   if button("find", 14, 70, 150, 28, "Chords from items", nil, "Finds the chords in the selected MIDI items") then later(find_chords) end

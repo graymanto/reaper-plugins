@@ -12,12 +12,13 @@ running() { pgrep -x REAPER >/dev/null; }
 # in_reaper <wrapper> <seconds>: runs a Lua file in REAPER and waits for the line DONE in result.txt
 # REAPER can lose a script that arrives while it is busy. So the file removes "waiting" when it starts, and is sent again if it hasn't.
 in_reaper() {
+  local sent="$OUT/sent-$(basename "$1")" # a name of its own: running the same file again closes a window it opened
   rm -f "$OUT/result.txt"
   running || { open -a REAPER; sleep 7; }
-  { echo 'if not os.remove([['"$OUT"'/waiting]]) then return end'; cat "$1"; } > "$OUT/sent.lua"; : > "$OUT/waiting"
-  "$REAPER" -nonewinst "$OUT/sent.lua" >/dev/null 2>&1 &
+  { echo 'if not os.remove([['"$OUT"'/waiting]]) then return end'; cat "$1"; } > "$sent"; : > "$OUT/waiting"
+  "$REAPER" -nonewinst "$sent" >/dev/null 2>&1 &
   for _ in $(seq 30); do [ -f "$OUT/waiting" ] || break; sleep .2; done
-  [ -f "$OUT/waiting" ] && { "$REAPER" -nonewinst "$OUT/sent.lua" >/dev/null 2>&1 & }
+  [ -f "$OUT/waiting" ] && { "$REAPER" -nonewinst "$sent" >/dev/null 2>&1 & }
   await "$2"
 }
 await() {
