@@ -6,7 +6,7 @@ REAPER 7 quietly remembers the MIDI that comes in. Capture MIDI reads that memor
 
 ## Install
 
-Copy `Capture_MIDI.lua`, `Capture_MIDI_Quick.lua`, `Capture_lib.lua` and `Suite_ui.lua` from `Scripts/Grayman` into one folder in REAPER's `Scripts` folder, and load the first two in the Actions window. The window needs ReaImGui 0.9 or newer, which you can install with ReaPack. The quick action doesn't.
+Copy `Capture_MIDI.lua`, `Capture_MIDI_Quick.lua`, `Capture_lib.lua`, `Suite_ui.lua` and `Toggle_lib.lua` from `Scripts/Grayman` into one folder in REAPER's `Scripts` folder, and load the first two in the Actions window. The window needs ReaImGui 0.9 or newer, which you can install with ReaPack. The quick action doesn't.
 
 ## Two ways to use it
 

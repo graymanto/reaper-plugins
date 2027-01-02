@@ -14,6 +14,7 @@
 --   Song_lib.lua
 --   Harmony_lib.lua
 --   Suite_ui.lua
+--   Toggle_lib.lua
 
 local r = reaper
 local TITLE = "MIDI Library"
@@ -27,7 +28,6 @@ local K = dofile(dir .. "Key_lib.lua")
 local ImGui, ctx, C, F = U.ImGui, U.ctx, U.C, U.F
 local alpha, box, label, button, area, tip, line = U.alpha, U.box, U.label, U.button, U.area, U.tip, U.line
 ImGui.SetConfigVar(ctx, ImGui.ConfigVar_Flags, ImGui.ConfigFlags_DockingEnable)
-r.set_action_options(1 | 4) -- running it again closes it, and the action shows as on
 
 local SIDE, DETAIL, ROW, NODE = 236, 206, 46, 25
 local INK = { chords = C.accent, bass = C.blue, melody = C.warning, arp = 0xB79CF2FF, drums = C.mute, song = C.muted }
@@ -987,7 +987,6 @@ end
 r.atexit(function()
   P.stop()
   P.remove_previews()
-  r.set_action_options(8)
 end)
 
 local function loop()

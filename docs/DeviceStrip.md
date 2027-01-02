@@ -6,7 +6,7 @@ It needs ReaImGui 0.9 or newer, which you can install with ReaPack.
 
 ## Install
 
-Copy `Device_Strip.lua`, `Device_lib.lua`, `Remote_lib.lua` and `Suite_ui.lua` from `Scripts/Grayman` into one folder in REAPER's `Scripts` folder. Load `Device_Strip.lua` in the Actions window and run it. Run it again to close it. A toolbar button or key is handy for this.
+Copy `Device_Strip.lua`, `Device_lib.lua`, `Remote_lib.lua`, `Suite_ui.lua` and `Toggle_lib.lua` from `Scripts/Grayman` into one folder in REAPER's `Scripts` folder. Load `Device_Strip.lua` in the Actions window and run it. Run it again to close it. A toolbar button or key is handy for this.
 
 **Dock** puts it in the docker at the bottom of REAPER, and it stays there next time. Make the docker about 240 pixels high or more for two full rows of controls.
 

@@ -1,10 +1,10 @@
-# Chords and Scales v0.2
+# Chords and Scales v0.3
 
 One chord track and one scale track for the whole song. [Note FX](../compiled/NoteFX/README.md), [Chord Pads](../compiled/ChordPads/README.md), [Rhythm Patterns](../compiled/RhythmPatterns/README.md) and `Key_Sync.lua` all follow them, so when the song changes key, every part goes with it.
 
 ## Install
 
-Copy these from `Scripts/Grayman` into one folder in REAPER's `Scripts` folder: `Chords_and_Scales.lua`, `Song_lib.lua`, `Harmony_lib.lua`, `Key_lib.lua`, `MIDI_lib.lua` and `Suite_ui.lua`. Load `Chords_and_Scales.lua` in the Actions window. It needs ReaImGui 0.9 or newer, from ReaPack.
+Copy these from `Scripts/Grayman` into one folder in REAPER's `Scripts` folder: `Chords_and_Scales.lua`, `Song_lib.lua`, `Harmony_lib.lua`, `Key_lib.lua`, `MIDI_lib.lua`, `Suite_ui.lua` and `Toggle_lib.lua`. Load `Chords_and_Scales.lua` in the Actions window. It needs ReaImGui 0.9 or newer, from ReaPack.
 
 The plugins need to be at least Note FX 0.3.1, Chord Pads 0.3 and Rhythm Patterns 0.3.1. Older ones ignore most of the chords that were added in 0.2, such as `G7#11`.
 
@@ -16,7 +16,7 @@ The plugins need to be at least Note FX 0.3.1, Chord Pads 0.3 and Rhythm Pattern
 4. Put Note FX on a track and switch **Scale** on. Its notes now follow the scales.
 5. Put Rhythm Patterns on another and choose **Follows the Chords track**. It plays the chords by itself.
 
-If you already have the chords as MIDI, select the items and click **Chords from items** instead of the first two steps.
+If you already have the chords as MIDI, select the items and click **Chords from items** instead of the first two steps. For an existing song, click **Songs**, which opens the [Song Library](SongLibrary.md).
 
 ## The window
 
@@ -27,13 +27,16 @@ If you already have the chords as MIDI, select the items and click **Chords from
 | Change a chord | Choose its root, kind and bass note, type a name, or click one of the suggestions |
 | Play from there, mute or remove | Right-click |
 | Move the edit cursor | Click the bar numbers |
-| Move along, or zoom | Scroll, or hold Cmd (Ctrl on Windows) and scroll |
+| Select a part of the song | Click a region, or drag along the bar numbers. Shift-click adds more |
+| Zoom in on it, or back out | **Fit selection**, which then becomes **Fit all**. F does the same, and so does double-clicking a region |
+| Play a part over and over | Right-click the region or the bar numbers |
+| Move along, or zoom by hand | Scroll, or hold Cmd (Ctrl on Windows) and scroll |
 | Next or previous | Left and Right |
 | Type a chord | Enter |
 | Remove | Delete |
 | Play or stop | Space |
 
-Everything can be undone.
+A long song opens on the part where the edit cursor is. Everything can be undone.
 
 An **amber** chord has notes outside its scale. Point at it to see which. That isn't a mistake: an E7 in A minor is meant to.
 

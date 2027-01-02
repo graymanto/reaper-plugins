@@ -17,6 +17,7 @@ It looks at effects on tracks, inputs, items, the master and monitoring, and ins
    - [Modulation_Inspector.lua](../Scripts/Grayman/Modulation_Inspector.lua)
    - [Modulation_lib.lua](../Scripts/Grayman/Modulation_lib.lua)
    - [Suite_ui.lua](../Scripts/Grayman/Suite_ui.lua)
+   - [Toggle_lib.lua](../Scripts/Grayman/Toggle_lib.lua)
 3. Choose **Actions → Show action list**, then **New action → Load ReaScript…**, and load `Modulation_Inspector.lua`. The other two aren't actions, but must sit beside it.
 4. It needs **ReaImGui 0.9 or newer**, from ReaPack.
 

@@ -57,9 +57,10 @@ local SHARPS = { [0] = "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#
 local FLATS = { [0] = "C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B" }
 local COMMON = { [0] = "C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B" }
 local SHARP_KEYS = { [7] = true, [2] = true, [9] = true, [4] = true, [11] = true, [6] = true }
--- C# or Db: what the key uses, or the commoner one
+-- C# or Db: what the key uses, or the commoner one. key.flats = true asks for flats, where a key can have either.
 function H.spell(note, key)
   note = note % 12
+  if key and key.flats then return FLATS[note] end
   if not key or key.mask == 0xfff then return COMMON[note] end
   local r = key.root
   local function has(n) return H.has(key, r + n) end
@@ -130,6 +131,16 @@ function H.spell_in(chord, note, key)
   if key and H.has(key, note) then return H.spell(note, key) end
   if (note - chord.root) % 12 == 1 then return FLATS[note % 12] end -- a flat ninth
   return H.spell(note, { root = chord.root, mask = chord.mask & 0x18 == 0x08 and 0x5ad or 0xab5 })
+end
+
+-- What a note is to a chord: "1", "b3", "5", "b7", "9", "#11"
+function H.step(chord, note)
+  local n, mask = (note - chord.root) % 12, chord.mask
+  local function has(k) return mask >> k & 1 == 1 end
+  if n == 3 then return has(4) and "#9" or "b3" elseif n == 5 then return (has(3) or has(4)) and "11" or "4"
+  elseif n == 6 then return has(6) and not has(7) and "b5" or "#11" elseif n == 8 then return has(8) and not has(7) and "#5" or "b13"
+  elseif n == 9 then return chord.name == "dim7" and "bb7" or not (has(10) or has(11)) and "6" or "13" end
+  return ({ [0] = "1", "b9", "9", [4] = "3", [7] = "5", [10] = "b7", [11] = "7" })[n]
 end
 
 -- ------------------------------------------------------------- suggestions ---
@@ -225,6 +236,25 @@ function H.divide(chords, home)
     at = stop + 1
   end
   return out
+end
+
+-- A scale for one chord, as a jazz player would choose it: the key's own notes if the chord is made of them, or else what goes with that kind of chord.
+-- An altered chord gets the melodic minor a semitone above it, which has the same notes as its altered scale.
+local GOES = { -- semitones up, scale
+  ["7#11"] = { 7, "melodic minor" }, ["9#11"] = { 7, "melodic minor" }, ["13#11"] = { 7, "melodic minor" }, ["7alt"] = { 1, "melodic minor" }, ["7#5#9"] = { 1, "melodic minor" }, ["7b5b9"] = { 1, "melodic minor" },
+  ["7b9"] = { 0, "phrygian dominant" }, ["7b13"] = { 0, "phrygian dominant" }, ["7#5b9"] = { 0, "phrygian dominant" }, ["13b9"] = { 1, "diminished" }, ["7#9"] = { 1, "diminished" }, ["7b5"] = { 0, "whole tone" }, ["7#5"] = { 0, "whole tone" }, ["9#5"] = { 0, "whole tone" }, aug = { 0, "whole tone" },
+  ["m7b5"] = { 0, "locrian" }, ["m9b5"] = { 3, "melodic minor" }, dim = { 0, "diminished" }, dim7 = { 0, "diminished" }, mMaj7 = { 0, "melodic minor" }, mMaj9 = { 0, "melodic minor" }, m6 = { 0, "melodic minor" }, ["m6/9"] = { 0, "melodic minor" },
+  ["maj7#5"] = { 9, "melodic minor" }, ["7b9sus4"] = { 10, "melodic minor" } }
+function H.scale_for(c, key)
+  local own = key and H.notes(key)
+  if own and bits(own) == 7 and H.notes(c) & ~own == 0 then
+    local mask = ((own >> c.root) | (own << (12 - c.root))) & 0xfff
+    for _, s in ipairs(H.SCALES) do if s[2] == mask then return { root = c.root, mask = mask } end end
+    return key
+  end
+  local g = GOES[c.name]
+  if g then return { root = (c.root + g[1]) % 12, mask = NAMED[g[2]:gsub(" ", "")] } end
+  return { root = c.root, mask = c.mask & 0x18 == 0x08 and 0x6ad or c.mask & 0x400 ~= 0 and 0x6b5 or c.mask & 0x40 ~= 0 and 0xad5 or c.mask & 0x10 ~= 0 and c.mask & 0x800 ~= 0 and 0xad5 or c.mask & 0x10 ~= 0 and 0xab5 or 0x6b5 }
 end
 
 -- The chord on a step of the scale (0 for the first), by taking every second note. nil for a scale that makes none.

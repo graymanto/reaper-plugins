@@ -12,7 +12,8 @@ Read [docs/Development.md](docs/Development.md) before building or changing anyt
 4. Measure how REAPER behaves before designing around it. Write what you learn in `docs/Development.md`.
 5. Test the logic by itself, then the real thing in REAPER, and look at pictures of every window state.
 6. Update the guide, the table in `README.md`, and `ROADMAP.md`. Link the guide there when an item ships, and bump the version.
-7. Install it in REAPER, commit on the branch, and say what was and wasn't tested. The user tries it, then asks for the merge. Merge and push only when asked.
+7. Add a line to `tests/tools/menu.txt` for each new window or action, but not for effects plugins, and run `menu.sh`. It puts them in the Extensions > User menu and on the User toolbars.
+8. Install it in REAPER, commit on the branch, and say what was and wasn't tested. The user tries it, then asks for the merge. Merge and push only when asked.
 
 ## What good looks like
 
@@ -36,6 +37,7 @@ Read [docs/Development.md](docs/Development.md) before building or changing anyt
 tests/tools/test.sh [Envelope ...]       # the Lua tests, by themselves and in REAPER
 tests/tools/build.sh [RackManager ...]   # builds VST3s and runs their tests
 tests/tools/install.sh [RackManager ...] # copies scripts to REAPER, and the named VST3s, which restarts it
+tests/tools/menu.sh [--check]            # fills the User menu and toolbars from menu.txt, which restarts REAPER
 tests/tools/run.sh [--tab] file.lua      # runs Lua in REAPER and prints what it says
 tests/tools/window.sh open|do|close      # drives a ReaImGui window with a simulated mouse
 ```

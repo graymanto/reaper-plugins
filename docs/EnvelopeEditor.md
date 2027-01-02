@@ -4,7 +4,7 @@ One window for drawing any envelope of any track: volume, pan, mute, sends and e
 
 ## Install
 
-Copy `Envelope_Editor.lua`, `Envelope_curve.lua`, `Envelope_lib.lua` and `Suite_ui.lua` from `Scripts/Grayman` into one folder in REAPER's `Scripts` folder, and load `Envelope_Editor.lua` in the Actions window. It needs ReaImGui 0.9 or newer, which you can install with ReaPack. Give it a key: the same key closes it again.
+Copy `Envelope_Editor.lua`, `Envelope_curve.lua`, `Envelope_lib.lua`, `Suite_ui.lua` and `Toggle_lib.lua` from `Scripts/Grayman` into one folder in REAPER's `Scripts` folder, and load `Envelope_Editor.lua` in the Actions window. It needs ReaImGui 0.9 or newer, which you can install with ReaPack. Give it a key: the same key closes it again.
 
 ## Choosing an envelope
 

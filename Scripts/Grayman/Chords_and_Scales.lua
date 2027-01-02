@@ -1,6 +1,6 @@
 -- @description Chords and Scales: one chord and scale track for the song, which Note FX, Chord Pads and Rhythm Patterns follow
 -- @author Graham
--- @version 0.2
+-- @version 0.3
 -- @about
 --   Requires ReaImGui 0.9 or newer.
 --   Shows and edits the song's chords and scales by bars, finds chords in MIDI items, and suggests scales from the chords.
@@ -10,6 +10,7 @@
 --   Key_lib.lua
 --   MIDI_lib.lua
 --   Suite_ui.lua
+--   Toggle_lib.lua
 
 local r = reaper
 local TITLE = "Chords and Scales"
@@ -24,9 +25,8 @@ local ImGui, ctx, C, F = U.ImGui, U.ctx, U.C, U.F
 local alpha, box, label, button, area, tip, line = U.alpha, U.box, U.label, U.button, U.area, U.tip, U.line
 local floor, max, min, abs = math.floor, math.max, math.min, math.abs
 ImGui.SetConfigVar(ctx, ImGui.ConfigVar_Flags, ImGui.ConfigFlags_DockingEnable)
-r.set_action_options(1 | 4) -- running it again closes it, and the action shows as on
 
-local GUTTER, RULER, HEIGHT = 74, 24, { chords = 54, scales = 40 }
+local GUTTER, RULER, REGIONS, HEIGHT = 74, 24, 22, { chords = 54, scales = 40 }
 local INK, FILL = { chords = C.accent, scales = C.blue }, { chords = C.accent_dark, scales = 0x24384EFF }
 local SHORT = { ["harmonic minor"] = "Harm. minor", ["melodic minor"] = "Mel. minor", ["major pentatonic"] = "Major pent.", ["minor pentatonic"] = "Minor pent.", ["phrygian dominant"] = "Phryg. dom." }
 local S = { left = 0, zoom = 26, said = 0, frame = 0 } -- left: the beat at the left edge. zoom: pixels to a beat
@@ -131,7 +131,30 @@ local function fit()
   for _, lane in ipairs(Song.LANES) do for _, p in ipairs(song[lane]) do first, last = min(first, p.from), max(last, p.to) end end
   if last == 0 then first, last = 0, 64 end
   first = Song.bars(project, first + .01, first + .02)[1].from
-  S.zoom = max(3, min(90, (S.wide or 800) / (last - first + 4))) S.left = first
+  S.zoom = max(1.5, min(90, (S.wide or 800) / (last - first + 4))) S.left = first
+end
+-- So that a stretch of the song fills the window
+local function show(from, to) S.zoom = max(1.5, min(90, (S.wide or 800) / max(1, to - from + .5))) S.left = max(0, from - .2) S.follow = nil end
+local function in_view(from, to) return abs(S.left - max(0, from - .2)) < .01 and abs(S.zoom - max(1.5, min(90, (S.wide or 800) / max(1, to - from + .5)))) < .01 end
+-- A long song opens on the part where the edit cursor is, big enough to read
+local function first_view()
+  fit()
+  local last = 0
+  for _, lane in ipairs(Song.LANES) do for _, p in ipairs(song[lane]) do last = max(last, p.to) end end
+  if last <= S.left + 100 then return end
+  local at = min(Song.cursor(project), last - 1)
+  local from = Song.bars(project, at + .01, at + .02)[1].from
+  for _, g in ipairs(Song.regions(project)) do if g.from <= at + 1e-3 and g.to > at + 1e-3 and g.to - g.from <= 72 and g.to - g.from >= 12 then show(g.from, g.to) return end end
+  show(from, from + 64)
+end
+local function fit_button()
+  local s = S.sel
+  if s and not in_view(s.from, s.to) then show(s.from, s.to) else fit() end
+end
+local function loop_it(from, to)
+  r.GetSet_LoopTimeRange2(project, true, true, r.TimeMap2_QNToTime(project, from), r.TimeMap2_QNToTime(project, to), false)
+  r.GetSetRepeatEx(project, 1)
+  if r.GetPlayStateEx(project) & 1 == 0 then r.SetEditCurPos2(project, r.TimeMap2_QNToTime(project, from), false, true) r.OnPlayButtonEx(project) end
 end
 local function find_chords()
   local found, why = Song.chords_in_items(project, M)
@@ -177,6 +200,15 @@ local function popup(id, contents)
   ImGui.PopStyleVar(ctx, 2)
 end
 local function entry(text, action, ticked, enabled) if ImGui.MenuItem(ctx, text, nil, ticked or false, enabled ~= false) then later(action) end end
+local function stretch_menu()
+  local s = S.sel
+  if not s then ImGui.CloseCurrentPopup(ctx) return end
+  ImGui.TextDisabled(ctx, s.name or count_bars(s.from, s.to))
+  entry("Zoom to it", function() show(s.from, s.to) end)
+  entry("Play it over and over", function() loop_it(s.from, s.to) end)
+  entry("Stop repeating", function() r.GetSetRepeatEx(project, 0) r.GetSet_LoopTimeRange2(project, true, true, 0, 0, false) end, false, r.GetSetRepeatEx(project, -1) == 1)
+  entry("Nothing selected", function() S.sel = nil end)
+end
 local function menu_button(id, x, y, w, text, help, contents)
   if button(id, x, y, w, 28, "", nil, help) then ImGui.OpenPopup(ctx, id .. "menu") end
   label(x + 10, y + 7, text, F.small, C.text, w - 30)
@@ -245,14 +277,16 @@ local function draw_part(p, x1, x2, y, h, picked, over)
   return problem
 end
 local function timeline(x, y, w)
-  local h = RULER + HEIGHT.chords + HEIGHT.scales + 22
+  local regions = Song.regions(project)
+  local strip = #regions > 0 and REGIONS or 0
+  local h = RULER + strip + HEIGHT.chords + HEIGHT.scales + 22
   box(x, y, w, h, C.panel, C.border)
   S.wide = w - GUTTER - 8
   local playing = r.GetPlayStateEx(project) & 1 == 1
   local play = playing and r.TimeMap2_timeToQN(project, r.GetPlayPositionEx(project))
   U.child("timeline", x + 1, y + 1, w - 2, h - 2, function()
     local right = w - 8
-    if play and not S.drag and S.follow ~= false then -- turns the page
+    if play and not S.drag and not S.sweep and S.follow ~= false then -- turns the page
       local at = (play - S.left) * S.zoom
       if at < 0 or at > S.wide then S.left = max(0, play - 2) end
     end
@@ -262,7 +296,7 @@ local function timeline(x, y, w)
     local mx, my = ImGui.GetMousePos(ctx)
     mx, my = mx - screen_x, my - screen_y
     local under = S.left + (mx - GUTTER) / S.zoom
-    local tops = { chords = RULER + 4, scales = RULER + 4 + HEIGHT.chords + 6 }
+    local tops = { chords = RULER + strip + 4, scales = RULER + strip + 4 + HEIGHT.chords + 6 }
     for _, lane in ipairs(Song.LANES) do box(GUTTER, tops[lane], S.wide, HEIGHT[lane], C.well, nil, 4) end
     ImGui.PushClipRect(ctx, screen_x + GUTTER, screen_y, screen_x + right, screen_y + h, true)
     -- The ruler: a number where there is room for it
@@ -275,6 +309,22 @@ local function timeline(x, y, w)
         label(at + 4, 5, tostring(b.number), F.small, C.dim)
       end
       if every == 1 and S.zoom >= 14 then for beat = b.from + 4 / b.bottom, b.to - .01, 4 / b.bottom do line(px(beat), RULER, px(beat), RULER + 3, C.border, 1) end end
+    end
+    local over_region
+    for _, g in ipairs(regions) do
+      local a, b = max(px(g.from), GUTTER), min(px(g.to), right)
+      if b - a > 2 then
+        local over = mx >= a and mx < b and my >= RULER and my < RULER + strip and ImGui.IsWindowHovered(ctx)
+        if over then over_region = g end
+        local is = S.sel and abs(S.sel.from - g.from) + abs(S.sel.to - g.to) < .01
+        box(a + 1, RULER + 1, b - a - 2, strip - 4, alpha(g.colour or C.dim, (is or over) and .55 or .32), is and C.text or alpha(g.colour or C.dim, .7), 3)
+        if b - a > 20 then label(a + 7, RULER + 3, g.name, F.small, C.text, b - a - 12) end
+      end
+    end
+    if S.sel then
+      local a, b = px(S.sel.from), px(S.sel.to)
+      box(a, 0, b - a, RULER - 2, alpha(C.accent, .18), alpha(C.accent, .7), 2)
+      for _, at in ipairs { a, b } do line(at, RULER, at, tops.scales + HEIGHT.scales, alpha(C.accent, .45), 1) end
     end
     -- Input first, over the whole of it. What is under the mouse decides.
     ImGui.SetCursorScreenPos(ctx, screen_x + GUTTER, screen_y)
@@ -293,11 +343,38 @@ local function timeline(x, y, w)
     end
     if edge or S.drag and S.drag.how ~= "move" and S.drag.far then ImGui.SetMouseCursor(ctx, ImGui.MouseCursor_ResizeEW) end
     if ImGui.IsItemClicked(ctx, ImGui.MouseButton_Left) then
+      local shift = ImGui.IsKeyDown(ctx, ImGui.Mod_Shift) and S.sel
       if my < RULER then
-        r.SetEditCurPos2(project, r.TimeMap2_QNToTime(project, max(0, snap(under, S.bars))), false, true)
+        local b = Song.bars(project, max(0, under), max(0, under) + .01)[1]
+        if shift then S.sweep = { from = min(S.sel.from, b.from), to = max(S.sel.to, b.to), x = mx, far = true }
+        else S.sweep = { from = b.from, to = b.to, x = mx, click = max(0, snap(under, S.bars)) } end
+      elseif over_region then
+        if shift then S.sel = { from = min(S.sel.from, over_region.from), to = max(S.sel.to, over_region.to) }
+        else S.sel = { from = over_region.from, to = over_region.to, name = over_region.name } end
       elseif over then pick(over) S.drag = { item = over.item, lane = over.lane, how = edge or "move", x = mx, by = 0 }
       elseif over_lane then local lane, place = over_lane, max(0, under) later(function() add_here(lane, place) end) end
-    elseif ImGui.IsItemClicked(ctx, ImGui.MouseButton_Right) and over then pick(over) ImGui.OpenPopup(ctx, "part menu") end
+    elseif ImGui.IsItemClicked(ctx, ImGui.MouseButton_Right) then
+      if over then pick(over) ImGui.OpenPopup(ctx, "part menu")
+      elseif my < RULER + strip then
+        if over_region then S.sel = { from = over_region.from, to = over_region.to, name = over_region.name } end
+        if S.sel then ImGui.OpenPopup(ctx, "stretch menu") end
+      end
+    end
+    if hovered and over_region and ImGui.IsMouseDoubleClicked(ctx, 0) then show(over_region.from, over_region.to) end
+    popup("stretch menu", stretch_menu)
+    if S.sweep then -- bars are selected whole
+      local s = S.sweep
+      s.far = s.far or abs(mx - s.x) > 4
+      if s.far then
+        local b = Song.bars(project, max(0, under), max(0, under) + .01)[1]
+        if b then S.sel = { from = min(s.from, b.from), to = max(s.to, b.to) } end
+        if mx > right then S.left = S.left + 8 / S.zoom elseif mx < GUTTER then S.left = max(0, S.left - 8 / S.zoom) end
+      end
+      if ImGui.IsMouseReleased(ctx, 0) then
+        if not s.far then S.sel = nil r.SetEditCurPos2(project, r.TimeMap2_QNToTime(project, s.click), false, true) end
+        S.sweep = nil
+      end
+    end
     if over and ImGui.IsMouseDoubleClicked(ctx, 0) and over.lane == "chords" then S.focus = true S.drag = nil end
     popup("part menu", function()
       local p = chosen()
@@ -343,7 +420,7 @@ local function timeline(x, y, w)
         end
       end
     end
-    if over and not d then U.tip(problem or count_bars(over.from, over.to) .. ". Drag it, or drag an edge.") elseif hovered and my < RULER then U.tip("Click to move the edit cursor") end
+    if over and not d then U.tip(problem or count_bars(over.from, over.to) .. ". Drag it, or drag an edge.") elseif hovered and my < RULER then U.tip("Click to move the edit cursor, or drag to select bars") elseif over_region then U.tip(over_region.name .. ", " .. count_bars(over_region.from, over_region.to) .. ". Click to select it, Shift-click for more, double-click to zoom in.") end
     local cursor = px(Song.cursor(project))
     line(cursor, 2, cursor, tops.scales + HEIGHT.scales, alpha(C.text, .45), 1)
     if play then line(px(play), 2, px(play), tops.scales + HEIGHT.scales, C.warning, 1.6) end
@@ -354,7 +431,7 @@ local function timeline(x, y, w)
       local wheel, side = ImGui.GetMouseWheel(ctx)
       if wheel ~= 0 and ImGui.IsKeyDown(ctx, ImGui.Mod_Shortcut) then
         local was = S.zoom
-        S.zoom = max(3, min(90, S.zoom * 1.12 ^ wheel)) S.left = max(0, under - (under - S.left) * was / S.zoom)
+        S.zoom = max(1.5, min(90, S.zoom * 1.12 ^ wheel)) S.left = max(0, under - (under - S.left) * was / S.zoom)
       elseif wheel ~= 0 or side ~= 0 then S.left = max(0, S.left - (wheel + side) * 40 / S.zoom) if play then S.follow = false end end
     end
     if not play then S.follow = nil end
@@ -473,11 +550,12 @@ local function no_detail(x, y, w, h)
   box(x, y, w, h, C.panel, C.border)
   local empty = #song.chords + #song.scales == 0
   local steps = empty and {
-    { "Chords", "Click in the timeline and type them, or select MIDI items and press Chords from items." },
+    { "Chords", "Click in the timeline and type them, press Songs for an existing song, or select MIDI items and press Chords from items." },
     { "Scales", "Press Scales from chords, or click in the lower row. Between scales, the project's key counts." },
     { "Follow", "Note FX and Chord Pads follow on their own. In Rhythm Patterns, choose Follows the Chords track." },
   } or {
     { "Change", "Click a chord to choose from " .. #H.TYPES .. " kinds, or click a scale. Drag to move it, or drag an edge to make it longer." },
+    { "Zoom in", "Click a region, or drag along the bar numbers, and press Fit selection. Right-click to play it over and over." },
     { "Amber", "A chord with notes outside its scale. Point at it to see which." },
     { "In REAPER", "They are items on two tracks, so you can copy, move and type into them there too." },
   }
@@ -500,7 +578,8 @@ local function keys()
   elseif p and hit("LeftArrow") then pick(neighbour(p, -1) or p)
   elseif p and hit("RightArrow") then pick(neighbour(p, 1) or p)
   elseif p and p.lane == "chords" and hit("Enter") then S.focus = true
-  elseif hit("Escape") and not S.drag then pick(nil) end
+  elseif hit("F") and not command then fit_button()
+  elseif hit("Escape") and not S.drag then if chosen() then pick(nil) else S.sel = nil end end
 end
 
 local function here_words()
@@ -517,12 +596,17 @@ local function window(w, h)
   local shown = Song.shown(project)
   menu_button("more", place(74), 15, 74, "More", nil, more_menu)
   if button("show", place(98), 15, 98, 28, shown and "Hide tracks" or "Show tracks", nil, "The two tracks in REAPER. Hidden, they work just the same.", shown ~= nil) then later(function() Song.show(project, not shown) end) end
+  if button("songs", place(66), 15, 66, 28, "Songs", nil, "Opens the Song Library, to load the chords of an existing song") then
+    later(function() if not U.open_script(dir .. "Song_Library.lua") then say("The Song Library isn't installed", true) end end)
+  end
   local k = home()
   menu_button("home", place(172), 15, 172, k and "Key: " .. H.scale_name(k) or "Choose a key", "The project's key. It counts wherever there is no scale.", home_menu)
   if button("find", 14, 70, 150, 28, "Chords from items", nil, "Finds the chords in the selected MIDI items") then later(find_chords) end
   if button("divide", 172, 70, 150, 28, "Scales from chords", nil, "Finds the key of every part of the song, from its chords", #song.chords > 0) then later(find_scales) end
-  if button("fit", w - 14 - 60, 70, 60, 28, "Fit", nil, "Show all of it.\nScroll to move along, and hold Cmd to zoom.") then fit() end
-  if S.fresh then S.wide = w - 28 - GUTTER - 8 S.fresh = nil fit() end
+  local part = S.sel and not in_view(S.sel.from, S.sel.to)
+  if button("fit", w - 14 - 104, 70, 104, 28, part and "Fit selection" or "Fit all", part and "accent" or nil, "Shows all of what is selected, or all of the song.\nSelect with a click on a region, or a drag along the bar numbers.\nScroll to move along, and hold Cmd to zoom.") then fit_button() end
+  if S.sel then label(330, 77, (S.sel.name or "Selected") .. ", " .. count_bars(S.sel.from, S.sel.to), F.small, C.accent, w - 330 - 130, "right") end
+  if S.fresh then S.wide = w - 28 - GUTTER - 8 S.fresh = nil first_view() end
   local y = 108 + timeline(14, 108, w - 28) + 12
   local p = chosen()
   S.typing = false
@@ -535,15 +619,14 @@ local function window(w, h)
   keys()
 end
 
-r.atexit(function() r.set_action_options(8) end)
 S.fresh = true
 local function loop()
   local now = r.EnumProjects(-1)
-  if now ~= project then project = now pick(nil) S.drag, S.fresh = nil, true end
+  if now ~= project then project = now pick(nil) S.drag, S.sel, S.sweep, S.fresh = nil, nil, nil, true end
   song, S.frame = Song.read(project), S.frame + 1
   U.push_style()
-  ImGui.SetNextWindowSize(ctx, 1040, 560, ImGui.Cond_FirstUseEver)
-  ImGui.SetNextWindowSizeConstraints(ctx, 900, 560, 6000, 1200)
+  ImGui.SetNextWindowSize(ctx, 1040, 590, ImGui.Cond_FirstUseEver)
+  ImGui.SetNextWindowSizeConstraints(ctx, 900, 584, 6000, 1200)
   local visible, open = ImGui.Begin(ctx, TITLE, true, ImGui.WindowFlags_NoCollapse | ImGui.WindowFlags_NoScrollbar | ImGui.WindowFlags_NoScrollWithMouse)
   if visible then
     U.begin_drawing()

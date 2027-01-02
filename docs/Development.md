@@ -13,6 +13,8 @@ How the suite is put together, and what we learned the hard way. Add to it when 
 | `Scripts/Grayman/X.lua` | A window |
 | `Scripts/Grayman/X_lib.lua` | Its logic, without a window, so it can be tested |
 | `Scripts/Grayman/Suite_ui.lua` | The look shared by the windows |
+| `Scripts/Grayman/Toggle_lib.lua` | Makes an action open and close its window. `Suite_ui.lua` uses it |
+| `tests/tools/menu.txt` | What is in the User menu and on the User toolbars |
 | `tests/X_test.lua` | Tests for the logic |
 | `tests/tools` | Tools for building, installing and testing in REAPER |
 
@@ -45,6 +47,13 @@ What to know:
 - **A covered window isn't repainted**, so a picture of it can be old. `shot()` renames the window, which forces a new one.
 - **An open dialog blocks every later script.** If nothing answers, look for "ReaScript Error" or "Render Warning". Delete old render files before rendering.
 - **A plain script adds the undo step "ReaScript: Run"** to the open project, unless it calls `defer`. `run.sh` does.
+- **The same script file run twice is the same action**, so the second run closes a window that the first one opened. The tools give each script a name of its own.
+- **To hear what a player plays**, render its track and look for the lowest strong pitch in each beat. That checks the whole chain.
+- **REAPER measures loudness without a file**: `GetSetProjectInfo_String(p, "RENDER_STATS", "42439", false)` renders the selected tracks over the time selection as a trial, and returns LUFS and peaks for each. 15 seconds of three instruments take under 2 seconds, and it adds no undo step. `Bands_lib.lua` balances levels with it.
+- **Which notes an instrument can play** can be measured the same way, one note at a time, in under 0.1 seconds each. MODO BASS 2 is silent below note 40, while a real bass's low E is 28. `N.fit` in `Bands_lib.lua` finds the octave.
+- Instruments rarely tell REAPER the names of their notes: `GetTrackMIDINoteNameEx` gave nothing for MODO DRUM.
+- **A script can play a note inside an effects chain** through a JSFX that reads `gmem`, as `Note_Map.jsfx` does. With "close audio device when inactive" no effect runs while another app is in front, so a test needs `Audio_Init()` first.
+- `window.sh` counts from below the title bar, and pictures from the top of it: take 22 off a picture's y. It opens only scripts under `Scripts/Grayman`, by relative path.
 - **If REAPER freezes**, run `sample REAPER 3 -file out.txt` in a terminal before quitting it. macOS also keeps reports of heavy use in `/Library/Logs/DiagnosticReports`. Both show the function it is stuck in.
 - **Start the audio** before judging anything that follows the song. Links on an idle track may not move until playback has run once.
 - **Don't measure timing from a script.** REAPER processes effects ahead of what you hear. Render, or measure in a JSFX.
@@ -64,7 +73,7 @@ Most of the hard faults were here. Test undo and redo of every action, on a trac
 - On a track, undo restores a plugin's state and its parameter links. **Inside a container it restores only the state.** The plugin has to notice, and repair its links.
 - Writing any parameter after an undo adds the step "Edit FX parameter" and throws away the redo steps, **even if the value is the same**. An undo block doesn't prevent it. Let the link that is still active carry the parameter to where it should be, then release it, as `LinkSet.h` does. Otherwise compare first, and write only when it differs.
 - Loading a state quietly, with `setValue`, doesn't tell JUCE's parameter attachments. Call `sendInitialUpdate()` on them from the editor's timer, or switches show the wrong position after an undo.
-- Project ext state isn't part of undo. Groove Pool keeps its own history of shared edits for that reason.
+- Project ext state isn't part of undo, but `P_EXT` on a track or item is. The Song Library keeps what it loaded on the Chords track. Groove Pool keeps its own history of shared edits for that reason.
 - Adding an effect and opening its window should be one step.
 - Moving a parameter on **another** track always adds a step about half a second after it stops. We found no way round it.
 
@@ -119,9 +128,10 @@ A plugin has read-only output parameters (the `outputMeter` category), and REAPE
 
 ## Window code
 
+- A script in both the main and the MIDI editor's action list is two actions to REAPER, and would open twice. `Toggle_lib.lua` prevents that, and lights both buttons.
+- REAPER reads `reaper-menu.ini` only when it starts, and scripts can't change menus. `menu.sh` edits the file while REAPER is closed. Ids in the MIDI editor's list begin with `RS7d3c_`.
 - Of two ReaImGui items in one place, the first gets the click. Make a cross in a text field before the field (`U.search` does).
 - While an item is held down, the row under it no longer counts as hovered. A star that only shows on hover then vanishes before the click lands. Use `U.row_hovered`. The simulated mouse follows both rules.
-
 - We use ReaImGui's 0.9 interface. `Mod_Shortcut` is Cmd on a Mac and Ctrl elsewhere. `Mod_Ctrl` is the Ctrl key itself, also on a Mac, so don't use it.
 - Decide whether a drag copies while it moves, and keep that decision if the key is let go before the mouse button.
 - Change the project after the window is drawn (`later`), because a change makes its lists out of date.
@@ -129,4 +139,6 @@ A plugin has read-only output parameters (the `outputMeter` category), and REAPE
 - A script run again closes its first copy: `set_action_options(1 | 4)`, and 8 at exit to clear the toggle.
 - `%d` with a fraction is an error in Lua. Use `%.0f`.
 - To open a macOS folder chooser, run `osascript` from a file. `ExecProcess` loses quotes.
+- An error between `Begin` and `End` also leaves a second window, "ImGui programming error". Close both.
+- To save a track's sounds, keep its chunk without items, envelopes and ids. To load them, set the chunk on a new track and move its effects over, so that heavy instruments start only once.
 - Files in iCloud may not be on the disk. List them by name, and download only what the user clicks.

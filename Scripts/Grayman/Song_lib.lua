@@ -107,23 +107,30 @@ local function clear(project, lane, from, to, but)
         local before, after = p.from < from - 1e-6, p.to > to + 1e-6
         if before then
           set_place(project, item, p.from, from)
-          if after then make_item(project, track, to, p.to, p.text) end
+          if after then
+            local rest = make_item(project, track, to, p.to, p.text)
+            r.GetSetMediaItemInfo_String(rest, "P_EXT:GraymanBook", select(2, r.GetSetMediaItemInfo_String(item, "P_EXT:GraymanBook", "", false)), true) -- still the song library's
+          end
         elseif after then set_place(project, item, to, p.to)
         else r.DeleteTrackMediaItem(track, item) end
       end
     end
   end
 end
--- parts: { { from, to, text } }. They take the place of what was there.
-function S.add(project, lane, parts, what)
+S.clear = clear -- inside S.edit
+-- Inside S.edit. parts: { { from, to, text } }. They take the place of what was there.
+function S.put(project, lane, parts)
   local items = {}
-  S.edit(project, what, function()
-    local track = S.track(project, lane) or make_track(project, lane)
-    for _, p in ipairs(parts) do
-      clear(project, lane, p.from, p.to)
-      items[#items + 1] = make_item(project, track, p.from, p.to, p.text)
-    end
-  end)
+  local track = S.track(project, lane) or make_track(project, lane)
+  for _, p in ipairs(parts) do
+    clear(project, lane, p.from, p.to)
+    items[#items + 1] = make_item(project, track, p.from, p.to, p.text)
+  end
+  return items
+end
+function S.add(project, lane, parts, what)
+  local items
+  S.edit(project, what, function() items = S.put(project, lane, parts) end)
   return items
 end
 function S.move(project, part, from, to, what)
@@ -162,6 +169,22 @@ function S.bars(project, from, to)
     if stop <= last then break end
   end
   return out
+end
+-- The project's regions, in quarter notes: { from, to, name, colour }
+function S.regions(project)
+  local list, i = {}, 0
+  while true do
+    local next_one, region, from, to, name, number, native = r.EnumProjectMarkers3(project, i)
+    if next_one == 0 then break end
+    if region then
+      local colour
+      if native ~= 0 then local red, green, blue = r.ColorFromNative(native & 0xffffff) colour = red << 24 | green << 16 | blue << 8 | 0xff end
+      list[#list + 1] = { from = beat(project, from), to = beat(project, to), name = name ~= "" and name or "Region " .. number, colour = colour }
+    end
+    i = next_one
+  end
+  table.sort(list, function(a, b) if a.from ~= b.from then return a.from < b.from end return a.to > b.to end)
+  return list
 end
 -- The chords that the selected MIDI items play. M is MIDI_lib. Returns parts, or nil and why.
 function S.chords_in_items(project, M)

@@ -1,0 +1,26 @@
+# What menu.sh puts in REAPER's Extensions > User menu, on toolbar 2 and on MIDI toolbar 1.
+# One line per script in Scripts/Grayman:  script | name in the menu | name on a button | midi (also on the MIDI toolbar)
+# A script that starts with _ is the command of an extension.
+# A line with --- is a separator. A new plugin goes at the end of its group.
+_SAMPLELIB_OPEN_BROWSER | SampleLib | SampleLib |
+---
+Chain_Editor | Chain Editor | Chain Editor |
+Device_Strip | Device Strip | Device Strip |
+Sidechain_Manager | Sidechain Manager | Sidechain Manager |
+Modulation_Inspector | Modulation Inspector | Mod Inspector |
+Envelope_Editor | Envelope Editor | Envelope Editor |
+---
+Chords_and_Scales | Chords and Scales | Chords Scales | midi
+MIDI_Library | MIDI Library | MIDI Library | midi
+Song_Library | Song Library | Song Library | midi
+Chord_Display | Chord Display | Chord Display | midi
+Capture_MIDI | Capture MIDI | Capture MIDI | midi
+---
+Capture_MIDI_Quick | Capture MIDI now, without the window | Capture Now | midi
+Save_to_MIDI_Library | Save selected MIDI to the MIDI Library | Save to Library | midi
+Write_MIDI | Write the MIDI that the effects make | Write MIDI | midi
+Key_Sync | Keep the MIDI editor in the project's key | Follow Key | midi
+Sidechain_Connect | Sidechain between two selected tracks | Quick Sidechain |
+# Taken out if it is there. These are still installed, but something newer replaces them.
+- ModHub_Manager
+- DynEQ_Manager

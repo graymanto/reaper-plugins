@@ -8,6 +8,7 @@
 --   Envelope_curve.lua
 --   Envelope_lib.lua
 --   Suite_ui.lua
+--   Toggle_lib.lua
 
 local r = reaper
 local TITLE = "Envelope Editor"
@@ -21,8 +22,6 @@ local alpha, box, label, button, area, tip, line, dot = U.alpha, U.box, U.label,
 local clamp = V.clamp
 ImGui.SetConfigVar(ctx, ImGui.ConfigVar_Flags, ImGui.ConfigFlags_DockingEnable)
 
-r.set_action_options(1 | 4) -- running it again closes it, and the action shows as on
-r.atexit(function() r.set_action_options(8) end)
 
 local SIDE, AXIS, RULER, PANEL = 208, 58, 42, 136
 local GRIDS = { { "Project grid" }, { "1 bar", "bar" }, { "1/2", 2 }, { "1/4", 1 }, { "1/8", .5 }, { "1/16", .25 }, { "1/32", .125 }, { "1/4 triplet", 2 / 3 }, { "1/8 triplet", 1 / 3 }, { "1/16 triplet", 1 / 6 } }
