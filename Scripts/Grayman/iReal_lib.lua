@@ -43,7 +43,7 @@ local function key_of(s) return H.read_scale((s:gsub("%-$", " minor"))) end
 local function add_song(list, f, music, rest)
   local key = key_of(f.key)
   if f.title == "" or not music:find("[A-G]") then return end
-  list[#list + 1] = { title = tidy(f.title), composer = person(tidy(f.composer)), style = tidy(f.style), key = key and H.scale_name(key) or "", music = (music:gsub("%c", " ")), tempo = tonumber(rest and rest[2]) or 0, choruses = tonumber(rest and rest[3]) or 0 }
+  list[#list + 1] = { title = tidy(f.title), composer = person(tidy(f.composer)), style = tidy(f.style), key = key and f.key:match("^[A-G][#b]?") .. " " .. (H.scale_word(key.mask) or "major") or "", music = (music:gsub("%c", " ")), tempo = tonumber(rest and rest[2]) or 0, choruses = tonumber(rest and rest[3]) or 0 }
 end
 local function split(s, by)
   local out, at = {}, 1

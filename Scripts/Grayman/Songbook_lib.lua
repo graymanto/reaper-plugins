@@ -111,6 +111,14 @@ function B.tempo_of(song)
   for _, t in ipairs(TEMPOS) do if low:find(t[1], 1, true) then return t[2] end end
   return 120
 end
+-- The key of a song, so many semitones up. Six flats rather than six sharps, unless the song has sharps itself.
+function B.moved_key(song, by)
+  local key = H.read_scale(song.key)
+  if not key then return nil end
+  key = { root = (key.root + by) % 12, mask = key.mask }
+  if key.root == (key.mask & 0x10 ~= 0 and 6 or 3) and not (by % 12 == 0 and song.key:sub(2, 2) == "#") then key.flats = true end
+  return key
+end
 -- Spelled as the song's key has it
 local function scale_text(k, key) return H.spell(k.root, key or k) .. H.scale_name(k):match("^[A-G][#b]?(.*)$") end
 -- The song as it will be: what I.play gives, with key = the key after the change, and texts to write
@@ -118,7 +126,7 @@ local function scale_text(k, key) return H.spell(k.root, key or k) .. H.scale_na
 function B.arrange(song, o)
   local played = I.play(I.chart(song.music), { choruses = o.choruses, by = o.by })
   local key = H.read_scale(song.key)
-  played.key = key and { root = (key.root + (o.by or 0)) % 12, mask = key.mask }
+  played.key = key and B.moved_key(song, o.by or 0)
   played.scales = {}
   if o.scales == "key" then
     for _, p in ipairs(H.divide(played.chords, played.key)) do played.scales[#played.scales + 1] = { from = p.from, to = p.to, key = p.key, text = scale_text(p.key, played.key) } end
@@ -150,7 +158,7 @@ local r = reaper
 if not r then return B end
 local SECTION = "GraymanSongbook"
 local COLOURS = { Intro = { 120, 132, 150 }, Verse = { 94, 148, 210 }, Coda = { 150, 110, 190 }, A = { 47, 140, 126 }, B = { 205, 150, 62 }, C = { 94, 128, 205 }, D = { 190, 96, 130 } }
-local FOLDER = r.GetResourcePath() .. "/Data/GraymanSongs"
+local FOLDER = SONGBOOK_DATA or r.GetResourcePath() .. "/Data/GraymanSongs" -- a test uses its own
 B.FOLDER = FOLDER
 local function read_file(name) local f = io.open(FOLDER .. "/" .. name, "rb") if not f then return "" end local t = f:read("a") f:close() return t end
 local function write_file(name, text) -- whole or not at all
@@ -175,6 +183,30 @@ function B.placed(project)
   return from and { from = tonumber(from), to = tonumber(to), by = tonumber(by), choruses = tonumber(choruses), id = id } or nil
 end
 function B.empty(project) return r.CountMediaItems(project) == 0 end
+local OURS = "P_EXT:GraymanBook" -- marks the chords and scales of a song, so that the next one takes away only those
+local function ours(item) return select(2, r.GetSetMediaItemInfo_String(item, OURS, "", false)) ~= "" end
+-- Nothing in the project but a song and its players? Then a new tempo can't put anything out of place.
+function B.alone(project)
+  for i = 0, r.CountMediaItems(project) - 1 do
+    local item = r.GetMediaItem(project, i)
+    if not ours(item) and select(2, r.GetSetMediaItemInfo_String(item, "P_EXT:GraymanPart", "", false)) == "" then return false end
+  end
+  return true
+end
+-- How many chords and scales of the user's own are between two places
+function B.in_the_way(project, from, to)
+  local n, song = 0, Song.read(project)
+  for _, lane in ipairs(Song.LANES) do for _, p in ipairs(song[lane]) do if p.to > from + 1e-6 and p.from < to - 1e-6 and not ours(p.item) then n = n + 1 end end end
+  return n
+end
+local function forget_parts(project, before)
+  local song = Song.read(project)
+  for _, lane in ipairs(Song.LANES) do for _, p in ipairs(song[lane]) do
+    if p.to > before.from + 1e-6 and p.from < before.to - 1e-6 and ours(p.item) then r.DeleteTrackMediaItem(song[lane .. "_track"], p.item) end
+  end end
+  Song.forget()
+end
+local function put(project, lane, parts) for _, item in ipairs(Song.put(project, lane, parts)) do r.GetSetMediaItemInfo_String(item, OURS, "1", true) end end
 -- The start of the bar at a place
 function B.bar_at(project, place) local b = Song.bars(project, place + 1e-4, place + 2e-4)[1] return b and b.from or 0 end
 
@@ -206,7 +238,7 @@ function B.place(project, song, played, o)
   local before = B.placed(project)
   Song.edit(project, "Load " .. song.title, function()
     local from = o.from
-    if before then for _, lane in ipairs(Song.LANES) do Song.clear(project, lane, before.from, before.to) end end
+    if before then forget_parts(project, before) end
     forget_regions(project)
     if o.tempo then
       local start = r.TimeMap2_QNToTime(project, from)
@@ -227,8 +259,8 @@ function B.place(project, song, played, o)
     local function moved(list) local out = {} for i, p in ipairs(list) do out[i] = { from = from + p.from, to = from + p.to, text = p.text } end return out end
     Song.clear(project, "chords", from, from + played.to)
     Song.clear(project, "scales", from, from + played.to)
-    Song.put(project, "chords", moved(played.chords))
-    if #played.scales > 0 then Song.put(project, "scales", moved(played.scales)) end
+    put(project, "chords", moved(played.chords))
+    if #played.scales > 0 then put(project, "scales", moved(played.scales)) end
     local ids = {}
     if o.regions then
       for _, s in ipairs(played.sections) do

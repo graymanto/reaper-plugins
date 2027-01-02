@@ -107,7 +107,10 @@ local function clear(project, lane, from, to, but)
         local before, after = p.from < from - 1e-6, p.to > to + 1e-6
         if before then
           set_place(project, item, p.from, from)
-          if after then make_item(project, track, to, p.to, p.text) end
+          if after then
+            local rest = make_item(project, track, to, p.to, p.text)
+            r.GetSetMediaItemInfo_String(rest, "P_EXT:GraymanBook", select(2, r.GetSetMediaItemInfo_String(item, "P_EXT:GraymanBook", "", false)), true) -- still the song library's
+          end
         elseif after then set_place(project, item, to, p.to)
         else r.DeleteTrackMediaItem(track, item) end
       end

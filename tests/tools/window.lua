@@ -46,7 +46,7 @@ local function step()
 end
 -- Windows with a probe give it their state.
 local function probe(s, x) S, X = s, x end
-ENVELOPE_PROBE, CHAIN_PROBE, SONG_PROBE, LIBRARY_PROBE = probe, probe, probe, probe
+ENVELOPE_PROBE, CHAIN_PROBE, SONG_PROBE, LIBRARY_PROBE, BOOK_PROBE = probe, probe, probe, probe, probe
 
 local function inside()
   local a, b = real.GetItemRectMin(ctx) local c, d = real.GetItemRectMax(ctx)

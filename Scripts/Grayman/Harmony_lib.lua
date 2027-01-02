@@ -57,9 +57,10 @@ local SHARPS = { [0] = "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#
 local FLATS = { [0] = "C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B" }
 local COMMON = { [0] = "C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B" }
 local SHARP_KEYS = { [7] = true, [2] = true, [9] = true, [4] = true, [11] = true, [6] = true }
--- C# or Db: what the key uses, or the commoner one
+-- C# or Db: what the key uses, or the commoner one. key.flats = true asks for flats, where a key can have either.
 function H.spell(note, key)
   note = note % 12
+  if key and key.flats then return FLATS[note] end
   if not key or key.mask == 0xfff then return COMMON[note] end
   local r = key.root
   local function has(n) return H.has(key, r + n) end
